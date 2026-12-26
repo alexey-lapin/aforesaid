@@ -7,7 +7,7 @@ We have measured speech and speaker models on public recordings: [speech](bench/
 
 This file says what we will build. The research behind it is in [docs](docs): [decisions](docs/decisions.md),
 [recording on macOS](docs/capture.md), [models](docs/models.md), [similar apps](docs/rivals.md) [lessons](docs/lessons.md) and the
-[agent skill draft](docs/skill-draft.md).
+[agent skill draft](docs/skill-draft.md), and [search](docs/search.md).
 
 ## Requirements
 
@@ -105,8 +105,8 @@ index.sqlite         sentences, full-text search, meetings, people
 - Sentence times are seconds from the start on a clock that never jumps. The clock time is for display only. Playback finds
   the place in the audio through `timing.jsonl`, so gaps do not shift it.
 - A failed or outdated index never stops a recording. It holds transcript text, so deleting a meeting also clears it there.
-- Search must find Russian words in other forms (встреча, встречу). SQLite does not do this by itself, so test prefix and
-  trigram search.
+- Search is built in. It stores each word's base form beside the text, so "встреча" also finds "встречу". SQLite alone does not do this.
+  Details and tests: [search.md](docs/search.md).
 
 ## Browser page
 
@@ -147,7 +147,8 @@ aforesaid commands --json                    every command, option and output fo
 ## Models
 
 GigaAM (MIT) runs on MLX, on the graphics chip, through [gigaam-swift](https://github.com/pantafive/gigaam-swift). Speakers, voices and pause
-detection run on Core ML through FluidAudio (Apache-2.0). Translation uses Apple's framework.
+detection run on Core ML through FluidAudio (Apache-2.0). Translation uses Apple's framework. Which chip each one uses:
+[models.md](docs/models.md#runtimes).
 
 | Job | Start with | Compare against |
 |---|---|---|

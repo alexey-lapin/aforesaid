@@ -50,7 +50,23 @@ background agent.
 Apple's on-device model does not list Russian as supported. Its context is 8,192 tokens on the M4 Pro we tested, which is short for a
 long meeting. Qwen or Gemma would need another runtime.
 
-## Runtime, downloads and licences
+## Runtimes
+
+| Model | Runtime | Chip |
+|---|---|---|
+| GigaAM v4 | MLX, through Metal | GPU |
+| Nemotron 3, WeSpeaker | Core ML, set to "all" by FluidAudio | macOS chooses between Neural Engine, GPU and CPU. We have not measured which |
+| Pause detector (Silero) | Core ML | Neural Engine, or CPU |
+| Translation | Apple Translation | Apple decides |
+| Parakeet Ultra, fallback | Core ML | Neural Engine, or CPU |
+
+- No Python and no model server. All of it runs inside the engine process.
+- GigaAM shares the GPU with Teams video. Test both together. If they disturb each other, Parakeet Ultra can move the work to the Neural Engine.
+- MLX needs `mlx.metallib` beside the program. Building it needs Apple's Metal toolchain, a separate Xcode download, which the release
+  build must install. The Macs that run Aforesaid do not need it.
+- The new SwiftPM build system tries to compile those files and fails without the toolchain. `--build-system native` skips them, but it is deprecated.
+
+## Downloads and licences
 
 - FluidAudio is Apache-2.0. Its Rust wrapper, `fluidaudio-rs` 0.18.7, does not offer live partial text, live speakers or voice
   samples. That is why the engine is written in Swift.

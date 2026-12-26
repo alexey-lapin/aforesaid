@@ -8,6 +8,7 @@ What was decided and why, so we do not argue it again without new facts. Dates a
 | Build our own app | Chosen, knowing that similar apps exist | Contributing to Meeting Transcriber, which would have been less work |
 | Swift for everything (2026-12-26) | The chosen speech and speaker libraries are Swift, and the Swift capture test passed on a second Mac | Rust for the CLI, agent and storage with a Swift engine, the first plan; `fluidaudio-rs`, which lacks live features |
 | GigaAM v4 for live and final text (2026-12-26) | [Our measurements](../bench/speech/results.md) | Parakeet Ultra, Nemotron, Whisper |
+| Built-in search over word base forms (2026-12-26) | Finds Russian word forms, plays the moment, filters by person. See [search.md](search.md) | External search only; search by meaning in version 1 |
 | Menu bar icon in the agent, full settings in the browser | Quick switches without opening a page, and no extra permission | No icon at all |
 | Hidden app bundle | A plain binary can record silence because of how macOS assigns permission | Plain binary, LaunchAgent |
 | Record only the call app | Privacy, and no music or notifications in the transcript | All system audio, even as a fallback |
