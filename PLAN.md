@@ -113,6 +113,18 @@ index.sqlite         sentences, full-text search, meetings, people
 A browser page comes first, a native Mac interface only if something needs it. The page uses the same local API as the CLI
 and needs no extra permission or app window. What it cannot do well is float captions above other apps.
 
+| Page | What is on it |
+|---|---|
+| **Meetings** (home) | All meetings with date, length, people and state. Search with filters for person, date and language; a result opens the meeting at that sentence and can be played in place |
+| **Meeting** | Chat, player and summary. Switch between live and final text. Recording controls while it runs. Export, delete, and redo the transcript, translation or summary |
+| **People** | Named voices with a sample to play. Rename, merge, forget, export and import |
+| **Settings** | Everything the menu bar has, and the rest: call apps, how long to keep audio, translation, models, summary command, login start |
+| **Status** | What is running, waiting or failed, with a retry button; missing permissions and how to fix them; free disk space and model downloads |
+
+A bar on every page shows the recording state with start, stop, pause and the automatic recording switch. Errors appear there in plain words.
+
+The meeting page:
+
 - Chat layout: you on the right, others on the left, one colour per person, translation under the original.
 - Each message shows `14:32:05` and `+12:05`. Clicking a sentence plays it from there, and the current sentence is highlighted.
 - Rename, merge and split speakers, move a line to someone else, and correct text in place.
