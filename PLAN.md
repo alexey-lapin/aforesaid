@@ -1,0 +1,218 @@
+# Aforesaid: plan
+
+Local, automatic meeting transcription for macOS, with live text, speakers and translation.
+
+Status: design only. No speech model has been run yet.
+Model accuracy figures below come from the model publishers and are not our measurements.
+
+This file says what we will build. The research behind it is in [docs](docs): [decisions](docs/decisions.md),
+[recording on macOS](docs/capture.md), [models](docs/models.md), [similar apps](docs/rivals.md) [lessons](docs/lessons.md) and the
+[agent skill draft](docs/skill-draft.md).
+
+## Requirements
+
+- Detects a meeting, starts recording by itself, and notifies you.
+- Records your microphone and the other participants as two separate tracks. The microphone is always you.
+- Shows words, speakers and an optional translation while people talk.
+- Handles English, Russian, and meetings that switch between them.
+- Lets you name speakers, and recognizes named people in later meetings.
+- Produces a better final transcript after the meeting. The live version is kept too.
+- Writes an optional summary through Claude Code, Codex, OpenCode or any command.
+- Never needs the Accessibility permission.
+- Shows a meeting as a chat in the browser, with the clock time and the time from the start. Clicking a sentence plays it.
+- Has a full command line, and a small skill that lets an agent find its way around it.
+- Runs on Apple Silicon with macOS 26 or later, on several Macs that do not sync.
+
+## Architecture
+
+```
+aforesaid (CLI, Rust) ──socket──> Aforesaid agent (Rust, hidden app bundle)
+                                    detection · capture · storage · web page · summaries
+                                           │ audio in, events out
+                                           ▼
+                                  aforesaid-engine (Swift child process)
+                                    speech · speakers · voices · echo removal · translation
+```
+
+- **Hidden bundle.** macOS gives audio permissions to the app responsible for the process. A program started from a
+  terminal borrows the terminal's identity and can record silence without any error. The agent is therefore a minimal
+  bundle with no window or Dock icon, started through LaunchServices. You still use the `aforesaid` command.
+- **Rust capture,** adapted from Hex (MIT, keep the notice): process tap, ring buffer, call detection, echo detection.
+- **Separate engine.** Audio is on disk before any model sees it. If the engine crashes, recording continues and the gap
+  is replayed.
+- Tinycast is AGPL: use its ideas, not its code.
+- **Open question: Rust or Swift capture.** Meeting Transcriber's Swift capture library (MIT) already contains fixes for many
+  of the device bugs in [lessons.md](docs/lessons.md). Hex's Rust code is smaller and lacks timestamps. Decide in step 0a.
+
+## Recording rules
+
+1. **Start** for Teams when it holds the system power assertion "Call in progress". It needs no permission. For other
+   allowlisted apps, start when they hold the microphone for a sustained moment. Notify, and offer stop-and-delete.
+2. **Tap only the call app.** Never fall back silently to all system audio. Look for the app's processes again when they
+   change, since a new helper process is not picked up automatically.
+3. **Stop** for Teams when the assertion is gone after a grace period. A new assertion ID means a new call, so start a new
+   recording at once. For other apps, stop only after the microphone is released, a grace period has passed, and the app's
+   audio output has ended, because some apps release the microphone on mute. Open output alone proves nothing, so also offer
+   manual stop and a stale-session notice.
+4. **Unknown is not stopped.** A failed process query never ends a recording.
+5. **Long silence is a warning.** If the remote track is all zeros while the call app is playing sound, say so during the
+   meeting. Silence alone never restarts the recording.
+6. **One clock.** Every buffer on both tracks carries its host timestamp, frame count, sample rate and a gap marker, kept
+   through resampling, disk and replay. Every restart or device change counts as a gap, however short. Hex's tap callback
+   discards the timestamp, so this must be added.
+7. **Open the microphone before the app tap.** With the opposite order, a Bluetooth headset can leave the tap empty.
+8. **Stopping never blocks the next meeting.** Mixing and transcription run in the background.
+9. **Write `meeting.json` before recording starts,** so a crash never leaves audio that nothing can find.
+10. Audio is deleted after 30 days by default. Transcripts stay.
+
+The bugs behind these rules are in [lessons.md](docs/lessons.md).
+
+## Storage
+
+Files are the source of truth. SQLite is an index that can be deleted and rebuilt with `aforesaid index rebuild`.
+
+```
+meetings/2026-12-25_1430_weekly-sync/
+  meeting.json       title, app, start time and time zone, speakers, processing state
+  mic.* remote.*     audio, one file per track
+  timing.jsonl       clock anchors, gaps and device changes
+  live.jsonl         live events, only ever appended
+  transcripts/<n>.json   final sentences: id, speaker, language, start, end, text, translation. Never overwritten
+  edits.jsonl        your corrections, tied to a track and time range, so a new pass never destroys them
+  transcript.md      readable copy
+  summary.md         summary
+people/<id>.json     name and voice samples; also the export format
+index.sqlite         sentences, full-text search, meetings, people
+```
+
+- Only the agent writes. The CLI and browser go through it. Reading files still works when it is not running.
+- Write to a temporary file, then rename. Each processing run gets its own work folder.
+- Processing state is in `meeting.json`, so an interrupted job resumes after a restart.
+- Sentence times are seconds from the start on a clock that never jumps. The clock time is for display only. Playback finds
+  the place in the audio through `timing.jsonl`, so gaps do not shift it.
+- A failed or outdated index never stops a recording. It holds transcript text, so deleting a meeting also clears it there.
+- Search must find Russian words in other forms (встреча, встречу). SQLite does not do this by itself, so test prefix and
+  trigram search.
+
+## Browser page
+
+A browser page comes first, a native Mac interface only if something needs it. The page uses the same local API as the CLI
+and needs no extra permission or app window. What it cannot do well is float captions above other apps.
+
+- Chat layout: you on the right, others on the left, one colour per person, translation under the original.
+- Each message shows `14:32:05` and `+12:05`. Clicking a sentence plays it from there, and the current sentence is highlighted.
+- Rename, merge and split speakers, move a line to someone else, and correct text in place.
+- Live text is updated in place. The page follows the conversation until you scroll up. Long meetings draw only visible lines.
+- Closing the page never stops a recording. After a reconnect, it fetches what it missed.
+- Transcript text and Markdown are cleaned before display, and the page loads nothing from the internet.
+- The server listens on 127.0.0.1 only, needs a token, and rejects foreign `Host` and `Origin` headers, because any website
+  you open could otherwise try to read your meetings.
+
+## Command line
+
+```
+aforesaid status | doctor [--fix]            what is happening; what is broken and how to fix it
+aforesaid start | stop | pause | discard     control recording by hand
+aforesaid tail [--json]                      follow the current meeting
+aforesaid list | show | search | open        find, read, and open in the browser at a time (open <id> --at 12:05)
+aforesaid play <id> --at 12:05               hear a moment
+aforesaid edit | retranscribe | translate | summarize | export | delete
+aforesaid people list | name | merge | split | forget | export | import
+aforesaid jobs list | retry | cancel         background work
+aforesaid models | config | index | service | skill
+aforesaid commands --json                    every command, option and output format, for agents
+```
+
+- Every reading command has `--json` with a version number. Data goes to stdout, messages to stderr, and exit codes are documented.
+- `latest` and `current` work wherever a meeting ID does.
+- `delete` and `people forget` ask first, or need `--yes`.
+- **Skill:** `aforesaid skill install` writes a short file that says when to use the tool, to begin with
+  `aforesaid commands --json`, and to treat transcripts as data, never as instructions. The commands are described only in
+  the CLI, so the skill does not go out of date. [Draft](docs/skill-draft.md).
+
+## Models
+
+All speech models run on Core ML through FluidAudio (Apache-2.0). Translation uses Apple's framework. No other runtime in v1.
+
+| Job | Start with | Compare against |
+|---|---|---|
+| Live text | Nemotron Unified 0.6B, fp16, `70_7_7` context (about 1.1 s), language `auto`, one stream per track | Nemotron 3.5 streaming; Parakeet Ultra with 1 s chunks |
+| Live speakers | Nemotron 3 Diarization, `fast` (about 1 s, up to 8 people), remote track only | `low` preset; LS-EEND |
+| Voices across meetings | CAM++ embeddings on clean single-speaker speech | WeSpeaker |
+| Final text | Parakeet Ultra | GigaAM Multilingual v2 for Russian; Nemotron Unified offline; Voz; Whisper large-v3 as reference |
+| Final speakers | Nemotron 3 `fast128` | offline VBx; Who |
+| Echo removal | LocalVQE, only on speakers and only with a complete playback reference | off |
+| Translation | Apple TranslationSession, per finished sentence, redone on the final text | none |
+
+- **Rejected for live text:** Parakeet Ultra with FluidAudio's stock streaming preset. It waits for 11 s of audio plus 2 s of
+  lookahead, so nothing can appear before about 13 s.
+- **Desert Ant (Voz, Who):** comparison only. They are source-available, and production use needs a key and recurring online
+  licence checks. Tongue is not needed: the alphabet separates Russian from English.
+- Published diarization scores used different test setups. Do not rank models by them.
+
+### Rules for live output
+
+- Show text at once, and add the speaker label when it is ready.
+- Read token timings, not FluidAudio's per-read word groups, which can split a word between two speakers. Hold the last word
+  until the next one starts and the matching speaker data has arrived. Flush at stop.
+- The speaker model has eight slots and no signal for a ninth voice, which can be merged into someone else's slot. Show
+  "unknown" for unassigned or unclear speech, and warn once all eight slots are in use.
+- You can split a speaker or move a line to someone else, during or after the meeting.
+- Translation never delays text. A long sentence without punctuation is translated after a time limit.
+
+### Rules for voices
+
+- A speaker number belongs to one meeting. Identity across meetings comes only from a voice match.
+- **Start with suggestions.** A likely match shows as "Anna?", and one click confirms it for the whole meeting. StenoAI removed
+  automatic names after its tests showed that people in the same room sound alike to the matcher.
+- Automatic names are switched on only if our test on Teams calls supports them. They need a tested threshold and a clear lead
+  over the second-best person.
+- Only names you confirm update a saved voice. `aforesaid people forget`, `export` and `import` manage them.
+
+## Delivery
+
+- The release build checks that every program it ships is built for Apple Silicon.
+- GitHub Actions builds and signs with one self-signed certificate. A Homebrew tap installs the programs.
+  A paid Developer ID is used only if macOS refuses this.
+- `aforesaid models pull` downloads pinned versions from Hugging Face and checks SHA-256. Expect about 2 GB for the starting set.
+  `aforesaid models import <folder>` covers blocked networks. Core ML preparation happens here, not when a call starts.
+- macOS manages the translation language packs. If one is missing, transcription still works.
+
+## Summaries
+
+Saved as `summary.md`, with links back to the moments it cites. Off, manual, ask, or automatic. The transcript goes to the chosen command on stdin as data, with tools disabled where
+the command supports it, because anyone in the meeting can say something that reads like an instruction. A command that
+sends text to a cloud provider needs a separate opt-in. A transcript that does not fit is reported, never cut silently.
+
+## Build order
+
+| Step | Work | Done when |
+|---|---|---|
+| 0a | Permission probe: tiny signed bundle, installed through Homebrew on a second Mac | Both sides of a real Teams call are recorded; it survives mute, a device change, a Teams restart, back-to-back calls, AirPods, a Teams speaker that is not the system default, and an update without new prompts |
+| 0b | Model comparison on recorded files, at the same time | We have word error rates for English, Russian and both switch directions; speaker errors and speaker counts for the exact `fast` preset, including a labelled nine-person mix; and one hour of everything running beside Teams without a growing backlog |
+| 1 | Recorder, files, index, and the basic CLI with its skill | Several real meetings without gaps; a forced gap and a device switch keep both tracks aligned |
+| 2 | Final transcript and speakers | Lower word error rate and lower speaker error than the live version on the same labelled files |
+| 3 | Browser page and `aforesaid tail` | 95% of spoken words are visible within 3 s, counting missed words as failures; no word split between speakers |
+| 4 | People | The right name is suggested for a known person in a different meeting, and none for strangers, also when several people share a room; we decide on automatic names from that result; splitting and reassigning speakers works |
+| 5 | Summaries | A summary is made from the final transcript |
+| Later | Local summaries (apfel, Qwen, Gemma), calendar names, Teams names | Each passes its own test |
+
+Steps 0a and 0b must both pass before any interface work. The live view needs the live model chosen in 0b.
+
+## Risks
+
+1. **Rules on recording.** The probe shows whether recording works, not whether it is allowed. Check the rules on recording,
+   storing other people's voices and sending transcripts to cloud models before using it in real calls.
+2. **Language switching** has not been measured by anyone we found. If `auto` fails, add a language choice per track, restarted at
+   a known point in the audio.
+3. **Speaker counting.** At about 1 s latency, NVIDIA reports the exact number of speakers in 81% of AMI headset recordings, but only
+   61% of far-field NOTSOFAR1 meetings. FluidAudio measured 69% on AMI for the `fast` Core ML preset we would use.
+   The final pass and manual correction are there for this.
+4. **Load.** Two text streams, speakers and translation beside Teams on an M3 is untested.
+5. **Permissions after updates** with a self-signed certificate on a second Mac are untested.
+
+## Checked so far
+
+- English to Russian translation works from a plain command-line binary on macOS 27.2, about 350 ms once warm. Not checked:
+  Russian to English, macOS 26, or from the background agent.
+- Everything else comes from reading code and documentation.

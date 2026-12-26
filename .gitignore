@@ -1,0 +1,8 @@
+.DS_Store
+.build/
+build/
+# Recordings and anything taken from them stay on this Mac
+recordings/
+*.caf
+*.wav
+*.m4a
