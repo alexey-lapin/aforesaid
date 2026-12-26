@@ -1,15 +1,6 @@
 import AVFoundation
 import AforesaidCore
 import CoreAudio
-import Synchronization
-
-/// The moment after which nothing is written. Set at once from any thread, however much is still waiting for the disk.
-final class Cutoff: Sendable {
-    private let end = Mutex(Double.infinity)
-    var at: Double { end.withLock { $0 } }
-    /// Leaves out all sound after `at`, until this is called again with `.infinity`.
-    func set(_ at: Double) { end.withLock { $0 = at } }
-}
 
 /// Records one Core Audio device to 16-bit CAF files. A new file starts whenever the device is reopened.
 /// Opening and closing belong to the recorder; the files belong to `TrackWriter`.
@@ -24,11 +15,11 @@ final class Track {
     private var lostBefore = 0
     private var part = 0
 
-    init(name: String, folder: URL, log: LineLog, origin: Double, cutoff: Cutoff) {
+    init(name: String, folder: URL, log: LineLog, origin: Double, wishes: Wishes) {
         self.name = name
         self.folder = folder
         self.origin = origin
-        writer = TrackWriter(name: name, log: log, cutoff: cutoff)
+        writer = TrackWriter(name: name, log: log, wishes: wishes)
     }
 
     var isOpen: Bool { procID != nil }
@@ -41,7 +32,7 @@ final class Track {
         else { throw AudioError(step: "Reading the \(name) format", status: kAudioDeviceUnsupportedFormatError) }
 
         part += 1
-        // Half a minute. If the disk cannot keep up for longer than that, sound is lost.
+        // Up to half a minute, less if the device sends very small pieces. If the disk falls further behind, sound is lost.
         let ring = SampleRing(frames: Int(rate * 30), buffers: 16384), origin = origin
         try writer.start(folder.appendingPathComponent(String(format: "%@-%02d.caf", name, part)), rate: rate, device: label, ring)
         self.ring = ring
@@ -64,8 +55,9 @@ final class Track {
 
     func close() {
         if let procID {
-            AudioDeviceStop(device, procID)
-            AudioDeviceDestroyIOProcID(device, procID)
+            // Fails when the device is already gone.
+            attempt(Log.sound, "Stopping a device") { try check(AudioDeviceStop(device, procID), "Stop") }
+            attempt(Log.sound, "Closing a device") { try check(AudioDeviceDestroyIOProcID(device, procID), "Close") }
         }
         procID = nil
         writer.finish()
@@ -96,7 +88,7 @@ actor TrackWriter {
 
     private let name: String
     private let log: LineLog
-    private let cutoff: Cutoff
+    private let wishes: Wishes
     private nonisolated let queue: DispatchSerialQueue
     nonisolated var unownedExecutor: UnownedSerialExecutor { queue.asUnownedSerialExecutor() }
 
@@ -108,10 +100,10 @@ actor TrackWriter {
     private var level = Level()
     private var failed: String?
 
-    init(name: String, log: LineLog, cutoff: Cutoff) {
+    init(name: String, log: LineLog, wishes: Wishes) {
         self.name = name
         self.log = log
-        self.cutoff = cutoff
+        self.wishes = wishes
         queue = DispatchSerialQueue(label: "aforesaid.track.\(name)", qos: .userInitiated)
     }
 
@@ -166,20 +158,23 @@ actor TrackWriter {
     private func end() {
         timer?.cancel()
         timer = nil
-        drain()
+        while let (at, samples) = ring?.take() { write(samples, at: at) }  // nothing new arrives any more
         ring = nil
         file?.close()
         file = nil
     }
 
+    /// Only what is there now. With a slow disk, waiting for an empty ring could hold up the recorder forever.
     private func drain() {
-        while let (at, samples) = ring?.take() { write(samples, at: at) }
+        for _ in 0..<(ring?.waiting ?? 0) {
+            if let (at, samples) = ring?.take() { write(samples, at: at) }
+        }
     }
 
     private func write(_ all: [Float], at: Double) {
         guard failed == nil, let file else { return }
         let format = file.processingFormat
-        let samples = all.prefix(max(0, Int(min(Double(all.count), (cutoff.at - at) * format.sampleRate))))
+        let samples = all.prefix(max(0, Int(min(Double(all.count), (wishes.end - at) * format.sampleRate))))
         guard !samples.isEmpty, let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(samples.count)) else {
             return
         }

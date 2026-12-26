@@ -207,7 +207,7 @@ final class Jobs {
 
     /// Once a second. A program that shows no progress for a long time is stuck, and must not block everything after it.
     func watch() {
-        guard let r = running, !r.publishing else { return }
+        guard let r = running, !r.publishing, r.run?.isRunning == true else { return }
         guard clock() - r.lastSign > (r.recording == nil ? 1800 : 600) else { return }
         running!.last.error = "The transcription program got stuck."
         Log.transcripts.error("Engine is stuck")

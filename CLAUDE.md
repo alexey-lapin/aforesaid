@@ -29,20 +29,22 @@ Records calls on this Mac and makes transcripts, all locally. `AGENTS.md` is a l
 
 1. **Recording goes first.** It works without models, network, server or engine, and a failure there never stops it.
 2. **The audio thread only copies.** Everything reached from `SampleRing.put` runs without locks, memory allocation, files, logs or waking
-   other threads. `putNeverAllocates` guards this.
-3. **One owner per state.** Interface and decisions are on the main actor. Anything that can block (devices, files) is an actor on its own
-   `DispatchSerialQueue`. `assumeIsolated` is only for callbacks that the system delivers on that same queue. Callbacks that may arrive on
+   other threads. `putNeverAllocates` guards the memory part; the rest needs your eyes.
+3. **One owner per state.** Interface and decisions are on the main actor. Recording devices and writing sound can block, so each is an actor
+   on its own `DispatchSerialQueue`. `assumeIsolated` is only for callbacks that the system delivers on that same queue. Callbacks that may arrive on
    any thread are marked `@Sendable` and hop to their owner with plain values.
-4. **After waiting, look again.** A late answer names its recording and job, and is dropped if they have changed.
-5. **The original is safe before anything is made from it.** Save the recording, then queue its transcript, in one step. Files are replaced
+4. **A pause or stop counts from the click.** `Wishes` holds that moment, and no later sound is kept.
+5. **After waiting, look again.** A late answer names its recording and job, and is dropped if they have changed.
+6. **The original is safe before anything is made from it.** Save the recording, then queue its transcript, in one step. Files are replaced
    whole. Finished transcripts are never changed.
-6. **Old recordings stay readable.** A changed file format comes with a test that reads the old one.
-7. **Errors have a place.** Tell the user, keep the state so it can be tried again, or log it with `attempt`. `try?` is for questions where
+7. **Old recordings stay readable.** A changed file format comes with a test that reads the old one.
+8. **Errors have a place.** Tell the user, keep the state so it can be tried again, or log it with `attempt`. `try?` is for questions where
    "no" is a fine answer, and for cleaning up.
-8. **Logs hold no content.** Kinds, counts and times only: no names, titles, file names, tokens or transcript text. The same goes for test
-   data and commits.
-9. **A fixed bug leaves a test** that failed before the fix. Tests go through the real `Controller` with `Desk`.
-10. **Models and libraries are pinned**, models also by checksum. After changing one, run `engine/check.py` and compare with
+9. **Logs hold no content.** Kinds, counts and times only: no names, titles, file names, tokens or transcript text. The same goes for test
+   data and commits. `timing.jsonl` is not a log but part of the recording.
+10. **A fixed bug leaves a test** that failed before the fix. What the app decides is tested through the real `Controller` with `Desk`, the
+    parts below it directly.
+11. **Models and libraries are pinned**, models also by checksum. After changing one, run `engine/check.py MODELS_DIR` and compare with
     docs/transcripts.md.
 
 ## Before a commit
@@ -52,7 +54,7 @@ Records calls on this Mac and makes transcripts, all locally. `AGENTS.md` is a l
 After changing sound, detection, processes or start-up, also test the built app. First see with `build/aforesaid status` that nothing is
 being recorded, then `build/aforesaid quit`, `./build.sh`, and:
 
-- `./test-recorder.sh`: a minute, plays and records fake calls.
+- `./test-recorder.sh`: a minute, plays and records fake calls. Needs `probe/build.sh` once.
 - `./test-transcripts.sh MODELS_DIR`: runs the speech models, one at a time so that the Mac stays quiet.
 
 Finish with `build/aforesaid launch`. Say which of these were not run. A passing fake call says nothing about a real one.

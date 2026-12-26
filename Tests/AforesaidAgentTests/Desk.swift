@@ -14,7 +14,7 @@ final class Desk {
     var calls: Set<String> = []
     /// Apps that use only the microphone or only the speakers. This keeps a call going but does not begin one.
     var oneSided: Set<String> = []
-    var microphone: Bool? = true
+    var mayUseMicrophone: Bool? = true
     var free: Int64? = 100_000_000_000
     /// All recorders and engine runs so far, oldest first.
     var recorders: [FakeRecorder] = []
@@ -51,7 +51,8 @@ final class Desk {
                             ($0.id, calls.contains($0.id) || oneSided.contains($0.id) && inCall($0.id) ? ["call"] : [])
                         })
                 },
-                mayUseMicrophone: { [unowned self] in microphone },
+                mayUseMicrophone: { [unowned self] in mayUseMicrophone },
+                microphone: { "Test" },
                 freeSpace: { [unowned self] _ in free },
                 record: { [unowned self] _, source in
                     recorders.append(FakeRecorder(source))
@@ -95,11 +96,18 @@ final class FakeRecorder: RecordingRun {
     let source: Recorder.Source
     var snapshot = Recorder.Snapshot(started: true, heardMic: true, heardRemote: true)
     private(set) var pauseWanted = false
+    private var pauseDone: (@MainActor @Sendable () -> Void)?
     private var stopped: (@MainActor @Sendable (Recorder.Snapshot) -> Void)?
     init(_ source: Recorder.Source) { self.source = source }
     func setPaused(_ pause: Bool, _ done: @escaping @MainActor @Sendable () -> Void) {
         pauseWanted = pause
-        snapshot.paused = pause
+        pauseDone = done
+    }
+    /// The devices have carried out the last wish.
+    @MainActor func settle() {
+        snapshot.paused = pauseWanted
+        pauseDone?()
+        pauseDone = nil
     }
     func stop(_ done: @escaping @MainActor @Sendable (Recorder.Snapshot) -> Void) { stopped = done }
     var isStopping: Bool { stopped != nil }
@@ -120,10 +128,14 @@ final class FakeEngine: EngineRun {
         self.request = request
         self.event = event
     }
+    var isRunning = true
     func stop() { stopped = true }
     func kill() { killed = true }
     func say(_ m: EngineMessage) { event(.message(m)) }
-    func end(_ code: Int32) { event(.ended(code)) }
+    func end(_ code: Int32) {
+        isRunning = false
+        event(.ended(code))
+    }
 
     /// Writes a good result and ends.
     func succeed() throws {

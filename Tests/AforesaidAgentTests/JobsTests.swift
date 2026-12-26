@@ -168,6 +168,22 @@ import Testing
     @Test func aStubbornProgramIsKilled() async throws {
         #expect(try await run("exec sleep 30") { $0.stop() } == [.ended(9)])
     }
+    /// Without protection, this would end the whole app.
+    @Test func aProgramThatEndsWithoutReadingIsOnlyAFailure() async throws {
+        let long = URL(fileURLWithPath: "/" + String(repeating: "m", count: 300_000))
+        var events: [EngineEvent] = []
+        let p = try EngineProcess(URL(fileURLWithPath: "/usr/bin/false"), EngineRequest(work: .download, models: long)) {
+            events.append($0)
+        }
+        for _ in 0..<500 where events.isEmpty { try await Task.sleep(for: .milliseconds(10)) }
+        #expect(events == [.ended(1)] && !p.isRunning)
+    }
+    @Test func aHelperLeftBehindDoesNotKeepItAlive() async throws {
+        weak var gone: EngineProcess?
+        #expect(try await run("sleep 9 & exit 0") { gone = $0 } == [.ended(0)])
+        try await Task.sleep(for: .milliseconds(100))
+        #expect(gone == nil)
+    }
     @Test func aMissingProgramIsAnError() {
         #expect(throws: (any Error).self) {
             _ = try EngineProcess(URL(fileURLWithPath: "/nowhere"), EngineRequest(work: .download, models: URL(fileURLWithPath: "/m"))) {

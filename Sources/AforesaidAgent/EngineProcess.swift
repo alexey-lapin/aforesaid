@@ -15,6 +15,7 @@ protocol EngineRun: AnyObject {
     /// Asks it to end, and makes sure of it after three seconds.
     func stop()
     func kill()
+    var isRunning: Bool { get }
 }
 
 /// One run of `aforesaid-engine`. Knows about pipes and lines, not about recordings.
@@ -42,6 +43,13 @@ final class EngineProcess: EngineRun {
         process.standardInput = input
         process.standardOutput = output
         process.standardError = FileHandle.nullDevice
+        // Otherwise writing to a program that has already ended would end this one too.
+        guard fcntl(input.fileHandleForWriting.fileDescriptor, F_SETNOSIGPIPE, 1) == 0 else {
+            throw StorageError("The connection to it could not be prepared.")
+        }
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = .withoutEscapingSlashes
+        let line = try encoder.encode(request) + Data("\n".utf8)
         // Both handlers keep this object alive until the program has ended.
         output.fileHandleForReading.readabilityHandler = { @Sendable handle in
             let data = handle.availableData
@@ -52,9 +60,6 @@ final class EngineProcess: EngineRun {
             let code = p.terminationStatus
             DispatchQueue.main.async { self.exited(code) }
         }
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = .withoutEscapingSlashes
-        let line = try encoder.encode(request) + Data("\n".utf8)
         do { try process.run() } catch {
             output.fileHandleForReading.readabilityHandler = nil
             process.terminationHandler = nil
@@ -63,7 +68,7 @@ final class EngineProcess: EngineRun {
         do { try input.fileHandleForWriting.write(contentsOf: line) } catch {
             // Without its request it would wait forever.
             Log.transcripts.error("The request could not be sent: \(Log.kind(error), privacy: .public)")
-            process.terminate()
+            stop()
         }
     }
 
@@ -72,6 +77,7 @@ final class EngineProcess: EngineRun {
         DispatchQueue.main.asyncAfter(deadline: .now() + 3) { self.kill() }
     }
 
+    var isRunning: Bool { process.isRunning }
     func kill() { if process.isRunning { Darwin.kill(process.processIdentifier, SIGKILL) } }
 
     private func receive(_ data: Data) {
@@ -94,7 +100,10 @@ final class EngineProcess: EngineRun {
         exit = code
         finish()
         // The output normally ends with the program. Do not wait forever if it does not.
-        DispatchQueue.main.asyncAfter(deadline: .now() + 5) { self.closed() }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 5) {
+            self.output.fileHandleForReading.readabilityHandler = nil
+            self.closed()
+        }
     }
 
     private func finish() {

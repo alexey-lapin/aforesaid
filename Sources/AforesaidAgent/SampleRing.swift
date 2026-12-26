@@ -7,7 +7,8 @@ import Synchronization
 /// `@unchecked Sendable`: exactly one thread puts (the audio thread) and one takes (the track's queue). Memory is written
 /// before the atomic counters that announce it, and each side writes only its own counters.
 final class SampleRing: @unchecked Sendable {
-    private static let firstBuffer = MemoryLayout<AudioBufferList>.offset(of: \.mBuffers)!
+    // Worked out here, because the first use of a static property would do it on the audio thread.
+    private let firstBuffer = MemoryLayout<AudioBufferList>.offset(of: \.mBuffers)!
     private struct Slot {
         var at = 0.0
         var frames = 0
@@ -24,6 +25,9 @@ final class SampleRing: @unchecked Sendable {
 
     /// Buffers that did not fit or had no usable time or data.
     var lost: Int { lostBuffers.load(ordering: .relaxed) }
+
+    /// Buffers ready to be taken.
+    var waiting: Int { putSlots.load(ordering: .acquiring) - takenSlots.load(ordering: .relaxed) }
 
     init(frames: Int, buffers: Int) {
         room = frames
@@ -46,7 +50,7 @@ final class SampleRing: @unchecked Sendable {
         var first: UnsafeMutablePointer<Float>?, second: UnsafeMutablePointer<Float>?
         var firstStep = 1, secondStep = 1, frames = 0, secondFrames = 0, channels = 0, bytes = 0
         let count = Int(list.pointee.mNumberBuffers)
-        let start = UnsafeRawPointer(list).advanced(by: Self.firstBuffer).assumingMemoryBound(to: AudioBuffer.self)
+        let start = UnsafeRawPointer(list).advanced(by: firstBuffer).assumingMemoryBound(to: AudioBuffer.self)
         var n = 0
         while n < count {
             let buffer = start + n

@@ -1,17 +1,18 @@
 #!/bin/bash
 # Everything that must pass before a commit. Starts no app, uses no microphone and no speech model. `--fix` formats first.
 set -uo pipefail
-cd "$(dirname "$0")"
+cd "$(dirname "$0")" || exit 1
 failed=0
 bad() { echo "FAIL  $1"; [[ -z "${2:-}" ]] || echo "$2" | sed 's/^/      /'; failed=1; }
 code=(Sources Tests engine/Sources Package.swift engine/Package.swift)
 
-[[ "${1:-}" == --fix ]] && swift format -i -r -p "${code[@]}"
+[[ "${1:-}" == --fix ]] && { swift format -i -r -p "${code[@]}" || exit 1; }
 out="$(swift format lint --strict -r -p "${code[@]}" 2>&1)" || bad "format (try ./check.sh --fix)" "$(echo "$out" | head -20)"
 
 # Which part may use what. A new import is a decision, so it is added here on purpose.
 allow() { # folder, allowed imports
-  local extra; extra="$(grep -rnE '^(@[a-z]+ )?import ' "$1" --include='*.swift' | grep -vE "import ($2)\$")"
+  [[ -d "$1" ]] || bad "$1 is missing"
+  local extra; extra="$(grep -rnE '^ *((@[a-zA-Z_]+|public|package|internal|private|fileprivate) +)*import ' "$1" --include='*.swift' | grep -vE "import ($2)\$")"
   [[ -z "$extra" ]] || bad "$1 may not import this" "$extra"
 }
 allow Sources/AforesaidCore 'CryptoKit|Foundation|Synchronization'
@@ -21,10 +22,16 @@ allow engine/Sources 'AforesaidCore|AVFoundation|FluidAudio|Foundation|GigaAM|ML
 
 out="$(grep -rnE '@unchecked Sendable|nonisolated\(unsafe\)|@preconcurrency' Sources engine/Sources | grep -vE '^Sources/AforesaidAgent/SampleRing.swift:[0-9]+:(///|final class SampleRing)')"
 [[ -z "$out" ]] || bad "thread checks are switched off" "$out"
-out="$(grep -n 'swiftLanguageModes' Package.swift engine/Package.swift | grep -v '\[.v6\]'; grep -nE 'swiftLanguageMode\(|unsafeFlags' Package.swift engine/Package.swift)"
+for p in Package.swift engine/Package.swift; do
+  grep -qE '^    swiftLanguageModes: \[\.v6\]$' $p || bad "$p does not say swiftLanguageModes: [.v6]"
+done
+out="$(grep -nE 'swiftLanguageMode\(|unsafeFlags' Package.swift engine/Package.swift)"
 [[ -z "$out" ]] || bad "Swift 6 mode is switched off" "$out"
 
 out="$(swift test -Xswiftc -warnings-as-errors 2>&1)" || bad "build and tests" "$(echo "$out" | grep -E 'error:|warning:|recorded an issue|Fatal' | sort -u | head -20)"
 echo "$out" | grep -oE 'Test run with .*'
+# The engine is a package of its own. The same command as in engine/build.sh, so that nothing is built twice.
+out="$(cd engine && swift build -c release --arch arm64 --build-system native --force-resolved-versions 2>&1)" \
+  || bad "engine build" "$(echo "$out" | grep 'error:' | sort -u | head -20)"
 [[ $failed == 0 ]] && echo PASS || echo FAIL
 exit $failed

@@ -5,12 +5,14 @@ import Foundation
 /// Everything the controller needs from macOS. Tests replace it, so they need no microphone, call or speech model.
 @MainActor
 struct Mac {
-    /// Seconds since the Mac was started, without the time it slept.
+    /// Seconds since the Mac was started, without the time it slept. The same clock as `now()`.
     var clock: () -> Double
     /// What every call app is doing. See `CallDetector.look`.
     var calls: (_ apps: [CallApp], _ inCall: (String) -> Bool) -> [String: Set<String>?]
     /// Nil when the user has not been asked yet.
     var mayUseMicrophone: () -> Bool?
+    /// The name of the microphone in use, nil when there is none.
+    var microphone: () -> String?
     var freeSpace: (URL) -> Int64?
     var record: (URL, Recorder.Source) throws -> any RecordingRun
     /// Asks for the permissions if needed, then plays a test sound. Slow. Says whether the microphone is allowed.
@@ -26,6 +28,7 @@ struct Mac {
                 let permission = AVCaptureDevice.authorizationStatus(for: .audio)
                 return permission == .notDetermined ? nil : permission == .authorized
             },
+            microphone: { defaultDevice(input: true).map { deviceName($0) } },
             freeSpace: {
                 (try? $0.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey]))?.volumeAvailableCapacityForImportantUsage
             },

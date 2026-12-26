@@ -69,26 +69,19 @@ actor Recorder: RecordingRun {
     private var warned: Set<String> = []
 
     /// Shared with the controller, which must never wait for a device.
-    private struct Control {
-        var snapshot = Snapshot()
-        var stopping = false
-        /// Counts pause and resume requests, so that a late resume cannot undo a newer pause.
-        var request = 0
-        var pauseWanted = false
-    }
-    private let control = Mutex(Control())
-    private let cutoff = Cutoff()
-    nonisolated var pauseWanted: Bool { control.withLock { $0.pauseWanted } }
-    nonisolated var snapshot: Snapshot { control.withLock { $0.snapshot } }
-    private var stopped: Bool { control.withLock { $0.stopping } }
+    private let shared = Mutex(Snapshot())
+    private let wishes = Wishes()
+    nonisolated var pauseWanted: Bool { wishes.pauseWanted }
+    nonisolated var snapshot: Snapshot { shared.withLock { $0 } }
+    private var stopped: Bool { wishes.stopping }
 
     init(folder: URL, source: Source) throws {
         self.source = source
         origin = now()
         lastRemoteSound = origin
         log = try LineLog(folder.appendingPathComponent("timing.jsonl"))
-        mic = Track(name: "mic", folder: folder, log: log, origin: origin, cutoff: cutoff)
-        remote = Track(name: "remote", folder: folder, log: log, origin: origin, cutoff: cutoff)
+        mic = Track(name: "mic", folder: folder, log: log, origin: origin, wishes: wishes)
+        remote = Track(name: "remote", folder: folder, log: log, origin: origin, wishes: wishes)
         log.write("clock", ["at": 0, "wall": Date().timeIntervalSince1970])
         queue.async { self.assumeIsolated { $0.begin() } }
     }
@@ -115,44 +108,35 @@ actor Recorder: RecordingRun {
 
     nonisolated func setPaused(_ pause: Bool, _ done: @escaping @MainActor @Sendable () -> Void) {
         let end = now() - origin
-        let mine = control.withLock {
-            $0.request += 1
-            $0.pauseWanted = pause
-            if pause { cutoff.set(end) }
-            return $0.request
-        }
-        queue.async {
-            self.assumeIsolated { $0.carryOut(pause, mine, end) }
+        var request = 0
+        if pause { wishes.pause(at: end) } else { request = wishes.resume() }
+        queue.async { [request] in
+            self.assumeIsolated { pause ? $0.pause(at: end) : $0.resume(request) }
             DispatchQueue.main.async { done() }
         }
     }
 
-    private func carryOut(_ pause: Bool, _ mine: Int, _ end: Double) {
-        let resuming = !pause && paused
-        let allowed = control.withLock {
-            guard !$0.stopping, pause || $0.request == mine else { return false }
-            if resuming { cutoff.set(.infinity) }
-            return true
-        }
-        guard paused != pause, allowed else { return }
-        paused = pause
-        if pause {
-            closeBoth(at: end)
-            log.write("paused", ["at": end])
-        } else {
-            event("resumed")
-            openBoth()
-        }
+    /// Also when it is being stopped by now, so that the time in between is known as a pause and not as missing sound.
+    private func pause(at end: Double) {
+        guard !paused else { return }
+        paused = true
+        closeBoth()
+        log.write("paused", ["at": end])
+        publish()
+    }
+
+    private func resume(_ request: Int) {
+        guard paused, wishes.mayResume(request) else { return }
+        paused = false
+        event("resumed")
+        openBoth()
         publish()
     }
 
     /// Both tracks end at the moment of this call, even if closing them takes longer.
     nonisolated func stop(_ done: @escaping @MainActor @Sendable (Snapshot) -> Void) {
         let end = now() - origin
-        control.withLock {
-            $0.stopping = true  // also ends the wait for a slow microphone
-            cutoff.set(end)
-        }
+        wishes.stop(at: end)  // also ends the wait for a slow microphone
         queue.async {
             self.assumeIsolated { $0.finish(at: end) }
             let last = self.snapshot
@@ -163,7 +147,7 @@ actor Recorder: RecordingRun {
     private func finish(at end: Double) {
         timer?.cancel()
         watcher = nil
-        closeBoth(at: end)
+        closeBoth()
         log.write("clock", ["at": now() - origin, "wall": Date().timeIntervalSince1970])
         log.write("end", ["at": end])
         publish()
@@ -177,9 +161,8 @@ actor Recorder: RecordingRun {
         if !stopped { openTap("start") }
     }
 
-    /// Both tracks stop at the same moment, even if closing one of them takes a while.
-    private func closeBoth(at end: Double) {
-        cutoff.set(end)
+    /// The user's wish has already set the moment at which both tracks end, so closing may take a while.
+    private func closeBoth() {
         remote.close()
         tap?.destroy()
         tap = nil
@@ -377,7 +360,7 @@ actor Recorder: RecordingRun {
         new.oneSided = paused ? 0 : oneSided
         new.updated = now()
         new.lost = lost
-        control.withLock { [new] in $0.snapshot = new }
+        shared.withLock { [new] in $0 = new }
     }
 
     private func event(_ type: String, _ fields: [String: Any] = [:]) {
@@ -388,7 +371,7 @@ actor Recorder: RecordingRun {
         guard warned.insert(key).inserted else { return }
         event("warning", ["text": text])
         Log.sound.notice("Warning: \(key, privacy: .public)")
-        control.withLock { if !$0.snapshot.warnings.contains(text) { $0.snapshot.warnings.append(text) } }
+        shared.withLock { if !$0.warnings.contains(text) { $0.warnings.append(text) } }
     }
 
     /// The problem is over. If it comes back, it is logged again.

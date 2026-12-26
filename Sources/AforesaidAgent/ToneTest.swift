@@ -30,7 +30,7 @@ func testSystemAudio() -> Check {
             source = AudioProcess.all()?.first { $0.pid == player.processIdentifier }
         }
         guard let source else { return Check(name, false, "The test sound did not start. Try again.") }
-        let track = Track(name: "tone", folder: folder, log: try LineLog(folder.appendingPathComponent("log")), origin: 0, cutoff: Cutoff())
+        let track = Track(name: "tone", folder: folder, log: try LineLog(folder.appendingPathComponent("log")), origin: 0, wishes: Wishes())
         let tap = try AppTap(processes: [source], muted: true)
         defer {
             track.close()

@@ -58,6 +58,8 @@ final class Server {
         // A client that never finishes its request is dropped. Answers may take longer: a check waits for the user.
         let request = Request()
         DispatchQueue.main.asyncAfter(deadline: .now() + 10) { if !request.isComplete { c.cancel() } }
+        // An answer nobody fetches must not take up a place forever. The longest one waits for the user to allow the microphone.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 300) { [weak c] in c?.cancel() }
         receive(c, Data(), request)
     }
 

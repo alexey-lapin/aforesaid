@@ -98,7 +98,7 @@ final class Controller {
 
     /// Tells the user about anything wrong with the running recording, once each.
     private func examine(_ s: Recorder.Snapshot, _ id: String) {
-        if now() - s.updated > 20, told.insert("stuck").inserted {
+        if clock - s.updated > 20, told.insert("stuck").inserted {
             report("The recording is not responding. Quit Aforesaid and open it again.")
         }
         if case .call(let app) = kind, s.oneSided >= 1800 {
@@ -362,12 +362,12 @@ final class Controller {
             let seen = mac.calls(settings.apps) { policy.inCall($0) }
             let unknown = settings.apps.filter { (seen[$0.id] ?? nil) == nil }.map(\.name)
             let calls = settings.apps.filter { (seen[$0.id] ?? nil)?.isEmpty == false }.map(\.name)
-            let device = defaultDevice(input: true)
+            let device = mac.microphone()
             let result = [
                 Check(
                     "Microphone", granted && device != nil,
                     granted
-                        ? device.map { "Allowed. Using \(deviceName($0))." } ?? "Allowed, but this Mac has no microphone."
+                        ? device.map { "Allowed. Using \($0)." } ?? "Allowed, but this Mac has no microphone."
                         : "Allow Aforesaid in System Settings > Privacy & Security > Microphone."),
                 sound,
                 Check("Disk space", free > 5_000_000_000, "\(free / 1_000_000_000) GB free."),

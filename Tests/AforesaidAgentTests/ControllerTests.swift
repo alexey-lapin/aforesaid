@@ -123,6 +123,26 @@ import Testing
         #expect(d.recorders.count == 1)
     }
 
+    @Test func aPauseIsAnsweredOnceTheDevicesAreClosed() throws {
+        let d = try Desk()
+        let id = try d.controller.start().id
+        var answered = false
+        try d.controller.setPaused(id, true) { answered = true }
+        #expect(!answered && d.controller.status.state == .recording)
+        d.recorders[0].settle()
+        #expect(answered && d.controller.status.state == .paused)
+    }
+
+    @Test func aStuckRecorderIsReportedOnce() throws {
+        let d = try Desk()
+        _ = try d.controller.start()
+        d.recorders[0].snapshot.updated = d.time
+        d.pass(20)
+        #expect(d.controller.status.problems.isEmpty)
+        d.pass(5)
+        #expect(d.controller.status.problems.count == 1)
+    }
+
     @Test func eachWarningIsToldOnce() throws {
         let d = try Desk()
         _ = try d.controller.start()
@@ -133,11 +153,11 @@ import Testing
 
     @Test func nothingIsRecordedWithoutPermissionOrSpace() throws {
         let d = try Desk()
-        d.microphone = false
+        d.mayUseMicrophone = false
         #expect(throws: (any Error).self) { try d.controller.start() }
-        d.microphone = nil
+        d.mayUseMicrophone = nil
         #expect(throws: (any Error).self) { try d.controller.start() }
-        d.microphone = true
+        d.mayUseMicrophone = true
         d.free = 1000
         #expect(throws: (any Error).self) { try d.controller.start() }
         #expect(d.recorders.isEmpty)
