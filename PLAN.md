@@ -2,7 +2,7 @@
 
 Local, automatic meeting transcription for macOS, with live text, speakers and translation.
 
-Status: design only. No speech model has been run yet.
+Status: step 0a has started with a [permission test app](probe/README.md). No speech model has been run yet.
 Model accuracy figures below come from the model publishers and are not our measurements.
 
 This file says what we will build. The research behind it is in [docs](docs): [decisions](docs/decisions.md),
@@ -215,4 +215,7 @@ Steps 0a and 0b must both pass before any interface work. The live view needs th
 
 - English to Russian translation works from a plain command-line binary on macOS 27.2, about 350 ms once warm. Not checked:
   Russian to English, macOS 26, or from the background agent.
+- The permission test app works on an M4 Pro with macOS 27.2.1, using a fake call app instead of Teams. It recorded both sides from a
+  hidden bundle with no gaps, split two calls 4 s apart, and kept recording when the call app restarted (a break of 0.03 s).
+  **Not checked:** Teams itself, a second Mac, macOS 26, Bluetooth, device changes, and permissions after an update.
 - Everything else comes from reading code and documentation.

@@ -1,6 +1,7 @@
 # Recording on macOS
 
-What we know about capturing calls, from other projects' code and notes. We have not recorded anything ourselves yet.
+What we know about capturing calls, mostly from other projects' code and notes. Our own results come from the
+[permission test app](../probe/README.md), with a fake call app on macOS 27.2.1.
 The rules we follow are in [PLAN.md](../PLAN.md#recording-rules), and the bugs behind them in [lessons.md](lessons.md).
 
 ## Permissions
@@ -28,6 +29,9 @@ The rules we follow are in [PLAN.md](../PLAN.md#recording-rules), and the bugs b
 - The remote track may start late, because the tap delivers nothing until the app plays sound. Store the offset between tracks.
 - If the output device also has inputs, the aggregate exposes those too. Take the tap's own buffer.
 - Calls into Core Audio can hang while devices change. Give restarts a time limit, off the main thread.
+
+**Seen in our own test:** a private aggregate device that contains only the tap works, so there is no output device whose inputs could be
+recorded by mistake. When the app restarted, we rebuilt the tap for its new process and lost 0.03 s.
 
 ## Code to adapt
 
