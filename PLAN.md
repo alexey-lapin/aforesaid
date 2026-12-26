@@ -53,14 +53,17 @@ menu bar icon (in agent) ─┘                   detection · capture · storag
 Shows whether Aforesaid is waiting, recording, processing or has a problem. It needs no extra permission and can be hidden.
 
 - Start, stop, pause, and stop-and-delete
-- **Automatic recording on or off,** for good or until tomorrow. Off means no call is recorded unless you start it by hand.
+- **Record calls automatically,** the global switch. Off lasts until you turn it on again, and then only recordings started by
+  hand are made. Suspending until tomorrow is separate.
+- Which apps' calls to record, with a way to add an app
 - Translation on or off for this meeting, and its default
 - Model choice, limited to models we have tested. A change takes effect with the next meeting.
 - Open the current meeting or the settings in the browser
 
 ## Recording rules
 
-1. **Start** for Teams when it holds the system power assertion "Call in progress". It needs no permission. For other
+1. **Call apps are data.** Teams is the first entry, not a special case; [the list](docs/recorder.md#call-apps) also has iPhone
+   and FaceTime calls, and the user can add apps. **Start** for Teams when it holds the system power assertion "Call in progress". It needs no permission. For other
    allowlisted apps, start when they hold the microphone for a sustained moment. Notify, and offer stop-and-delete.
 2. **Tap only the call app.** Never fall back silently to all system audio. Look for the app's processes again when they
    change, since a new helper process is not picked up automatically.
@@ -139,6 +142,8 @@ The meeting page:
 ```
 aforesaid status | doctor [--fix]            what is happening; what is broken and how to fix it
 aforesaid start | stop | pause | discard     control recording by hand
+aforesaid auto on | off | suspend            automatic recording for all apps; suspend lasts until tomorrow
+aforesaid apps list | on | off | add         which apps' calls are recorded automatically
 aforesaid tail [--json]                      follow the current meeting
 aforesaid list | show | search | open        find, read, and open in the browser at a time (open <id> --at 12:05)
 aforesaid play <id> --at 12:05               hear a moment
@@ -167,12 +172,13 @@ detection run on Core ML through FluidAudio (Apache-2.0). Translation uses Apple
 | Live text | GigaAM v4, re-reading the current sentence about every 0.8 s, one per track | done: every live mode lost speech at language changes |
 | Live speakers | Nemotron 3 Diarization, `fast` (about 1 s, up to 8 people), remote track only | done: `low` is no better, LS-EEND worse |
 | Voices across meetings | WeSpeaker embeddings on clean single-speaker speech | done: CAM++ named a stranger in 4 of 16 tries, WeSpeaker in none |
-| Final text | GigaAM v4 (470 MB) on the whole recording | done: GigaAM Multilingual v2 is about as good at three times the size; Parakeet Ultra is the fallback without MLX |
+| Final text | GigaAM v4 (470 MB) on the whole recording | done: GigaAM Multilingual v2 is about as good at three times the size; Parakeet Ultra is the fallback without MLX. Open: Parakeet for English-only meetings, see [transcripts.md](docs/transcripts.md) |
 | Final speakers | Nemotron 3 `fast128` | done: VBx is worse on people talking alone and on lines |
 | Echo removal | LocalVQE, only on speakers and only with a complete playback reference | off |
 | Translation | Apple TranslationSession, per finished sentence, redone on the final text | none |
 
-- **What to expect** on public recordings, final transcript: about 8 words wrong in 100 in English meetings, 6 in a Russian podcast, 5 when
+- **What to expect** on public recordings of one person at a time, final transcript: about 8 words wrong in 100 in English meetings
+  (about 26 with everybody on one track and talking at once), 6 in a Russian podcast, 5 when
   sentences alternate between the languages. Switching inside a sentence is untested.
 - **Expect on speakers,** in meetings of 3 or 4: about 1 word in 100 under the wrong name while one person talks, and about 41 in 100 while
   people talk over each other. With 8 or 9 people, some are merged. Your own voice is on its own track.
@@ -243,7 +249,8 @@ Steps 0a and 0b must both pass before any interface work. The live view needs th
    61% of far-field NOTSOFAR1 meetings. FluidAudio measured 69% on AMI for the `fast` Core ML preset we would use.
    The final pass and manual correction are there for this.
 4. **Load.** Two text streams, speakers and translation beside Teams on an M3 is untested.
-5. **Permissions after updates** with a self-signed certificate on a second Mac are untested.
+5. **Permissions after updates** with a self-signed certificate on a second Mac are untested. On the development Mac they
+   survive a rebuild (2026-12-26).
 
 ## Checked so far
 

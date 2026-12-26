@@ -7,3 +7,4 @@ recordings/
 *.wav
 *.m4a
 bench/data/
+engine/out/

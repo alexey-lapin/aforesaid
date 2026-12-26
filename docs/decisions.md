@@ -17,6 +17,8 @@ What was decided and why, so we do not argue it again without new facts. Dates a
 | Suggest names, do not assign them | StenoAI measured that voice matching confuses people who share a room. Revisit after our own test | Automatic names from the start |
 | Core ML through FluidAudio only | One runtime to ship and test | MLX, ONNX and others in v1. GigaAM may reopen this |
 | Self-signed certificate, GitHub Actions, Homebrew tap | Free. A paid Developer ID is the fallback; if policy forbids recording, stop | Notarization from the start |
+| Call apps are entries in a list; Teams is the first | A new app is one entry, not new code | Teams built into the logic and menu; a plugin system |
+| iPhone and FaceTime calls are one entry, off at first | macOS runs both in one program and does not say which; they are often private | Guessing by the front window, as Hex does |
 | Accessibility never required | Reading the screen is more than a recorder should be allowed | Reading names from the Teams window |
 | No sync between Macs | Voices can be exported and imported | |
 | Summaries through a command you choose | Uses the agents already installed | A built-in local model, possibly later |

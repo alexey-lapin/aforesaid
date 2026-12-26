@@ -1,0 +1,272 @@
+import Foundation
+
+public struct Meeting: Codable, Equatable {
+    public enum State: String, Codable {
+        case recording, recorded
+        /// The app stopped before the recording was closed. The audio up to that point is kept.
+        case interrupted
+    }
+
+    /// How far the transcript is.
+    public struct Processing: Codable, Equatable {
+        public enum State: String, Codable { case queued, running, done, failed, cancelled }
+        public var state: State
+        /// The newest finished transcript. It stays readable while another one is being made.
+        public var revision: Int?
+        public var job: String?
+        public var problem: String?
+        public var failures: Int?
+        public init(state: State, revision: Int? = nil) { self.state = state; self.revision = revision }
+    }
+
+    public var version = 1
+    public var id: String
+    public var title: String
+    public var app: String
+    public var startedAt: Date
+    public var endedAt: Date?
+    public var timeZone: String
+    public var state: State
+    public var startedBy: String
+    public var stoppedBecause: String?
+    /// True once real sound was recorded on that track.
+    public var heardMic = false
+    public var heardRemote = false
+    public var warnings: [String] = []
+    /// Recording stopped or lost sound because of an error, so something is missing.
+    public var incomplete: Bool?
+    public var transcript: Processing?
+
+    public var seconds: Double? { endedAt.map { $0.timeIntervalSince(startedAt) } }
+}
+
+public struct StorageError: Error, LocalizedError, Equatable {
+    public let message: String
+    public init(_ message: String) { self.message = message }
+    public var errorDescription: String? { message }
+}
+
+public enum JSON {
+    public static var encoder: JSONEncoder {
+        let e = JSONEncoder()
+        e.dateEncodingStrategy = .iso8601
+        e.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
+        return e
+    }
+    public static var decoder: JSONDecoder {
+        let d = JSONDecoder()
+        d.dateDecodingStrategy = .iso8601
+        return d
+    }
+}
+
+/// Everything on disk. Files are the source of truth, and only the agent writes.
+public struct Store {
+    public let root: URL
+    public var meetings: URL { root.appendingPathComponent("meetings", isDirectory: true) }
+    public var settingsFile: URL { root.appendingPathComponent("settings.json") }
+    public var agentFile: URL { root.appendingPathComponent("agent.json") }
+    public var lockFile: URL { root.appendingPathComponent("agent.lock") }
+
+    public var models: URL { root.appendingPathComponent("models", isDirectory: true) }
+    /// Unfinished results. Emptied at every start.
+    public var work: URL { root.appendingPathComponent("work", isDirectory: true) }
+
+    public init(root: URL) { self.root = root }
+
+    /// `AFORESAID_HOME` moves everything, which keeps tests away from real meetings.
+    public static var standard: Store {
+        if let path = ProcessInfo.processInfo.environment["AFORESAID_HOME"], !path.isEmpty {
+            return Store(root: URL(fileURLWithPath: path, isDirectory: true))
+        }
+        return Store(root: FileManager.default.homeDirectoryForCurrentUser
+            .appendingPathComponent("Library/Application Support/Aforesaid", isDirectory: true))
+    }
+
+    public func prepare() throws {
+        try FileManager.default.createDirectory(at: meetings, withIntermediateDirectories: true,
+                                                attributes: [.posixPermissions: 0o700])
+    }
+
+    /// Writes a complete file or nothing, readable only by the user.
+    public func write(_ value: some Encodable, to url: URL) throws {
+        let temporary = url.deletingLastPathComponent().appendingPathComponent(".\(url.lastPathComponent).\(UUID().uuidString)")
+        let data = try JSON.encoder.encode(value)
+        guard FileManager.default.createFile(atPath: temporary.path, contents: data, attributes: [.posixPermissions: 0o600])
+        else { throw StorageError("Could not write \(url.path). Is the disk full?") }
+        guard rename(temporary.path, url.path) == 0 else {
+            try? FileManager.default.removeItem(at: temporary)
+            throw StorageError("Could not replace \(url.path)")
+        }
+    }
+
+    /// A damaged settings file is an error, not a silent return to "record everything".
+    public func loadSettings() throws -> Settings {
+        guard FileManager.default.fileExists(atPath: settingsFile.path) else { return Settings() }
+        do { return try JSON.decoder.decode(Settings.self, from: Data(contentsOf: settingsFile)) } catch {
+            throw StorageError("\(settingsFile.path) cannot be read. Fix or remove it.")
+        }
+    }
+
+    public func folder(_ id: String) -> URL { meetings.appendingPathComponent(id, isDirectory: true) }
+
+    public func save(_ meeting: Meeting) throws {
+        try write(meeting, to: folder(meeting.id).appendingPathComponent("meeting.json"))
+    }
+
+    /// Creates the folder and `meeting.json` before any audio exists, so a crash never leaves audio nothing can find.
+    public func create(title: String, app: String, startedBy: String, at now: Date, timeZone: TimeZone = .current) throws -> Meeting {
+        try prepare()
+        let stamp = DateFormatter()
+        stamp.locale = Locale(identifier: "en_US_POSIX")
+        stamp.timeZone = timeZone
+        stamp.dateFormat = "yyyy-MM-dd_HHmmss"
+        let slug = title.lowercased().split { !$0.isLetter && !$0.isNumber }.joined(separator: "-")
+        let base = stamp.string(from: now) + (slug.isEmpty ? "" : "_" + slug)
+        for _ in 1...20 {
+            // The random part keeps an ID from ever being used twice, so an old command cannot hit a new meeting.
+            let id = base + "_" + String(format: "%06x", UInt32.random(in: 0..<0x1000000))
+            guard mkdir(folder(id).path, 0o700) == 0 else {
+                if errno == EEXIST { continue }
+                throw StorageError("Could not create \(folder(id).path): \(String(cString: strerror(errno)))")
+            }
+            let meeting = Meeting(id: id, title: title, app: app, startedAt: now, timeZone: timeZone.identifier,
+                                  state: .recording, startedBy: startedBy)
+            try save(meeting)
+            return meeting
+        }
+        throw StorageError("Could not find a free name for \(base)")
+    }
+
+    public func list() throws -> [Meeting] {
+        guard FileManager.default.fileExists(atPath: meetings.path) else { return [] }
+        return try FileManager.default.contentsOfDirectory(atPath: meetings.path)
+            .filter { !$0.hasPrefix(".") }.sorted(by: >).compactMap { try? load($0) }
+    }
+
+    /// Folders whose `meeting.json` is missing, damaged or from another meeting.
+    public func unreadable() -> [String] {
+        ((try? FileManager.default.contentsOfDirectory(atPath: meetings.path)) ?? [])
+            .filter { !$0.hasPrefix(".") && (try? load($0)) == nil }.sorted()
+    }
+
+    private func load(_ id: String) throws -> Meeting {
+        let meeting = try JSON.decoder.decode(Meeting.self, from: Data(contentsOf: folder(id).appendingPathComponent("meeting.json")))
+        // A file copied from another meeting must never point an action at that other meeting.
+        guard meeting.id == id else { throw StorageError("\(id)/meeting.json belongs to \(meeting.id).") }
+        return meeting
+    }
+
+    /// Accepts an exact ID, `latest`, or `current`. Never a path, so a request cannot leave the meetings folder.
+    public func find(_ name: String) throws -> Meeting {
+        switch name {
+        case "latest":
+            guard let first = try list().first else { throw StorageError("There are no meetings yet.") }
+            return first
+        case "current":
+            guard let now = try list().first(where: { $0.state == .recording }) else {
+                throw StorageError("Nothing is being recorded.")
+            }
+            return now
+        default:
+            guard !name.isEmpty, !name.hasPrefix("."), !name.contains("/"), let found = try? load(name) else {
+                throw StorageError("There is no meeting called \(name).")
+            }
+            return found
+        }
+    }
+
+    /// Needs an exact ID: `latest` could mean another meeting by the time it is carried out.
+    public func delete(_ id: String) throws {
+        guard id != "latest", id != "current" else { throw StorageError("Deleting needs an exact meeting ID.") }
+        let meeting = try find(id)
+        guard meeting.state != .recording else { throw StorageError("\(meeting.id) is still being recorded. Stop or discard it first.") }
+        try FileManager.default.removeItem(at: folder(meeting.id))
+    }
+
+    // MARK: Transcripts
+
+    private func transcriptFolder(_ id: String) -> URL { folder(id).appendingPathComponent("transcripts", isDirectory: true) }
+
+    /// Numbers of the finished transcripts, oldest first.
+    public func transcripts(_ id: String) -> [Int] {
+        ((try? FileManager.default.contentsOfDirectory(atPath: transcriptFolder(id).path)) ?? [])
+            .filter { $0.hasSuffix(".json") }.compactMap { Int($0.dropLast(5)) }.sorted()
+    }
+
+    public func transcript(_ id: String, _ revision: Int) throws -> Transcript {
+        let t = try JSON.decoder.decode(Transcript.self, from: Data(contentsOf: transcriptFolder(id).appendingPathComponent("\(revision).json")))
+        guard t.isSound, t.meeting == id, t.revision == revision else { throw StorageError("Transcript \(revision) of \(id) is damaged or from another meeting.") }
+        return t
+    }
+
+    /// Checks a result and moves it to its final place. Never replaces an existing transcript.
+    public func publish(_ result: URL, meeting id: String, job: String) throws -> Transcript {
+        let m = try find(id)
+        guard m.transcript?.state == .running, m.transcript?.job == job,
+              let t = try? JSON.decoder.decode(Transcript.self, from: Data(contentsOf: result)), t.isSound, t.meeting == id, t.job == job,
+              t.revision > (transcripts(id).last ?? 0) else { throw StorageError("The transcription program gave an invalid result.") }
+        try FileManager.default.createDirectory(at: transcriptFolder(id), withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+        chmod(result.path, 0o600)
+        guard renamex_np(result.path, transcriptFolder(id).appendingPathComponent("\(t.revision).json").path, UInt32(RENAME_EXCL)) == 0
+        else { throw StorageError("The transcript could not be saved: \(String(cString: strerror(errno)))") }
+        writeCopy(t, of: m)
+        return t
+    }
+
+    /// `transcript.md` is only for reading. It can always be made again.
+    public func writeCopy(_ t: Transcript, of m: Meeting) {
+        let url = folder(m.id).appendingPathComponent("transcript.md")
+        try? Data(t.markdown(m).utf8).write(to: url, options: .atomic)
+        chmod(url.path, 0o600)
+    }
+
+    /// Only looks whether the files are there. The engine checks their contents when it loads them.
+    public var hasModels: Bool {
+        ModelFile.all.allSatisfy { $0.isPresent(in: models) }
+    }
+
+    /// Marks recordings that a crash left open. Returns them. `transcribe` queues them in the same step, so that a second
+    /// crash cannot lose that.
+    public func recover(transcribe: Bool = false) throws -> [Meeting] {
+        try list().filter { $0.state == .recording }.map { open in
+            var m = open
+            m.state = .interrupted
+            m.incomplete = true
+            if transcribe { m.transcript = .init(state: .queued) }
+            m.stoppedBecause = "Aforesaid stopped unexpectedly"
+            let files = (try? FileManager.default.contentsOfDirectory(at: folder(m.id), includingPropertiesForKeys: [.contentModificationDateKey])) ?? []
+            m.endedAt = files.filter { ["caf", "jsonl"].contains($0.pathExtension) }
+                .compactMap { try? $0.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate }.max() ?? m.startedAt
+            try save(m)
+            return m
+        }
+    }
+}
+
+/// Appends one JSON object per line. Used from several threads.
+public final class LineLog {
+    private let handle: FileHandle
+    private let lock = NSLock()
+    private var broken: String?
+
+    /// The first line that could not be written. Without this file, the audio cannot be placed in time.
+    public var failure: String? { lock.withLock { broken } }
+
+    public init(_ url: URL) throws {
+        guard FileManager.default.createFile(atPath: url.path, contents: nil, attributes: [.posixPermissions: 0o600])
+        else { throw StorageError("Could not create \(url.path)") }
+        handle = try FileHandle(forWritingTo: url)
+    }
+
+    public func write(_ type: String, _ fields: [String: Any] = [:]) {
+        var line = fields
+        line["type"] = type
+        guard var data = try? JSONSerialization.data(withJSONObject: line, options: [.sortedKeys, .withoutEscapingSlashes]) else { return }
+        data.append(0x0A)
+        lock.withLock {
+            guard broken == nil else { return }
+            do { try handle.write(contentsOf: data) } catch { broken = error.localizedDescription }
+        }
+    }
+}

@@ -1,0 +1,141 @@
+import Foundation
+
+/// Where the agent listens and the secret a client must send. Kept in a file only the user can read.
+public struct AgentInfo: Codable {
+    public var port: UInt16
+    public var token: String
+    public var pid: Int32
+    public init(port: UInt16, token: String, pid: Int32) { self.port = port; self.token = token; self.pid = pid }
+}
+
+public struct AgentStatus: Codable {
+    public enum State: String, Codable { case waiting, off, starting, recording, paused }
+    public struct App: Codable {
+        public var id: String
+        public var name: String
+        public var automatic: Bool
+        public var inCall: Bool
+        /// Added by the user, so it can be removed again.
+        public var custom: Bool
+        public init(id: String, name: String, automatic: Bool, inCall: Bool, custom: Bool) {
+            self.id = id; self.name = name; self.automatic = automatic; self.inCall = inCall; self.custom = custom
+        }
+    }
+    public struct Sound: Codable {
+        /// Loudest sound in the last second, in decibels. Nil means pure silence.
+        public var level: Double?
+        /// Sound data is arriving, even if it is silent.
+        public var receiving: Bool
+        public init(level: Double?, receiving: Bool) { self.level = level; self.receiving = receiving }
+    }
+    /// Making transcripts.
+    public struct Work: Codable {
+        public enum Models: String, Codable { case missing, downloading, ready }
+        public var models: Models
+        /// The meeting being transcribed right now.
+        public var meeting: String?
+        public var progress: Double?
+        public var queued: [String]
+        public var problem: String?
+        public init(models: Models, meeting: String?, progress: Double?, queued: [String], problem: String?) {
+            self.models = models; self.meeting = meeting; self.progress = progress; self.queued = queued; self.problem = problem
+        }
+    }
+    public var version = 1
+    public var state: State
+    /// The user's switch for all apps. It stays as it is while automatic recording is suspended.
+    public var automatic: Bool
+    public var suspendedUntil: Date?
+    public var apps: [App]
+    public var meeting: Meeting?
+    public var mic: Sound?
+    public var remote: Sound?
+    public var micDevice: String?
+    public var work: Work
+    public var problems: [String]
+
+    public init(state: State, automatic: Bool, suspendedUntil: Date?, apps: [App], meeting: Meeting?, mic: Sound?, remote: Sound?,
+                micDevice: String?, work: Work, problems: [String]) {
+        self.state = state; self.automatic = automatic; self.suspendedUntil = suspendedUntil; self.apps = apps
+        self.meeting = meeting; self.mic = mic; self.remote = remote; self.micDevice = micDevice; self.work = work; self.problems = problems
+    }
+
+    public var calls: [App] { apps.filter(\.inCall) }
+}
+
+/// Names the recording a command is about, so that it can never act on the next one by accident.
+public struct RecordingRequest: Codable {
+    public var id: String
+    public init(id: String) { self.id = id }
+}
+
+public struct AutomaticRequest: Codable {
+    public var on: Bool
+    /// With `on` false: only suspend until then, and leave the switch as it is.
+    public var until: Date?
+    public init(on: Bool, until: Date? = nil) { self.on = on; self.until = until }
+}
+
+public struct AppRequest: Codable {
+    public var id: String
+    public var automatic: Bool
+    /// Only when adding an app of the user's own. The ID is then its bundle ID.
+    public var name: String?
+    public init(id: String, automatic: Bool, name: String? = nil) { self.id = id; self.automatic = automatic; self.name = name }
+}
+
+public struct Check: Codable {
+    public var name: String
+    public var ok: Bool
+    public var detail: String
+    public init(_ name: String, _ ok: Bool, _ detail: String) { self.name = name; self.ok = ok; self.detail = detail }
+}
+
+public struct APIError: Codable, Error, LocalizedError {
+    public var error: String
+    public init(_ error: String) { self.error = error }
+    public var errorDescription: String? { error }
+}
+
+/// The small part of HTTP the local API needs.
+public struct HTTPRequest: Equatable {
+    public var method: String
+    public var path: String
+    public var headers: [String: String]
+    public var body: Data
+
+    public enum Parsed: Equatable { case incomplete, invalid, request(HTTPRequest) }
+
+    public static let limit = 64 * 1024
+
+    public static func parse(_ data: Data) -> Parsed {
+        guard let end = data.range(of: Data("\r\n\r\n".utf8)) else { return data.count > limit ? .invalid : .incomplete }
+        guard data.distance(from: data.startIndex, to: end.lowerBound) <= limit else { return .invalid }
+        guard let head = String(data: data[data.startIndex..<end.lowerBound], encoding: .utf8) else { return .invalid }
+        var lines = head.components(separatedBy: "\r\n")
+        let first = lines.removeFirst().split(separator: " ", omittingEmptySubsequences: false)
+        guard first.count == 3, first[2].hasPrefix("HTTP/1."), first[1].hasPrefix("/") else { return .invalid }
+        var headers: [String: String] = [:]
+        for line in lines {
+            guard let colon = line.firstIndex(of: ":") else { return .invalid }
+            let name = line[..<colon].lowercased()
+            guard headers[name] == nil else { return .invalid }  // a repeated Host or length is never legitimate here
+            headers[name] = line[line.index(after: colon)...].trimmingCharacters(in: .whitespaces)
+        }
+        guard headers["transfer-encoding"] == nil, let length = Int(headers["content-length"] ?? "0"), (0...limit).contains(length)
+        else { return .invalid }
+        let body = data[end.upperBound...]
+        guard body.count >= length else { return .incomplete }
+        return .request(HTTPRequest(method: String(first[0]), path: String(first[1]), headers: headers, body: Data(body.prefix(length))))
+    }
+
+    /// Any website can send requests to 127.0.0.1, so the address, the origin and the secret must all be right.
+    public func isAllowed(port: UInt16, token: String) -> Bool {
+        let hosts = ["127.0.0.1:\(port)", "localhost:\(port)"]
+        guard let host = headers["host"], hosts.contains(host.lowercased()) else { return false }
+        if let origin = headers["origin"], !hosts.map({ "http://" + $0 }).contains(origin.lowercased()) { return false }
+        let given = Array((headers["authorization"] ?? "").utf8), wanted = Array("Bearer \(token)".utf8)
+        guard given.count == wanted.count else { return false }
+        return zip(given, wanted).reduce(UInt8(0)) { $0 | ($1.0 ^ $1.1) } == 0
+    }
+}

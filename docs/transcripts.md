@@ -1,0 +1,66 @@
+# Transcripts
+
+Step 2 of the [plan](../PLAN.md): after each recording a separate program, `aforesaid-engine`, turns both tracks into text, finds
+out who said what among the others, and ends. Nothing leaves the Mac. Only `aforesaid models download` uses the network.
+
+## How it works
+
+1. **Place in time.** `Timeline` reads `timing.jsonl` and says where every sample belongs. Playback will use the same rules.
+2. **Text.** GigaAM v4 reads each track on its own, only where its pause detector hears speech.
+3. **Speakers.** Nemotron 3 `fast128` listens to the others' track in one go, so a speaker keeps a number across pauses.
+4. **Lines.** One line per sentence. Your track is always "You". When people talk at once, a word stays with whoever was already
+   talking, and the speaker gets a question mark. A line of yours that repeats the others is marked as a possible echo. Nothing is
+   removed.
+5. **Save.** The app checks the result and stores it as `transcripts/<n>.json`, never replacing an older one. `transcript.md` is
+   a copy for reading.
+
+Recording always goes first: when a call begins, the running transcript is dropped and made again later. A crash is tried once more.
+A program that shows no progress for ten minutes is stopped. An interrupted recording is transcribed too, and marked as partial.
+
+## Commands
+
+```
+aforesaid models download        once, 690 MB; run it again to check and repair the files
+aforesaid transcript [ID]        read it, or --json
+aforesaid transcribe [ID]        make a new one; --cancel stops it
+```
+
+A firewall app such as LuLu holds back the first download until you allow `aforesaid-engine`. The download shows an error that says so.
+
+## Measured on 26 December 2026, on an M4 Pro
+
+- One hour with two full tracks: 49 seconds, 2.8 GB of memory at the peak.
+- `engine/check.py`, five made-up minutes with a format change and a ten-second hole: your lines are where you spoke, no words in
+  the hole, and lines start about 0.15 s early. It also prints the word errors, with and without speakers.
+
+### Several people on one track
+
+The [first comparison](../bench/speech/results.md) used short clips of one person at a close microphone. The others' track in a
+real call has everybody mixed together, so we compared again. Words wrong, missing or extra out of 100:
+
+| Model | English meetings | Russian podcast | Russian devices | Russian and English |
+|---|---|---|---|---|
+| GigaAM v4, new line after 700 ms of silence | 29.9 | 7.8 / 9.4 | 13.3 / 18.8 | 4.4 |
+| **GigaAM v4, after 300 ms** (used) | 25.9 | 7.8 / 9.9 | 13.3 / 18.7 | 4.4 |
+| GigaAM Multilingual v2, after 700 ms | 27.8 | 7.6 / 9.7 | 12.9 / 15.7 | 3.4 |
+| Parakeet Ultra | **17.4** | 10.0 / 12.0 | 17.8 / 23.3 | 6.0 |
+
+English: five minutes from each of four AMI meetings, with people talking at once. Russian: about five minutes of clips joined
+together; the second number is with each clip starting 0.8 s before the last one ends. GigaAM mostly leaves English words out:
+19.5 of 100, against 8.9 for Parakeet. One run each, so small differences mean nothing.
+
+**Open question:** offer Parakeet for meetings that are only in English? It adds about 600 MB to the download. If so, as a second
+pass over the others' track that the user asks for, `transcribe --english`. Your own track stays with GigaAM, and older transcripts are
+kept, so both can be compared. Choosing it automatically is not safe yet: the words GigaAM leaves out may be the Russian ones.
+
+- Not measured: real Teams sound, echo from real speakers, changing language inside a sentence, noise without speech.
+
+## Build and test
+
+`./build.sh` also builds the engine. MLX's compiled graphics code comes from the official `mlx-metal` 0.32.5 package and is checked
+against the copy we tested, because compiling it needs Apple's Metal toolchain. It adds 225 MB to the app.
+
+```
+python3 -I engine/check.py MODELS_DIR     text, times and speakers of a made-up meeting (needs bench/data)
+./test-transcripts.sh MODELS_DIR          the queue: restart, crash, cancel, delete, damaged model
+```
