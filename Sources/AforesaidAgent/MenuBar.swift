@@ -22,13 +22,14 @@ final class MenuBar: NSObject, NSMenuDelegate {
 
     func update() {
         let s = controller.status
-        let symbol = switch s.state {
-        case .waiting: "waveform"
-        case .off: "waveform.slash"
-        case .starting: "waveform.badge.magnifyingglass"
-        case .recording: "record.circle.fill"
-        case .paused: "pause.circle.fill"
-        }
+        let symbol =
+            switch s.state {
+            case .waiting: "waveform"
+            case .off: "waveform.slash"
+            case .starting: "waveform.badge.magnifyingglass"
+            case .recording: "record.circle.fill"
+            case .paused: "pause.circle.fill"
+            }
         let text = headline(s)
         let warning = !s.problems.isEmpty
         item.button?.toolTip = "Aforesaid: \(text)"
@@ -44,7 +45,11 @@ final class MenuBar: NSObject, NSMenuDelegate {
     func menuNeedsUpdate(_ menu: NSMenu) {
         menu.removeAllItems()
         let s = controller.status
-        func label(_ text: String) { let i = NSMenuItem(title: text, action: nil, keyEquivalent: ""); i.isEnabled = false; menu.addItem(i) }
+        func label(_ text: String) {
+            let i = NSMenuItem(title: text, action: nil, keyEquivalent: "")
+            i.isEnabled = false
+            menu.addItem(i)
+        }
         func add(_ text: String, _ action: Selector, on: Bool = false) {
             let i = NSMenuItem(title: text, action: action, keyEquivalent: "")
             i.target = self
@@ -86,7 +91,9 @@ final class MenuBar: NSObject, NSMenuDelegate {
         parent.submenu = apps
         menu.addItem(parent)
         if s.automatic {
-            if s.suspendedUntil == nil { add("Turn Off Until Tomorrow", #selector(suspend)) } else {
+            if s.suspendedUntil == nil {
+                add("Turn Off Until Tomorrow", #selector(suspend))
+            } else {
                 add("Turn On Again", #selector(unsuspend))
             }
         }
@@ -101,7 +108,10 @@ final class MenuBar: NSObject, NSMenuDelegate {
         case .missing: add("Download Speech Models (690 MB)", #selector(download))
         }
         if let problem = s.work.problem { label("⚠︎ " + problem.prefix(90)) }
-        if let last = controller.latestTranscript { add("Open Latest Transcript", #selector(openTranscript)); menu.items.last?.representedObject = last }
+        if let last = controller.latestTranscript {
+            add("Open Latest Transcript", #selector(openTranscript))
+            menu.items.last?.representedObject = last
+        }
         add("Open Recordings Folder", #selector(openFolder))
         add("Open at Login", #selector(toggleLogin), on: SMAppService.mainApp.status == .enabled)
         add("Quit Aforesaid", #selector(quit))
@@ -137,7 +147,9 @@ final class MenuBar: NSObject, NSMenuDelegate {
     }
 
     @objc private func start() { attempt { _ = try controller.start() } }
-    @objc private func startApp(_ sender: NSMenuItem) { attempt { if let id = sender.representedObject as? String { _ = try controller.start(app: id) } } }
+    @objc private func startApp(_ sender: NSMenuItem) {
+        attempt { if let id = sender.representedObject as? String { _ = try controller.start(app: id) } }
+    }
     @objc private func stop(_ sender: NSMenuItem) {
         guard let id = sender.representedObject as? String else { return }
         controller.stop(id) { [self] in if case .failure(let e) = $0 { alert("Nothing was stopped", e.localizedDescription) } }
@@ -149,9 +161,12 @@ final class MenuBar: NSObject, NSMenuDelegate {
     }
     @objc private func discardFromMenu(_ sender: NSMenuItem) { if let id = sender.representedObject as? String { discard(id) } }
     func discard(_ id: String) {
-        guard alert("Stop and delete this recording?", "The audio of \(id) is removed for good.", ["Delete", "Keep Recording"]) else { return }
+        guard alert("Stop and delete this recording?", "The audio of \(id) is removed for good.", ["Delete", "Keep Recording"]) else {
+            return
+        }
         // It may have ended while the question was open. The controller then refuses.
-        controller.stop(id, discard: true) { [self] in if case .failure(let e) = $0 { alert("Nothing was deleted", e.localizedDescription) } }
+        controller.stop(id, discard: true) { [self] in if case .failure(let e) = $0 { alert("Nothing was deleted", e.localizedDescription) }
+        }
     }
     // What the user saw when clicking counts, even if a command changed it since.
     @objc private func toggle(_ sender: NSMenuItem) { attempt { try controller.setAutomatic(.init(on: sender.state != .on)) } }

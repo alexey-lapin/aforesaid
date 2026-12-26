@@ -1,5 +1,5 @@
-import AforesaidCore
 import AVFoundation
+import AforesaidCore
 import CoreAudio
 import Synchronization
 
@@ -97,8 +97,13 @@ actor Recorder: RecordingRun {
 
     private func begin() {
         guard !stopped else { return }
-        watcher = AudioWatcher(system, [kAudioHardwarePropertyDefaultInputDevice, kAudioHardwarePropertyDefaultOutputDevice,
-                                kAudioHardwarePropertyProcessObjectList], queue: queue) { [weak self] in self?.assumeIsolated { $0.planRefresh() } }
+        watcher = AudioWatcher(
+            system,
+            [
+                kAudioHardwarePropertyDefaultInputDevice, kAudioHardwarePropertyDefaultOutputDevice,
+                kAudioHardwarePropertyProcessObjectList
+            ], queue: queue
+        ) { [weak self] in self?.assumeIsolated { $0.planRefresh() } }
         output = deviceName(defaultDevice(input: false))
         openBoth()
         let t = DispatchSource.makeTimerSource(queue: queue)
@@ -201,8 +206,11 @@ actor Recorder: RecordingRun {
         guard let device = micDevice, let micFormat, let micName else { return warn("no-mic", "There is no microphone to record.") }
         do {
             try mic.open(device, format: micFormat, label: micName)
-            micWatcher = AudioWatcher(device, [kAudioDevicePropertyNominalSampleRate], queue: queue) { [weak self] in self?.assumeIsolated { $0.planRefresh() } }
-            settled("no-mic"); settled("mic-error")
+            micWatcher = AudioWatcher(device, [kAudioDevicePropertyNominalSampleRate], queue: queue) { [weak self] in
+                self?.assumeIsolated { $0.planRefresh() }
+            }
+            settled("no-mic")
+            settled("mic-error")
         } catch {
             micDevice = nil  // so that the next check tries again
             warn("mic-error", "The microphone could not be opened: \(error)")
@@ -224,7 +232,11 @@ actor Recorder: RecordingRun {
             event("tap", ["why": why])
             settled("tap-error")
         } catch {
-            if !remote.isOpen { tap?.destroy(); tap = nil; tapped = [] }
+            if !remote.isOpen {
+                tap?.destroy()
+                tap = nil
+                tapped = []
+            }
             warn("tap-error", "The sound of \(source.name) could not be recorded: \(error)")
         }
     }
@@ -236,7 +248,10 @@ actor Recorder: RecordingRun {
         guard !refreshPlanned else { return }
         refreshPlanned = true
         queue.asyncAfter(deadline: .now() + 0.15) { [weak self] in
-            self?.assumeIsolated { $0.refreshPlanned = false; $0.refresh() }
+            self?.assumeIsolated {
+                $0.refreshPlanned = false
+                $0.refresh()
+            }
         }
     }
 
@@ -245,12 +260,16 @@ actor Recorder: RecordingRun {
         let time = now()
         let device = defaultDevice(input: true), format = device.flatMap(inputFormat)
         if device != micDevice || format?.mSampleRate != micFormat?.mSampleRate
-            || format?.mChannelsPerFrame != micFormat?.mChannelsPerFrame || !mic.isOpen {
+            || format?.mChannelsPerFrame != micFormat?.mChannelsPerFrame || !mic.isOpen
+        {
             // After a failure, try again every second rather than on every event.
             if device != micDevice && micDevice != nil || time - micTriedAt >= 1 { openMic() }
         }
         let newOutput = deviceName(defaultDevice(input: false))
-        if newOutput != output { output = newOutput; event("output", ["device": newOutput]) }
+        if newOutput != output {
+            output = newOutput
+            event("output", ["device": newOutput])
+        }
 
         guard let mine = AudioProcess.all()?.filter({ $0.belongs(to: source.programs) }), !mine.isEmpty else { return }
         if !Set(mine.map(key)).isSubset(of: tapped) {
@@ -280,7 +299,9 @@ actor Recorder: RecordingRun {
             event("mic_stalled")
             warn("mic-stalled", "The microphone \(micName ?? "") stopped sending sound. Opening it again.")
             openMic()
-        } else if m.buffers > 0, at - m.last < 2 { settled("mic-stalled") }
+        } else if m.buffers > 0, at - m.last < 2 {
+            settled("mic-stalled")
+        }
         if tap != nil, at - max(r.last, tapTriedAt - origin) > 10 {
             event("tap_stalled")
             openTap("no data")
@@ -292,14 +313,24 @@ actor Recorder: RecordingRun {
         noRemote = source.expected && mine.isEmpty || playing && at - r.last > 2 ? noRemote + 1 : 0
         if noRemote == 20 {
             warn("no-remote", "No sound data comes from \(source.name), so only your microphone is recorded.")
-        } else if noRemote == 0 { settled("no-remote") }
+        } else if noRemote == 0 {
+            settled("no-remote")
+        }
 
         oneSided = source.uncertain && !(playing && mine.contains { $0.usesInput == true }) ? oneSided + 1 : 0
         if oneSided == 300 {
-            warn("one-sided", "\(source.name) has not used both microphone and speakers for five minutes. It stops by itself after half an hour. Stop it now if the call is over.")
-        } else if oneSided == 0 { settled("one-sided") }
+            warn(
+                "one-sided",
+                "\(source.name) has not used both microphone and speakers for five minutes. It stops by itself after half an hour. Stop it now if the call is over."
+            )
+        } else if oneSided == 0 {
+            settled("one-sided")
+        }
 
-        if r.peak > 0 { lastRemoteSound = now(); settled("remote-silent") }
+        if r.peak > 0 {
+            lastRemoteSound = now()
+            settled("remote-silent")
+        }
         silentWhilePlaying = playing && r.peak == 0 ? silentWhilePlaying + 1 : 0
         // Five minutes of nobody speaking is possible. One minute without ever hearing anything is suspicious.
         if silentWhilePlaying == (r.heardSinceOpen ? 300 : 60) {
@@ -319,7 +350,9 @@ actor Recorder: RecordingRun {
                 && kind != kAudioDeviceTransportTypeVirtual && kind != nil
         }
         if let micDevice, used.count == 1, let theirs = used.first, theirs != micDevice, inputFormat(theirs) != nil {
-            warn("other-mic-\(theirs)", "\(source.name) uses \(deviceName(theirs)), but the recording uses \(micName ?? "another microphone").")
+            warn(
+                "other-mic-\(theirs)",
+                "\(source.name) uses \(deviceName(theirs)), but the recording uses \(micName ?? "another microphone").")
         }
     }
 

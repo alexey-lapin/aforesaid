@@ -95,7 +95,7 @@ final class Server {
         do {
             switch (r.method, parts) {
             case ("GET", ["v1", "status"]): send(c, 200, controller.status)
-            case ("POST", ["v1", "start"]): 
+            case ("POST", ["v1", "start"]):
                 send(c, 200, try controller.start(app: r.body.isEmpty ? nil : JSON.decoder.decode(StartRequest.self, from: r.body).app))
             case ("POST", ["v1", "stop"]): controller.stop(try recording(r), finished)
             case ("POST", ["v1", "discard"]): controller.stop(try recording(r), discard: true, finished)
@@ -133,7 +133,9 @@ final class Server {
                     case .failure(let e): self.send(c, 409, APIError(e.localizedDescription))
                     }
                 }
-            case ("POST", ["v1", "models", "download"]): try controller.jobs.download(); send(c, 200, controller.status)
+            case ("POST", ["v1", "models", "download"]):
+                try controller.jobs.download()
+                send(c, 200, controller.status)
             default: send(c, 404, APIError("There is no \(r.method) \(r.path)"))
             }
         } catch { send(c, 409, APIError(error.localizedDescription)) }
@@ -143,11 +145,14 @@ final class Server {
 
     private func send(_ c: NWConnection, _ code: Int, _ value: some Encodable, then: @escaping @MainActor @Sendable () -> Void = {}) {
         let body = (try? JSON.encoder.encode(value)) ?? Data()
-        let head = "HTTP/1.1 \(code) \(code == 200 ? "OK" : "Error")\r\nContent-Type: application/json\r\nContent-Length: \(body.count)\r\n"
+        let head =
+            "HTTP/1.1 \(code) \(code == 200 ? "OK" : "Error")\r\nContent-Type: application/json\r\nContent-Length: \(body.count)\r\n"
             + "Cache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\nConnection: close\r\n\r\n"
-        c.send(content: Data(head.utf8) + body, isComplete: true, completion: .contentProcessed { @Sendable _ in
-            c.cancel()
-            MainActor.assumeIsolated { then() }
-        })
+        c.send(
+            content: Data(head.utf8) + body, isComplete: true,
+            completion: .contentProcessed { @Sendable _ in
+                c.cancel()
+                MainActor.assumeIsolated { then() }
+            })
     }
 }

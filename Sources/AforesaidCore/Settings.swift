@@ -43,7 +43,10 @@ public struct Settings: Codable, Equatable, Sendable {
     }
 
     public mutating func apply(_ request: AutomaticRequest) {
-        if !request.on, let until = request.until { suspendedUntil = until; return }
+        if !request.on, let until = request.until {
+            suspendedUntil = until
+            return
+        }
         automatic = request.on
         suspendedUntil = nil
     }

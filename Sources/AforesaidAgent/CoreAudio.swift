@@ -11,13 +11,17 @@ func check(_ status: OSStatus, _ step: String) throws {
     if status != noErr { throw AudioError(step: step, status: status) }
 }
 
-func address(_ selector: AudioObjectPropertySelector,
-             _ scope: AudioObjectPropertyScope = kAudioObjectPropertyScopeGlobal) -> AudioObjectPropertyAddress {
+func address(
+    _ selector: AudioObjectPropertySelector,
+    _ scope: AudioObjectPropertyScope = kAudioObjectPropertyScopeGlobal
+) -> AudioObjectPropertyAddress {
     AudioObjectPropertyAddress(mSelector: selector, mScope: scope, mElement: kAudioObjectPropertyElementMain)
 }
 
-func read<T>(_ object: AudioObjectID, _ selector: AudioObjectPropertySelector, _ initial: T,
-             scope: AudioObjectPropertyScope = kAudioObjectPropertyScopeGlobal) -> T? {
+func read<T>(
+    _ object: AudioObjectID, _ selector: AudioObjectPropertySelector, _ initial: T,
+    scope: AudioObjectPropertyScope = kAudioObjectPropertyScopeGlobal
+) -> T? {
     var a = address(selector, scope), size = UInt32(MemoryLayout<T>.size), value = initial
     let status = withUnsafeMutablePointer(to: &value) { AudioObjectGetPropertyData(object, &a, 0, nil, &size, $0) }
     return status == noErr ? value : nil
@@ -41,8 +45,9 @@ func readIDs(_ object: AudioObjectID, _ selector: AudioObjectPropertySelector) -
 let system = AudioObjectID(kAudioObjectSystemObject)
 
 func defaultDevice(input: Bool) -> AudioObjectID? {
-    let id = read(system, input ? kAudioHardwarePropertyDefaultInputDevice : kAudioHardwarePropertyDefaultOutputDevice,
-                  AudioObjectID(0))
+    let id = read(
+        system, input ? kAudioHardwarePropertyDefaultInputDevice : kAudioHardwarePropertyDefaultOutputDevice,
+        AudioObjectID(0))
     return id == 0 ? nil : id
 }
 
@@ -59,10 +64,11 @@ struct AudioProcess: Equatable {
     /// Nil means the question itself failed, which is not the same as "no processes".
     static func all() -> [AudioProcess]? {
         readIDs(system, kAudioHardwarePropertyProcessObjectList)?.map {
-            AudioProcess(object: $0, pid: read($0, kAudioProcessPropertyPID, pid_t(0)) ?? 0,
-                         bundleID: readString($0, kAudioProcessPropertyBundleID) ?? "",
-                         usesInput: read($0, kAudioProcessPropertyIsRunningInput, UInt32(0)).map { $0 == 1 },
-                         playsOutput: read($0, kAudioProcessPropertyIsRunningOutput, UInt32(0)).map { $0 == 1 })
+            AudioProcess(
+                object: $0, pid: read($0, kAudioProcessPropertyPID, pid_t(0)) ?? 0,
+                bundleID: readString($0, kAudioProcessPropertyBundleID) ?? "",
+                usesInput: read($0, kAudioProcessPropertyIsRunningInput, UInt32(0)).map { $0 == 1 },
+                playsOutput: read($0, kAudioProcessPropertyIsRunningOutput, UInt32(0)).map { $0 == 1 })
         }
     }
 
@@ -83,7 +89,10 @@ struct AudioProcess: Equatable {
             guard let path = programPath(pid), path.hasPrefix("/usr/libexec/") || path.hasPrefix("/System/") else { return false }
             id = "com.apple." + URL(fileURLWithPath: path).lastPathComponent.lowercased()
         }
-        return programs.contains { let p = $0.lowercased(); return id == p || id.hasPrefix(p + ".") }
+        return programs.contains {
+            let p = $0.lowercased()
+            return id == p || id.hasPrefix(p + ".")
+        }
     }
 }
 
@@ -117,11 +126,18 @@ final class AppTap {
                 kAudioAggregateDeviceIsStackedKey: false,
                 kAudioAggregateDeviceTapAutoStartKey: true,
                 kAudioAggregateDeviceSubDeviceListKey: [[String: Any]](),
-                kAudioAggregateDeviceTapListKey: [[kAudioSubTapUIDKey: description.uuid.uuidString,
-                                                   kAudioSubTapDriftCompensationKey: true]],
+                kAudioAggregateDeviceTapListKey: [
+                    [
+                        kAudioSubTapUIDKey: description.uuid.uuidString,
+                        kAudioSubTapDriftCompensationKey: true
+                    ]
+                ]
             ]
             try check(AudioHardwareCreateAggregateDevice(settings as CFDictionary, &device), "Creating the private device")
-        } catch { destroy(); throw error }
+        } catch {
+            destroy()
+            throw error
+        }
     }
 
     var formatChanged: Bool {
@@ -130,8 +146,14 @@ final class AppTap {
     }
 
     func destroy() {
-        if device != 0 { AudioHardwareDestroyAggregateDevice(device); device = 0 }
-        if tap != 0 { AudioHardwareDestroyProcessTap(tap); tap = 0 }
+        if device != 0 {
+            AudioHardwareDestroyAggregateDevice(device)
+            device = 0
+        }
+        if tap != 0 {
+            AudioHardwareDestroyProcessTap(tap)
+            tap = 0
+        }
     }
 }
 
@@ -139,12 +161,17 @@ final class AppTap {
 final class AudioWatcher {
     private var stops: [() -> Void] = []
 
-    init(_ object: AudioObjectID, _ selectors: [AudioObjectPropertySelector], queue: DispatchQueue, _ changed: @escaping @Sendable () -> Void) {
+    init(
+        _ object: AudioObjectID, _ selectors: [AudioObjectPropertySelector], queue: DispatchQueue, _ changed: @escaping @Sendable () -> Void
+    ) {
         for selector in selectors {
             var a = address(selector)
             let block: AudioObjectPropertyListenerBlock = { @Sendable _, _ in changed() }
             if AudioObjectAddPropertyListenerBlock(object, &a, queue, block) == noErr {
-                stops.append { var a = address(selector); AudioObjectRemovePropertyListenerBlock(object, &a, queue, block) }
+                stops.append {
+                    var a = address(selector)
+                    AudioObjectRemovePropertyListenerBlock(object, &a, queue, block)
+                }
             }
         }
     }

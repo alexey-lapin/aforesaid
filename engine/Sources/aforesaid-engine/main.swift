@@ -1,6 +1,6 @@
+import AVFoundation
 // Makes one transcript from one recording, then ends. The agent starts it; see EngineRequest.
 import AforesaidCore
-import AVFoundation
 import FluidAudio
 import Foundation
 import GigaAM
@@ -12,13 +12,17 @@ func say(_ message: EngineMessage) {
     try? FileHandle.standardOutput.write(contentsOf: data + Data("\n".utf8))
 }
 
-func words(_ track: String, _ timeline: Timeline, _ folder: URL, _ speech: Transcriber, _ progress: @escaping @Sendable (Double) -> Void) async throws -> [TimedWord] {
+func words(_ track: String, _ timeline: Timeline, _ folder: URL, _ speech: Transcriber, _ progress: @escaping @Sendable (Double) -> Void)
+    async throws -> [TimedWord]
+{
     let pieces = Piece.split(timeline.stretches(track)), total = pieces.reduce(0) { $0 + $1.end - $1.start }
     var out: [TimedWord] = [], done = 0.0
     for piece in pieces {
         let samples = try render(piece, from: folder), before = done, length = piece.end - piece.start
         // Always look for speech first. Without that, short recordings would be read whole, silence included.
-        let t = try await speech.transcribe(samples: samples, sampleRate: 16000, segmentation: .voiceActivity(minimumPauseDuration: .milliseconds(300))) {
+        let t = try await speech.transcribe(
+            samples: samples, sampleRate: 16000, segmentation: .voiceActivity(minimumPauseDuration: .milliseconds(300))
+        ) {
             progress((before + $0.fractionCompleted * length) / total)
         }
         out += t.words.map { TimedWord($0.text, piece.start + $0.start, piece.start + $0.end) }
@@ -68,11 +72,14 @@ func transcribe(_ r: EngineRequest) async throws {
     for (track, name) in [("mic", "Your microphone"), ("remote", "The others' sound")] {
         let holes = timeline.missing(track)
         guard !holes.isEmpty, !timeline.spans.isEmpty else { continue }
-        let list = holes.prefix(3).map { "\(Transcript.clock($0.lowerBound)) to \(Transcript.clock($0.upperBound))" }.joined(separator: ", ")
+        let list = holes.prefix(3).map { "\(Transcript.clock($0.lowerBound)) to \(Transcript.clock($0.upperBound))" }.joined(
+            separator: ", ")
         incomplete = true
         warnings.append("\(name) is missing from \(list)\(holes.count > 3 ? " and \(holes.count - 3) more times" : "").")
     }
-    if timeline.spans.isEmpty { warnings.append("There is no audio.") } else {
+    if timeline.spans.isEmpty {
+        warnings.append("There is no audio.")
+    } else {
         let speech = try await models.loadSpeech()
         mic = try await words("mic", timeline, folder, speech) { say(.init(progress: $0 * 0.45)) }
         remote = try await words("remote", timeline, folder, speech) { say(.init(progress: 0.45 + $0 * 0.45)) }
@@ -84,8 +91,9 @@ func transcribe(_ r: EngineRequest) async throws {
         }
     }
     if Set(who.map(\.speaker)).count >= 8 { warnings.append("There may be more than eight speakers. Some could share one number.") }
-    let t = Transcript(recording: recording, revision: revision, job: job, models: ModelFile.set, createdAt: Date(), duration: timeline.end,
-                       partial: incomplete, warnings: warnings, lines: LineBuilder.lines(mic: mic, remote: remote, turns: who))
+    let t = Transcript(
+        recording: recording, revision: revision, job: job, models: ModelFile.set, createdAt: Date(), duration: timeline.end,
+        partial: incomplete, warnings: warnings, lines: LineBuilder.lines(mic: mic, remote: remote, turns: who))
     try JSON.encoder.encode(t).write(to: output, options: .atomic)
 }
 
@@ -99,13 +107,17 @@ Thread.detachNewThread {
 }
 // The graphics code is a file inside the app. Its path is set here, never searched for.
 let program = URL(fileURLWithPath: Bundle.main.executablePath!).resolvingSymlinksInPath().deletingLastPathComponent()
-let graphics = [program.deletingLastPathComponent().appendingPathComponent("Resources/mlx.metallib"), program.appendingPathComponent("mlx.metallib")]
-    .first { FileManager.default.fileExists(atPath: $0.path) }
+let graphics = [
+    program.deletingLastPathComponent().appendingPathComponent("Resources/mlx.metallib"), program.appendingPathComponent("mlx.metallib")
+]
+.first { FileManager.default.fileExists(atPath: $0.path) }
 // A program that is still closing must not work at the same time.
 do {
     try FileManager.default.createDirectory(at: request.models, withIntermediateDirectories: true)
     let lock = open(request.models.appendingPathComponent(".lock").path, O_CREAT | O_RDWR | O_CLOEXEC, 0o600)
-    guard lock >= 0, flock(lock, LOCK_EX) == 0 else { throw StorageError("The models folder could not be locked: \(String(cString: strerror(errno)))") }
+    guard lock >= 0, flock(lock, LOCK_EX) == 0 else {
+        throw StorageError("The models folder could not be locked: \(String(cString: strerror(errno)))")
+    }
     guard let graphics else { throw StorageError("mlx.metallib is missing from the app.") }
     GPU.metallib = graphics
     switch request.work {

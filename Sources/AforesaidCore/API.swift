@@ -5,7 +5,11 @@ public struct AgentInfo: Codable, Sendable {
     public var port: UInt16
     public var token: String
     public var pid: Int32
-    public init(port: UInt16, token: String, pid: Int32) { self.port = port; self.token = token; self.pid = pid }
+    public init(port: UInt16, token: String, pid: Int32) {
+        self.port = port
+        self.token = token
+        self.pid = pid
+    }
 }
 
 public struct AgentStatus: Codable, Sendable {
@@ -18,7 +22,11 @@ public struct AgentStatus: Codable, Sendable {
         /// Added by the user, so it can be removed again.
         public var custom: Bool
         public init(id: String, name: String, automatic: Bool, inCall: Bool, custom: Bool) {
-            self.id = id; self.name = name; self.automatic = automatic; self.inCall = inCall; self.custom = custom
+            self.id = id
+            self.name = name
+            self.automatic = automatic
+            self.inCall = inCall
+            self.custom = custom
         }
     }
     public struct Sound: Codable, Sendable {
@@ -26,7 +34,10 @@ public struct AgentStatus: Codable, Sendable {
         public var level: Double?
         /// Sound data is arriving, even if it is silent.
         public var receiving: Bool
-        public init(level: Double?, receiving: Bool) { self.level = level; self.receiving = receiving }
+        public init(level: Double?, receiving: Bool) {
+            self.level = level
+            self.receiving = receiving
+        }
     }
     /// Making transcripts.
     public struct Work: Codable, Sendable {
@@ -38,7 +49,11 @@ public struct AgentStatus: Codable, Sendable {
         public var queued: [String]
         public var problem: String?
         public init(models: Models, recording: String?, progress: Double?, queued: [String], problem: String?) {
-            self.models = models; self.recording = recording; self.progress = progress; self.queued = queued; self.problem = problem
+            self.models = models
+            self.recording = recording
+            self.progress = progress
+            self.queued = queued
+            self.problem = problem
         }
     }
     public var version = 1
@@ -54,10 +69,20 @@ public struct AgentStatus: Codable, Sendable {
     public var work: Work
     public var problems: [String]
 
-    public init(state: State, automatic: Bool, suspendedUntil: Date?, apps: [App], recording: Recording?, mic: Sound?, remote: Sound?,
-                micDevice: String?, work: Work, problems: [String]) {
-        self.state = state; self.automatic = automatic; self.suspendedUntil = suspendedUntil; self.apps = apps
-        self.recording = recording; self.mic = mic; self.remote = remote; self.micDevice = micDevice; self.work = work; self.problems = problems
+    public init(
+        state: State, automatic: Bool, suspendedUntil: Date?, apps: [App], recording: Recording?, mic: Sound?, remote: Sound?,
+        micDevice: String?, work: Work, problems: [String]
+    ) {
+        self.state = state
+        self.automatic = automatic
+        self.suspendedUntil = suspendedUntil
+        self.apps = apps
+        self.recording = recording
+        self.mic = mic
+        self.remote = remote
+        self.micDevice = micDevice
+        self.work = work
+        self.problems = problems
     }
 
     public var calls: [App] { apps.filter(\.inCall) }
@@ -79,7 +104,10 @@ public struct AutomaticRequest: Codable, Sendable {
     public var on: Bool
     /// With `on` false: only suspend until then, and leave the switch as it is.
     public var until: Date?
-    public init(on: Bool, until: Date? = nil) { self.on = on; self.until = until }
+    public init(on: Bool, until: Date? = nil) {
+        self.on = on
+        self.until = until
+    }
 }
 
 public struct AppRequest: Codable, Sendable {
@@ -87,14 +115,22 @@ public struct AppRequest: Codable, Sendable {
     public var automatic: Bool
     /// Only when adding an app of the user's own. The ID is then its bundle ID.
     public var name: String?
-    public init(id: String, automatic: Bool, name: String? = nil) { self.id = id; self.automatic = automatic; self.name = name }
+    public init(id: String, automatic: Bool, name: String? = nil) {
+        self.id = id
+        self.automatic = automatic
+        self.name = name
+    }
 }
 
 public struct Check: Codable, Sendable {
     public var name: String
     public var ok: Bool
     public var detail: String
-    public init(_ name: String, _ ok: Bool, _ detail: String) { self.name = name; self.ok = ok; self.detail = detail }
+    public init(_ name: String, _ ok: Bool, _ detail: String) {
+        self.name = name
+        self.ok = ok
+        self.detail = detail
+    }
 }
 
 public struct APIError: Codable, Error, LocalizedError, Sendable {

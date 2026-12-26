@@ -1,6 +1,7 @@
 import AforesaidCore
 import Foundation
 import Testing
+
 @testable import AforesaidAgent
 
 /// The real controller, queue and files, with a Mac that does what the test says.
@@ -40,22 +41,36 @@ final class Desk {
 
     /// Like opening the app again after a crash.
     func restart() throws {
-        controller = try Controller(store: store, mac: Mac(
-            clock: { [unowned self] in time },
-            calls: { [unowned self] apps, inCall in
-                Dictionary(uniqueKeysWithValues: apps.map {
-                    ($0.id, calls.contains($0.id) || oneSided.contains($0.id) && inCall($0.id) ? ["call"] : [])
-                })
-            },
-            mayUseMicrophone: { [unowned self] in microphone },
-            freeSpace: { [unowned self] _ in free },
-            record: { [unowned self] _, source in recorders.append(FakeRecorder(source)); return recorders.last! },
-            testSound: { $0(true, Check("System audio", true, "")) },
-            engine: { [unowned self] request, event in engines.append(FakeEngine(request, event)); return engines.last! }))
+        controller = try Controller(
+            store: store,
+            mac: Mac(
+                clock: { [unowned self] in time },
+                calls: { [unowned self] apps, inCall in
+                    Dictionary(
+                        uniqueKeysWithValues: apps.map {
+                            ($0.id, calls.contains($0.id) || oneSided.contains($0.id) && inCall($0.id) ? ["call"] : [])
+                        })
+                },
+                mayUseMicrophone: { [unowned self] in microphone },
+                freeSpace: { [unowned self] _ in free },
+                record: { [unowned self] _, source in
+                    recorders.append(FakeRecorder(source))
+                    return recorders.last!
+                },
+                testSound: { $0(true, Check("System audio", true, "")) },
+                engine: { [unowned self] request, event in
+                    engines.append(FakeEngine(request, event))
+                    return engines.last!
+                }))
         controller.notify = { [unowned self] title, _, _ in told.append(title) }
     }
 
-    func pass(_ seconds: Int) { for _ in 0..<seconds { time += 1; controller.tick() } }
+    func pass(_ seconds: Int) {
+        for _ in 0..<seconds {
+            time += 1
+            controller.tick()
+        }
+    }
 
     /// One finished recording. Its transcript has begun if nothing speaks against it.
     @discardableResult
@@ -82,11 +97,17 @@ final class FakeRecorder: RecordingRun {
     private(set) var pauseWanted = false
     private var stopped: (@MainActor @Sendable (Recorder.Snapshot) -> Void)?
     init(_ source: Recorder.Source) { self.source = source }
-    func setPaused(_ pause: Bool, _ done: @escaping @MainActor @Sendable () -> Void) { pauseWanted = pause; snapshot.paused = pause }
+    func setPaused(_ pause: Bool, _ done: @escaping @MainActor @Sendable () -> Void) {
+        pauseWanted = pause
+        snapshot.paused = pause
+    }
     func stop(_ done: @escaping @MainActor @Sendable (Recorder.Snapshot) -> Void) { stopped = done }
     var isStopping: Bool { stopped != nil }
     /// The files are complete.
-    @MainActor func finish() { stopped?(snapshot); stopped = nil }
+    @MainActor func finish() {
+        stopped?(snapshot)
+        stopped = nil
+    }
 }
 
 @MainActor
@@ -95,7 +116,10 @@ final class FakeEngine: EngineRun {
     private let event: @MainActor (EngineEvent) -> Void
     private(set) var stopped = false
     private(set) var killed = false
-    init(_ request: EngineRequest, _ event: @escaping @MainActor (EngineEvent) -> Void) { self.request = request; self.event = event }
+    init(_ request: EngineRequest, _ event: @escaping @MainActor (EngineEvent) -> Void) {
+        self.request = request
+        self.event = event
+    }
     func stop() { stopped = true }
     func kill() { killed = true }
     func say(_ m: EngineMessage) { event(.message(m)) }
@@ -103,8 +127,9 @@ final class FakeEngine: EngineRun {
 
     /// Writes a good result and ends.
     func succeed() throws {
-        let t = Transcript(recording: request.recording!, revision: request.revision!, job: request.job!, models: "test", createdAt: Date(),
-                           duration: 1, partial: false, warnings: [], lines: [])
+        let t = Transcript(
+            recording: request.recording!, revision: request.revision!, job: request.job!, models: "test", createdAt: Date(),
+            duration: 1, partial: false, warnings: [], lines: [])
         try JSON.encoder.encode(t).write(to: request.output!)
         say(.init(done: true))
         end(0)

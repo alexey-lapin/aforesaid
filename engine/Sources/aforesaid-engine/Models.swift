@@ -16,14 +16,18 @@ struct Models {
                 let before = done
                 let temporary = try await fetch(file.source) { progress((before + Double($0)) / total) }
                 defer { try? FileManager.default.removeItem(at: temporary) }
-                guard try ModelFile.hash(temporary) == file.sha256 else { throw StorageError("The download of \(file.path) is damaged. Try again.") }
+                guard try ModelFile.hash(temporary) == file.sha256 else {
+                    throw StorageError("The download of \(file.path) is damaged. Try again.")
+                }
                 let target = folder.appendingPathComponent(file.path)
                 try FileManager.default.createDirectory(at: target.deletingLastPathComponent(), withIntermediateDirectories: true)
                 // Next to its place first, so that replacing it is one step.
                 let staged = target.appendingPathExtension("new")
                 try? FileManager.default.removeItem(at: staged)
                 try FileManager.default.moveItem(at: temporary, to: staged)
-                guard rename(staged.path, target.path) == 0 else { throw StorageError("\(file.path) could not be replaced: \(String(cString: strerror(errno)))") }
+                guard rename(staged.path, target.path) == 0 else {
+                    throw StorageError("\(file.path) could not be replaced: \(String(cString: strerror(errno)))")
+                }
             }
             done += Double(file.bytes)
             progress(done / total)
@@ -35,15 +39,22 @@ struct Models {
             let progress: @Sendable (Int64) -> Void
             init(_ progress: @escaping @Sendable (Int64) -> Void) { self.progress = progress }
             func urlSession(_: URLSession, downloadTask _: URLSessionDownloadTask, didFinishDownloadingTo _: URL) {}
-            func urlSession(_: URLSession, downloadTask _: URLSessionDownloadTask, didWriteData _: Int64, totalBytesWritten n: Int64, totalBytesExpectedToWrite _: Int64) { progress(n) }
+            func urlSession(
+                _: URLSession, downloadTask _: URLSessionDownloadTask, didWriteData _: Int64, totalBytesWritten n: Int64,
+                totalBytesExpectedToWrite _: Int64
+            ) { progress(n) }
         }
         let session = URLSession(configuration: .ephemeral)
         defer { session.finishTasksAndInvalidate() }
         let temporary: URL, response: URLResponse
         do { (temporary, response) = try await session.download(from: url, delegate: Watcher(progress)) } catch {
-            throw StorageError("The download from huggingface.co failed: \(error.localizedDescription) If this Mac has a firewall app such as LuLu, allow aforesaid-engine there and try again.")
+            throw StorageError(
+                "The download from huggingface.co failed: \(error.localizedDescription) If this Mac has a firewall app such as LuLu, allow aforesaid-engine there and try again."
+            )
         }
-        guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw StorageError("\(url.lastPathComponent) could not be downloaded.") }
+        guard (response as? HTTPURLResponse)?.statusCode == 200 else {
+            throw StorageError("\(url.lastPathComponent) could not be downloaded.")
+        }
         return temporary
     }
 
@@ -55,6 +66,8 @@ struct Models {
     func loadSpeakers() async throws -> Nemotron3Diarizer {
         for file in ModelFile.all where file.path.hasPrefix(ModelFile.speakerFolder) { try file.check(in: folder) }
         let config = Nemotron3Config.preset(named: "fast128")!
-        return Nemotron3Diarizer(config: config, models: try await Nemotron3Models.load(config: config, directory: folder.appendingPathComponent(ModelFile.speakerFolder)))
+        return Nemotron3Diarizer(
+            config: config,
+            models: try await Nemotron3Models.load(config: config, directory: folder.appendingPathComponent(ModelFile.speakerFolder)))
     }
 }

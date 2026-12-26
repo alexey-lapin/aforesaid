@@ -8,7 +8,10 @@ import Synchronization
 /// before the atomic counters that announce it, and each side writes only its own counters.
 final class SampleRing: @unchecked Sendable {
     private static let firstBuffer = MemoryLayout<AudioBufferList>.offset(of: \.mBuffers)!
-    private struct Slot { var at = 0.0; var frames = 0 }
+    private struct Slot {
+        var at = 0.0
+        var frames = 0
+    }
 
     // Plain pointers and plain loops, because Swift's collections allocate memory in debug builds.
     private let samples: UnsafeMutablePointer<Float>, room: Int
@@ -31,7 +34,10 @@ final class SampleRing: @unchecked Sendable {
         slots.initialize(repeating: Slot(), count: buffers)
     }
 
-    deinit { samples.deallocate(); slots.deallocate() }
+    deinit {
+        samples.deallocate()
+        slots.deallocate()
+    }
 
     /// Mixes a buffer down to one channel and stores it. Whatever is left out here shows up as a gap, because the next buffer
     /// then comes later than expected. `at` is nil when macOS did not say when the sound was heard.
@@ -50,9 +56,19 @@ final class SampleRing: @unchecked Sendable {
             let step = Int(buffer.pointee.mNumberChannels), sound = data.assumingMemoryBound(to: Float.self)
             let length = Int(buffer.pointee.mDataByteSize) / 4 / step
             if channels == 0 {
-                first = sound; firstStep = step; frames = length
-                if step > 1 { second = sound + 1; secondStep = step; secondFrames = length }
-            } else if channels == 1 { second = sound; secondStep = step; secondFrames = length }
+                first = sound
+                firstStep = step
+                frames = length
+                if step > 1 {
+                    second = sound + 1
+                    secondStep = step
+                    secondFrames = length
+                }
+            } else if channels == 1 {
+                second = sound
+                secondStep = step
+                secondFrames = length
+            }
             channels += step
         }
         guard let first, frames > 0 else {
@@ -61,7 +77,8 @@ final class SampleRing: @unchecked Sendable {
         }
         let slot = putSlots.load(ordering: .relaxed)
         guard let at, slot - takenSlots.load(ordering: .acquiring) < slotCount,
-              putFrames + frames - takenFrames.load(ordering: .acquiring) <= room else {
+            putFrames + frames - takenFrames.load(ordering: .acquiring) <= room
+        else {
             lostBuffers.add(1, ordering: .relaxed)
             return
         }

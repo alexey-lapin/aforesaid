@@ -34,17 +34,28 @@ public struct Transcript: Codable, Equatable, Sendable {
     public var warnings: [String]
     public var lines: [Line]
 
-    public init(recording: String, revision: Int, job: String, models: String, createdAt: Date, duration: Double, partial: Bool,
-                warnings: [String], lines: [Line]) {
-        self.recording = recording; self.revision = revision; self.job = job; self.models = models; self.createdAt = createdAt
-        self.duration = duration; self.partial = partial; self.warnings = warnings; self.lines = lines
+    public init(
+        recording: String, revision: Int, job: String, models: String, createdAt: Date, duration: Double, partial: Bool,
+        warnings: [String], lines: [Line]
+    ) {
+        self.recording = recording
+        self.revision = revision
+        self.job = job
+        self.models = models
+        self.createdAt = createdAt
+        self.duration = duration
+        self.partial = partial
+        self.warnings = warnings
+        self.lines = lines
     }
 
     /// Checked before a result is accepted, because it comes from another program.
     public var isSound: Bool {
-        version == 1 && revision > 0 && (0...1_000_000).contains(duration) && Set(lines.map(\.id)).count == lines.count && lines.allSatisfy {
-            ["mic", "remote"].contains($0.track) && $0.start.isFinite && $0.end.isFinite && $0.start >= 0 && $0.start <= $0.end && $0.end <= duration + 1 && !$0.text.isEmpty
-        }
+        version == 1 && revision > 0 && (0...1_000_000).contains(duration) && Set(lines.map(\.id)).count == lines.count
+            && lines.allSatisfy {
+                ["mic", "remote"].contains($0.track) && $0.start.isFinite && $0.end.isFinite && $0.start >= 0 && $0.start <= $0.end
+                    && $0.end <= duration + 1 && !$0.text.isEmpty
+            }
     }
 
     public static func name(_ speaker: String?) -> String {
@@ -72,7 +83,9 @@ public struct Transcript: Codable, Equatable, Sendable {
             } else {
                 // A question mark is enough: people talk over each other all the time.
                 let note = l.flags?.contains(.echo) == true ? " (possibly an echo)" : l.flags?.contains(.overlap) == true ? "?" : ""
-                out += (last == nil ? "" : "\n") + "\n**\(Self.name(l.speaker))**\(note) · \(m.startedAt.addingTimeInterval(l.start).formatted(time)) · \(Self.clock(l.start))\n\n\(l.text)"
+                out +=
+                    (last == nil ? "" : "\n")
+                    + "\n**\(Self.name(l.speaker))**\(note) · \(m.startedAt.addingTimeInterval(l.start).formatted(time)) · \(Self.clock(l.start))\n\n\(l.text)"
             }
             last = l
         }
@@ -84,19 +97,31 @@ public struct TimedWord: Codable, Equatable, Sendable {
     public var text: String
     public var start: Double
     public var end: Double
-    public init(_ text: String, _ start: Double, _ end: Double) { self.text = text; self.start = start; self.end = end }
+    public init(_ text: String, _ start: Double, _ end: Double) {
+        self.text = text
+        self.start = start
+        self.end = end
+    }
 }
 
 public struct SpeakerTurn: Codable, Equatable, Sendable {
     public var speaker: Int
     public var start: Double
     public var end: Double
-    public init(_ speaker: Int, _ start: Double, _ end: Double) { self.speaker = speaker; self.start = start; self.end = end }
+    public init(_ speaker: Int, _ start: Double, _ end: Double) {
+        self.speaker = speaker
+        self.start = start
+        self.end = end
+    }
 }
 
 /// Turns timed words and speaker turns into lines.
 public enum LineBuilder: Sendable {
-    struct Labelled: Sendable { var word: TimedWord; var speaker: Int?; var overlap: Bool }
+    struct Labelled: Sendable {
+        var word: TimedWord
+        var speaker: Int?
+        var overlap: Bool
+    }
 
     public static func lines(mic: [TimedWord], remote: [TimedWord], turns: [SpeakerTurn]) -> [Transcript.Line] {
         var numbers: [Int: Int] = [:]
@@ -140,13 +165,19 @@ public enum LineBuilder: Sendable {
         func flush() {
             guard let first = line.first, let last = line.last else { return }
             let text = line.map(\.word.text).joined(separator: " ")
-            out.append(.init(id: 0, track: track, speaker: name(first.speaker), start: first.word.start, end: max(last.word.end, first.word.start),
-                             language: language(text), text: text, flags: line.contains(where: \.overlap) ? [.overlap] : nil))
+            out.append(
+                .init(
+                    id: 0, track: track, speaker: name(first.speaker), start: first.word.start, end: max(last.word.end, first.word.start),
+                    language: language(text), text: text, flags: line.contains(where: \.overlap) ? [.overlap] : nil))
             line = []
         }
         for w in words where !w.word.text.isEmpty {
-            if let last = line.last, last.speaker != w.speaker || w.word.start - last.word.end > 1.5
-                || line.count >= 60 || ".?!…".contains(last.word.text.last!) { flush() }
+            if let last = line.last,
+                last.speaker != w.speaker || w.word.start - last.word.end > 1.5
+                    || line.count >= 60 || ".?!…".contains(last.word.text.last!)
+            {
+                flush()
+            }
             line.append(w)
         }
         flush()

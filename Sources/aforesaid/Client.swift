@@ -21,16 +21,21 @@ enum Client {
         return nil
     }
 
-    static func call<T: Decodable>(_ method: String, _ path: String, body: (any Encodable)? = nil, timeout: Double = 60, as: T.Type = T.self) async throws -> T {
+    static func call<T: Decodable>(
+        _ method: String, _ path: String, body: (any Encodable)? = nil, timeout: Double = 60, as: T.Type = T.self
+    ) async throws -> T {
         guard let data = try? Data(contentsOf: store.agentFile), let info = try? JSON.decoder.decode(AgentInfo.self, from: data),
-              kill(info.pid, 0) == 0 else { throw NotRunning() }
+            kill(info.pid, 0) == 0
+        else { throw NotRunning() }
         var r = URLRequest(url: URL(string: "http://127.0.0.1:\(info.port)/v1/\(path)")!, timeoutInterval: timeout)
         r.httpMethod = method
         r.setValue("Bearer \(info.token)", forHTTPHeaderField: "Authorization")
         if let body { r.httpBody = try JSON.encoder.encode(body) }
         let answer: Data, response: URLResponse
         do { (answer, response) = try await URLSession(configuration: .ephemeral).data(for: r) } catch let e as URLError {
-            if e.code == .timedOut { throw APIError("Aforesaid did not answer in time. If macOS is asking for a permission, answer it and try again.") }
+            if e.code == .timedOut {
+                throw APIError("Aforesaid did not answer in time. If macOS is asking for a permission, answer it and try again.")
+            }
             if e.code == .cannotConnectToHost { throw NotRunning() }
             throw e
         }
@@ -75,7 +80,10 @@ func length(_ seconds: Double) -> String {
 }
 
 func confirm(_ question: String) -> Bool {
-    guard isatty(STDIN_FILENO) == 1 else { note("This needs --yes when it is not run by hand."); return false }
+    guard isatty(STDIN_FILENO) == 1 else {
+        note("This needs --yes when it is not run by hand.")
+        return false
+    }
     print(question + " [y/N] ", terminator: "")
     return ["y", "yes"].contains((readLine() ?? "").lowercased())
 }

@@ -6,7 +6,7 @@ let package = Package(
     platforms: [.macOS("26.0")],
     products: [.library(name: "AforesaidCore", targets: ["AforesaidCore"])],  // for engine/
     dependencies: [
-        .package(url: "https://github.com/apple/swift-argument-parser", from: "1.5.0"),
+        .package(url: "https://github.com/apple/swift-argument-parser", from: "1.5.0")
     ],
     targets: [
         // Rules and file formats. No audio, no interface, so everything here can be tested directly.
@@ -14,11 +14,13 @@ let package = Package(
         // The background app: detection, recording, local API and menu bar icon.
         .executableTarget(name: "AforesaidAgent", dependencies: ["AforesaidCore"]),
         // The command line tool.
-        .executableTarget(name: "aforesaid", dependencies: [
-            "AforesaidCore", .product(name: "ArgumentParser", package: "swift-argument-parser"),
-        ]),
+        .executableTarget(
+            name: "aforesaid",
+            dependencies: [
+                "AforesaidCore", .product(name: "ArgumentParser", package: "swift-argument-parser")
+            ]),
         .testTarget(name: "AforesaidCoreTests", dependencies: ["AforesaidCore"]),
-        .testTarget(name: "AforesaidAgentTests", dependencies: ["AforesaidAgent", "AforesaidCore"]),
+        .testTarget(name: "AforesaidAgentTests", dependencies: ["AforesaidAgent", "AforesaidCore"])
     ],
     swiftLanguageModes: [.v6]
 )

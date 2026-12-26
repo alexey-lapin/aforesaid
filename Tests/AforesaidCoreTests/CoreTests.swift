@@ -1,5 +1,6 @@
 import Foundation
 import Testing
+
 @testable import AforesaidCore
 
 /// Two apps with a marker ("a" and "b") and one noticed by its audio ("c").
@@ -7,7 +8,7 @@ private struct Desk {
     var policy = CallPolicy(apps: [
         CallApp(id: "a", name: "A", programs: [], signal: .marker("x"), grace: 15),
         CallApp(id: "b", name: "B", programs: [], signal: .marker("x"), grace: 15),
-        CallApp(id: "c", name: "C", programs: [], signal: .audio, grace: 15),
+        CallApp(id: "c", name: "C", programs: [], signal: .audio, grace: 15)
     ])
     var recording = CallPolicy.Origin.none
     var automatic: Set<String> = ["a", "b", "c"]
@@ -24,7 +25,10 @@ private struct Desk {
     mutating func see(_ seconds: ClosedRange<Int>, _ seen: [String: Set<String>?]) -> [CallPolicy.Action] {
         seconds.flatMap { see(Double($0), seen) }
     }
-    mutating func stopByHand() { policy.userStopped(recording); recording = .none }
+    mutating func stopByHand() {
+        policy.userStopped(recording)
+        recording = .none
+    }
 }
 
 @Suite struct CallPolicyTests {
@@ -109,7 +113,8 @@ private struct Desk {
         var d = Desk()
         _ = d.see(0...2, ["c": ["audio"]])
         #expect(d.recording == .call(app: "c"))
-        d.policy.callIsOver("c"); d.recording = .none
+        d.policy.callIsOver("c")
+        d.recording = .none
         #expect(d.see(3...4, [:]) == [])
         #expect(d.see(5...7, ["c": ["audio"]]) == [.start(app: "c")])
     }
@@ -279,7 +284,10 @@ private struct Desk {
         let other = try store.create(title: "b", app: "x", startedBy: "call", at: Date())
         let result = store.root.appendingPathComponent("result.json")
         func write(_ job: String) throws {
-            try store.write(Transcript(recording: m.id, revision: 1, job: job, models: "x", createdAt: Date(), duration: 1, partial: false, warnings: [], lines: []), to: result)
+            try store.write(
+                Transcript(
+                    recording: m.id, revision: 1, job: job, models: "x", createdAt: Date(), duration: 1, partial: false, warnings: [],
+                    lines: []), to: result)
         }
         m.transcript = .init(state: .queued)
         m.transcript?.job = "j"
@@ -292,7 +300,8 @@ private struct Desk {
         #expect(throws: StorageError.self) { try store.publish(result, recording: m.id, job: "old") }
         try write("j")
         #expect(try store.publish(result, recording: m.id, job: "j").revision == 1)
-        try FileManager.default.copyItem(at: store.folder(m.id).appendingPathComponent("transcripts"), to: store.folder(other.id).appendingPathComponent("transcripts"))
+        try FileManager.default.copyItem(
+            at: store.folder(m.id).appendingPathComponent("transcripts"), to: store.folder(other.id).appendingPathComponent("transcripts"))
         #expect(throws: StorageError.self) { try store.transcript(other.id, 1) }
     }
     @Test func losingTheSettingDoesNotTurnRecordingOn() throws {
@@ -376,7 +385,8 @@ private struct Desk {
         #expect(HTTPRequest.parse(Data("GET / HTTP/1.1\r\nContent-Length: -1\r\n\r\n".utf8)) == .invalid)
         #expect(HTTPRequest.parse(Data("GET / HTTP/1.1\r\nHost: a\r\nHost: b\r\n\r\n".utf8)) == .invalid)
         #expect(HTTPRequest.parse(Data(repeating: 65, count: HTTPRequest.limit + 1)) == .invalid)
-        #expect(HTTPRequest.parse(Data("GET / HTTP/1.1\r\nA: \(String(repeating: "a", count: HTTPRequest.limit))\r\n\r\n".utf8)) == .invalid)
+        #expect(
+            HTTPRequest.parse(Data("GET / HTTP/1.1\r\nA: \(String(repeating: "a", count: HTTPRequest.limit))\r\n\r\n".utf8)) == .invalid)
     }
     @Test func onlyLocalPagesWithTheSecretGetIn() {
         func allowed(_ headers: String) -> Bool { request("GET / HTTP/1.1\r\n\(headers)\r\n")!.isAllowed(port: 5, token: "s") }

@@ -1,5 +1,5 @@
-import AforesaidCore
 import AVFoundation
+import AforesaidCore
 import Foundation
 
 /// Everything the controller needs from macOS. Tests replace it, so they need no microphone, call or speech model.

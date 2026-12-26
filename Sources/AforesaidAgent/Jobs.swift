@@ -46,8 +46,9 @@ final class Jobs {
 
     var status: AgentStatus.Work {
         let downloading = wantsDownload || running != nil && running!.recording == nil
-        return .init(models: downloading ? .downloading : store.hasModels ? .ready : .missing,
-                     recording: running?.recording, progress: running?.last.progress, queued: queue, problem: downloadProblem)
+        return .init(
+            models: downloading ? .downloading : store.hasModels ? .ready : .missing,
+            recording: running?.recording, progress: running?.last.progress, queued: queue, problem: downloadProblem)
     }
 
     // MARK: Requests
@@ -66,7 +67,9 @@ final class Jobs {
                     queue.append(m.id)
                 }
                 try store.save(m)
-            } else if m.transcript?.state == .queued { queue.append(m.id) }
+            } else if m.transcript?.state == .queued {
+                queue.append(m.id)
+            }
         }
         try? FileManager.default.removeItem(at: store.work)
     }
@@ -156,13 +159,24 @@ final class Jobs {
         guard mayRun(), !queue.isEmpty, store.hasModels else { return }
         let id = queue.removeFirst(), job = UUID().uuidString, output = store.work.appendingPathComponent(job + ".json")
         do {
-            try FileManager.default.createDirectory(at: store.work, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
-            try change(id) { $0.state = .running; $0.job = job; $0.problem = nil }
+            try FileManager.default.createDirectory(
+                at: store.work, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+            try change(id) {
+                $0.state = .running
+                $0.job = job
+                $0.problem = nil
+            }
             let m = try store.find(id)
-            let request = EngineRequest(work: .transcribe, models: store.models, folder: store.folder(id), output: output, recording: id,
-                                        revision: (store.transcripts(id).last ?? 0) + 1, job: job, incomplete: m.incomplete)
+            let request = EngineRequest(
+                work: .transcribe, models: store.models, folder: store.folder(id), output: output, recording: id,
+                revision: (store.transcripts(id).last ?? 0) + 1, job: job, incomplete: m.incomplete)
             launch(launchEngine, id, request, job, output)
-        } catch { note(id) { $0.state = .failed; $0.problem = error.localizedDescription } }
+        } catch {
+            note(id) {
+                $0.state = .failed
+                $0.problem = error.localizedDescription
+            }
+        }
     }
 
     private func launch(_ start: EngineLaunch, _ recording: String?, _ request: EngineRequest, _ job: String, _ output: URL) {
@@ -178,7 +192,9 @@ final class Jobs {
     private func heard(_ event: EngineEvent, _ job: String) {
         guard running?.job == job else { return }
         switch event {
-        case .message(let m): running!.last = m; running!.lastSign = clock()
+        case .message(let m):
+            running!.last = m
+            running!.lastSign = clock()
         case .ended(let code): ended(code)
         }
     }
@@ -224,7 +240,12 @@ final class Jobs {
             notify("Transcript ready", (try? store.find(id))?.title ?? id)
             end()
         case .failure(let e):
-            if running?.intent == .cancel { note(id) { $0.state = .cancelled }; end() } else { failed(id, e.localizedDescription) }
+            if running?.intent == .cancel {
+                note(id) { $0.state = .cancelled }
+                end()
+            } else {
+                failed(id, e.localizedDescription)
+            }
         }
     }
 

@@ -22,19 +22,33 @@ public struct Timeline: Equatable, Sendable {
     /// `length` returns the frames and rate of a file, or nil if it cannot be read.
     public init(log: Data, length: (String) -> (frames: Int, rate: Double)?) {
         var pauses: [(from: Double, to: Double)] = []
-        struct File: Sendable { var track: String; var name: String; var anchors: [(frame: Int, at: Double)] = [] }
+        struct File: Sendable {
+            var track: String
+            var name: String
+            var anchors: [(frame: Int, at: Double)] = []
+        }
         var files: [File] = [], logEnd: Double?, damaged = false
         for line in log.split(separator: 0x0A) {
             guard let o = try? JSONSerialization.jsonObject(with: line) as? [String: Any], let type = o["type"] as? String
-            else { damaged = true; continue }
+            else {
+                damaged = true
+                continue
+            }
             switch type {
             case "file":
                 guard let track = o["track"] as? String, let name = o["file"] as? String, !name.contains("/"), !name.hasPrefix(".")
-                else { damaged = true; continue }
+                else {
+                    damaged = true
+                    continue
+                }
                 files.append(File(track: track, name: name))
             case "anchor":
                 guard let i = files.firstIndex(where: { $0.name == o["file"] as? String }), let frame = o["frame"] as? Int,
-                      let at = o["at"] as? Double, at.isFinite, frame >= (files[i].anchors.last?.frame ?? 0) else { damaged = true; continue }
+                    let at = o["at"] as? Double, at.isFinite, frame >= (files[i].anchors.last?.frame ?? 0)
+                else {
+                    damaged = true
+                    continue
+                }
                 files[i].anchors.append((frame, at))
             case "paused": if let at = o["at"] as? Double { pauses.append((at, .infinity)) }
             case "resumed": if let at = o["at"] as? Double, !pauses.isEmpty { pauses[pauses.count - 1].to = at }
@@ -45,7 +59,10 @@ public struct Timeline: Equatable, Sendable {
         self.pauses = pauses.map { $0.from...max($0.from, $0.to) }
         if damaged { problems.append("Part of timing.jsonl is damaged.") }
         for f in files {
-            guard let (frames, rate) = length(f.name), rate > 0 else { problems.append("\(f.name) cannot be read."); continue }
+            guard let (frames, rate) = length(f.name), rate > 0 else {
+                problems.append("\(f.name) cannot be read.")
+                continue
+            }
             guard !f.anchors.isEmpty else {
                 if frames > 0 { problems.append("\(f.name) has no known place in time.") }
                 continue
@@ -78,7 +95,10 @@ public struct Timeline: Equatable, Sendable {
     /// Stretches of two seconds or more in which this track has no sound although recording was not paused.
     public func missing(_ track: String) -> [ClosedRange<Double>] {
         var holes: [ClosedRange<Double>] = [], from = 0.0
-        for s in spans where s.track == track { if s.start - from >= 2 { holes.append(from...s.start) }; from = max(from, s.end) }
+        for s in spans where s.track == track {
+            if s.start - from >= 2 { holes.append(from...s.start) }
+            from = max(from, s.end)
+        }
         if end - from >= 2 { holes.append(from...end) }
         return holes.flatMap { hole in
             var from = hole.lowerBound, parts: [ClosedRange<Double>] = []
@@ -107,11 +127,14 @@ public struct Timeline: Equatable, Sendable {
         var out: [Span] = []
         for s in spans where s.track == track {
             if var l = out.last, l.file == s.file, l.frames.upperBound == s.frames.lowerBound, abs(s.start - l.end) < 1e-6,
-               abs(l.start + Double(s.frames.upperBound - l.frames.lowerBound) / s.rate - s.end) < 0.01 {
+                abs(l.start + Double(s.frames.upperBound - l.frames.lowerBound) / s.rate - s.end) < 0.01
+            {
                 l.frames = l.frames.lowerBound..<s.frames.upperBound
                 l.end = s.end
                 out[out.count - 1] = l
-            } else { out.append(s) }
+            } else {
+                out.append(s)
+            }
         }
         return out
     }
@@ -136,7 +159,9 @@ public struct Piece: Equatable, Sendable {
     public static func split(_ stretches: [Timeline.Span], hole: Double = 5) -> [Piece] {
         var out: [Piece] = []
         for s in stretches {
-            if let end = out.last?.end, s.start - end < hole { out[out.count - 1].spans.append(s) } else {
+            if let end = out.last?.end, s.start - end < hole {
+                out[out.count - 1].spans.append(s)
+            } else {
                 out.append(Piece(start: s.start, spans: [s]))
             }
         }

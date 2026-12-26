@@ -21,7 +21,10 @@ public struct CallTracker: Sendable {
     private var seen = 0
     private var missed = 0
 
-    public init(grace: Double = 15, sightings: Int = 1) { self.grace = grace; self.sightings = sightings }
+    public init(grace: Double = 15, sightings: Int = 1) {
+        self.grace = grace
+        self.sightings = sightings
+    }
 
     /// `ids` is nil when the check itself failed. Unknown never starts or ends a call.
     public mutating func update(ids: Set<String>?, at now: Double) -> Event? {
@@ -68,7 +71,11 @@ public struct CallTracker: Sendable {
     }
 
     /// The call is over although its signal is still there. The next one must be noticed from the beginning.
-    mutating func end() { inCall = false; seen = 0; absent = 0 }
+    mutating func end() {
+        inCall = false
+        seen = 0
+        absent = 0
+    }
 
     /// The user says this is a call, so there is no need to wait until it is certain.
     mutating func accept(at now: Double) {
@@ -96,9 +103,10 @@ public struct CallPolicy: Sendable {
     /// Calls that are already running are kept.
     public mutating func setApps(_ apps: [CallApp]) {
         order = apps.map(\.id)
-        trackers = Dictionary(uniqueKeysWithValues: apps.map {
-            ($0.id, trackers[$0.id] ?? CallTracker(grace: $0.grace, sightings: $0.sightings))
-        })
+        trackers = Dictionary(
+            uniqueKeysWithValues: apps.map {
+                ($0.id, trackers[$0.id] ?? CallTracker(grace: $0.grace, sightings: $0.sightings))
+            })
         declined.formIntersection(order)
     }
 
@@ -130,7 +138,10 @@ public struct CallPolicy: Sendable {
     }
 
     /// Ends a call whose signal never went away.
-    public mutating func callIsOver(_ app: String) { trackers[app]?.end(); declined.remove(app) }
+    public mutating func callIsOver(_ app: String) {
+        trackers[app]?.end()
+        declined.remove(app)
+    }
 
     /// The user stopped the recording. If it was a call's, that call is left alone from now on.
     public mutating func userStopped(_ recording: Origin) {

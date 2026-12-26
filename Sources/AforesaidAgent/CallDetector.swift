@@ -49,11 +49,13 @@ struct Marker {
     static func all() -> [Marker]? {
         var result: Unmanaged<CFDictionary>?
         guard IOPMCopyAssertionsByProcess(&result) == kIOReturnSuccess,
-              let all = result?.takeRetainedValue() as? [NSNumber: [[String: Any]]] else { return nil }
+            let all = result?.takeRetainedValue() as? [NSNumber: [[String: Any]]]
+        else { return nil }
         return all.flatMap { pid, assertions in
             assertions.compactMap { a in
                 guard let name = a[kIOPMAssertionNameKey] as? String else { return nil }
-                return Marker(id: "\(pid)-\(a["GlobalUniqueID"] ?? a["AssertionId"] ?? name)", name: name, bundleID: bundleID(pid.int32Value))
+                return Marker(
+                    id: "\(pid)-\(a["GlobalUniqueID"] ?? a["AssertionId"] ?? name)", name: name, bundleID: bundleID(pid.int32Value))
             }
         }
     }

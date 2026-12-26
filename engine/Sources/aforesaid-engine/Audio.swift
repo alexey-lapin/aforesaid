@@ -1,5 +1,5 @@
-import AforesaidCore
 import AVFoundation
+import AforesaidCore
 
 /// Reads one piece of a track as 16 kHz samples, with silence where nothing was recorded.
 func render(_ piece: Piece, from folder: URL) throws -> [Float] {
@@ -30,9 +30,19 @@ private func convert(_ span: Timeline.Span, _ folder: URL) throws -> [Float] {
         var error: NSError?
         let status = converter.convert(to: part, error: &error) { wanted, state in
             let n = AVAudioFrameCount(min(Int(wanted), left, Int(block)))
-            guard n > 0, let b = AVAudioPCMBuffer(pcmFormat: input, frameCapacity: n) else { state.pointee = .endOfStream; return nil }
-            do { try file.read(into: b, frameCount: n) } catch let e { failure = e; state.pointee = .endOfStream; return nil }
-            guard b.frameLength > 0 else { state.pointee = .endOfStream; return nil }
+            guard n > 0, let b = AVAudioPCMBuffer(pcmFormat: input, frameCapacity: n) else {
+                state.pointee = .endOfStream
+                return nil
+            }
+            do { try file.read(into: b, frameCount: n) } catch let e {
+                failure = e
+                state.pointee = .endOfStream
+                return nil
+            }
+            guard b.frameLength > 0 else {
+                state.pointee = .endOfStream
+                return nil
+            }
             left -= Int(b.frameLength)
             state.pointee = .haveData
             return b

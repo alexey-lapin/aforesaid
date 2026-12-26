@@ -1,8 +1,9 @@
-import AforesaidCore
 import AVFoundation
+import AforesaidCore
 import CoreAudio
 import Synchronization
 import Testing
+
 @testable import AforesaidAgent
 
 /// Passes sound on the way Core Audio does.
@@ -56,12 +57,19 @@ private func put(_ ring: SampleRing, _ channels: [[Float]], mixed: Bool = false,
         let ring = SampleRing(frames: 4096, buffers: 64), total = 20_000
         let producer = Thread {
             var n = 0
-            while n < total { let before = ring.lost; put(ring, [[Float(n), Float(n)]], at: Double(n)); if ring.lost == before { n += 1 } }
+            while n < total {
+                let before = ring.lost
+                put(ring, [[Float(n), Float(n)]], at: Double(n))
+                if ring.lost == before { n += 1 }
+            }
         }
         producer.start()
         var next = 0, wrong = 0
         while next < total {
-            guard let (at, samples) = ring.take() else { await Task.yield(); continue }
+            guard let (at, samples) = ring.take() else {
+                await Task.yield()
+                continue
+            }
             if at != Double(next) || samples != [Float(next), Float(next)] { wrong += 1 }
             next += 1
         }
@@ -85,7 +93,10 @@ private func put(_ ring: SampleRing, _ channels: [[Float]], mixed: Bool = false,
             if UInt(bitPattern: pthread_self()) == watched.load(ordering: .relaxed) { allocations.add(1, ordering: .relaxed) }
         }
         var n = 0
-        while n < 120 { ring.put(pointer, at: Double(n)); n += 1 }  // also when it is full. A `for` loop would allocate
+        while n < 120 {
+            ring.put(pointer, at: Double(n))
+            n += 1
+        }  // also when it is full. A `for` loop would allocate
         let during = allocations.load(ordering: .relaxed)
         let something = [Int](repeating: during, count: Int.random(in: 1000...2000))
         let after = allocations.load(ordering: .relaxed)

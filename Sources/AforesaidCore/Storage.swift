@@ -31,7 +31,10 @@ public struct Recording: Codable, Equatable, Sendable {
         public var job: String?
         public var problem: String?
         public var failures: Int?
-        public init(state: State, revision: Int? = nil) { self.state = state; self.revision = revision }
+        public init(state: State, revision: Int? = nil) {
+            self.state = state
+            self.revision = revision
+        }
     }
 
     public var version = 1
@@ -78,7 +81,11 @@ public enum JSON {
         let d = JSONDecoder()
         d.dateDecodingStrategy = .custom { decoder in
             let c = try decoder.singleValueContainer(), text = try c.decode(String.self)
-            if let date = (try? Date(text, strategy: Date.ISO8601FormatStyle(includingFractionalSeconds: true))) ?? (try? Date(text, strategy: .iso8601)) { return date }
+            if let date = (try? Date(text, strategy: Date.ISO8601FormatStyle(includingFractionalSeconds: true)))
+                ?? (try? Date(text, strategy: .iso8601))
+            {
+                return date
+            }
             throw DecodingError.dataCorruptedError(in: c, debugDescription: "\(text) is not a date")
         }
         return d
@@ -104,13 +111,15 @@ public struct Store: Sendable {
         if let path = ProcessInfo.processInfo.environment["AFORESAID_HOME"], !path.isEmpty {
             return Store(root: URL(fileURLWithPath: path, isDirectory: true))
         }
-        return Store(root: FileManager.default.homeDirectoryForCurrentUser
-            .appendingPathComponent("Library/Application Support/Aforesaid", isDirectory: true))
+        return Store(
+            root: FileManager.default.homeDirectoryForCurrentUser
+                .appendingPathComponent("Library/Application Support/Aforesaid", isDirectory: true))
     }
 
     public func prepare() throws {
-        try FileManager.default.createDirectory(at: recordings, withIntermediateDirectories: true,
-                                                attributes: [.posixPermissions: 0o700])
+        try FileManager.default.createDirectory(
+            at: recordings, withIntermediateDirectories: true,
+            attributes: [.posixPermissions: 0o700])
     }
 
     /// Writes a complete file or nothing, readable only by the user.
@@ -155,8 +164,9 @@ public struct Store: Sendable {
                 if errno == EEXIST { continue }
                 throw StorageError("Could not create \(folder(id).path): \(String(cString: strerror(errno)))")
             }
-            let recording = Recording(id: id, title: title, app: app, startedAt: now, timeZone: timeZone.identifier,
-                                  state: .recording, startedBy: startedBy)
+            let recording = Recording(
+                id: id, title: title, app: app, startedAt: now, timeZone: timeZone.identifier,
+                state: .recording, startedBy: startedBy)
             try save(recording)
             return recording
         }
@@ -208,7 +218,9 @@ public struct Store: Sendable {
     public func delete(_ id: String) throws {
         guard id != "latest", id != "current" else { throw StorageError("Deleting needs an exact recording ID.") }
         let recording = try find(id)
-        guard recording.state != .recording else { throw StorageError("\(recording.id) is still being recorded. Stop or discard it first.") }
+        guard recording.state != .recording else {
+            throw StorageError("\(recording.id) is still being recorded. Stop or discard it first.")
+        }
         try remove(recording.id)
     }
 
@@ -233,8 +245,11 @@ public struct Store: Sendable {
     }
 
     public func transcript(_ id: String, _ revision: Int) throws -> Transcript {
-        let t = try JSON.decoder.decode(Transcript.self, from: Data(contentsOf: transcriptFolder(id).appendingPathComponent("\(revision).json")))
-        guard t.isSound, t.recording == id, t.revision == revision else { throw StorageError("Transcript \(revision) of \(id) is damaged or from another recording.") }
+        let t = try JSON.decoder.decode(
+            Transcript.self, from: Data(contentsOf: transcriptFolder(id).appendingPathComponent("\(revision).json")))
+        guard t.isSound, t.recording == id, t.revision == revision else {
+            throw StorageError("Transcript \(revision) of \(id) is damaged or from another recording.")
+        }
         return t
     }
 
@@ -242,9 +257,11 @@ public struct Store: Sendable {
     public func publish(_ result: URL, recording id: String, job: String) throws -> Transcript {
         let m = try find(id)
         guard m.transcript?.state == .running, m.transcript?.job == job,
-              let t = try? JSON.decoder.decode(Transcript.self, from: Data(contentsOf: result)), t.isSound, t.recording == id, t.job == job,
-              t.revision == (transcripts(id).last ?? 0) + 1 else { throw StorageError("The transcription program gave an invalid result.") }
-        try FileManager.default.createDirectory(at: transcriptFolder(id), withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+            let t = try? JSON.decoder.decode(Transcript.self, from: Data(contentsOf: result)), t.isSound, t.recording == id, t.job == job,
+            t.revision == (transcripts(id).last ?? 0) + 1
+        else { throw StorageError("The transcription program gave an invalid result.") }
+        try FileManager.default.createDirectory(
+            at: transcriptFolder(id), withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
         chmod(result.path, 0o600)
         guard renamex_np(result.path, transcriptFolder(id).appendingPathComponent("\(t.revision).json").path, UInt32(RENAME_EXCL)) == 0
         else { throw StorageError("The transcript could not be saved: \(String(cString: strerror(errno)))") }
@@ -274,8 +291,11 @@ public struct Store: Sendable {
             m.incomplete = true
             if transcribe { m.transcript = .init(state: .queued) }
             m.stoppedBecause = "Aforesaid stopped unexpectedly"
-            let files = (try? FileManager.default.contentsOfDirectory(at: folder(m.id), includingPropertiesForKeys: [.contentModificationDateKey])) ?? []
-            m.endedAt = files.filter { ["caf", "jsonl"].contains($0.pathExtension) }
+            let files =
+                (try? FileManager.default.contentsOfDirectory(at: folder(m.id), includingPropertiesForKeys: [.contentModificationDateKey]))
+                ?? []
+            m.endedAt =
+                files.filter { ["caf", "jsonl"].contains($0.pathExtension) }
                 .compactMap { try? $0.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate }.max() ?? m.startedAt
             try save(m)
             return m
@@ -285,7 +305,10 @@ public struct Store: Sendable {
 
 /// Appends one JSON object per line. Used from several threads.
 public final class LineLog: Sendable {
-    private struct State { var handle: FileHandle; var broken: String? }
+    private struct State {
+        var handle: FileHandle
+        var broken: String?
+    }
     private let state: Mutex<State>
 
     /// The first line that could not be written. Without this file, the audio cannot be placed in time.

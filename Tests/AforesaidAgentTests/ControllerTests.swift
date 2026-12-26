@@ -1,6 +1,7 @@
 import AforesaidCore
 import Foundation
 import Testing
+
 @testable import AforesaidAgent
 
 @MainActor @Suite struct ControllerTests {

@@ -1,5 +1,5 @@
-import AforesaidCore
 import AVFoundation
+import AforesaidCore
 import CoreAudio
 import Synchronization
 
@@ -37,7 +37,7 @@ final class Track {
         close()
         let rate = format.mSampleRate
         guard rate > 0, format.mFormatID == kAudioFormatLinearPCM, format.mFormatFlags & kAudioFormatFlagIsFloat != 0,
-              format.mBitsPerChannel == 32
+            format.mBitsPerChannel == 32
         else { throw AudioError(step: "Reading the \(name) format", status: kAudioDeviceUnsupportedFormatError) }
 
         part += 1
@@ -48,14 +48,18 @@ final class Track {
         var newProc: AudioDeviceIOProcID?
         do {
             // Without a queue, macOS calls this directly on its audio thread. See `SampleRing.put` for what that allows.
-            try check(AudioDeviceCreateIOProcIDWithBlock(&newProc, device, nil) { @Sendable _, input, time, _, _ in
-                let known = time.pointee.mFlags.contains(.hostTimeValid)
-                ring.put(input, at: known ? Double(AudioConvertHostTimeToNanos(time.pointee.mHostTime)) / 1e9 - origin : nil)
-            }, "Creating the \(name) reader")
+            try check(
+                AudioDeviceCreateIOProcIDWithBlock(&newProc, device, nil) { @Sendable _, input, time, _, _ in
+                    let known = time.pointee.mFlags.contains(.hostTimeValid)
+                    ring.put(input, at: known ? Double(AudioConvertHostTimeToNanos(time.pointee.mHostTime)) / 1e9 - origin : nil)
+                }, "Creating the \(name) reader")
             self.device = device
             procID = newProc
             try check(AudioDeviceStart(device, newProc), "Starting the \(name) track")
-        } catch { close(); throw error }
+        } catch {
+            close()
+            throw error
+        }
     }
 
     func close() {
@@ -139,10 +143,12 @@ actor TrackWriter {
 
     private func begin(_ url: URL, _ rate: Double, _ device: String, _ ring: SampleRing) throws {
         end()
-        file = try AVAudioFile(forWriting: url, settings: [
-            AVFormatIDKey: kAudioFormatLinearPCM, AVSampleRateKey: rate, AVNumberOfChannelsKey: 1,
-            AVLinearPCMBitDepthKey: 16, AVLinearPCMIsFloatKey: false, AVLinearPCMIsBigEndianKey: false,
-        ], commonFormat: .pcmFormatFloat32, interleaved: false)
+        file = try AVAudioFile(
+            forWriting: url,
+            settings: [
+                AVFormatIDKey: kAudioFormatLinearPCM, AVSampleRateKey: rate, AVNumberOfChannelsKey: 1,
+                AVLinearPCMBitDepthKey: 16, AVLinearPCMIsFloatKey: false, AVLinearPCMIsBigEndianKey: false
+            ], commonFormat: .pcmFormatFloat32, interleaved: false)
         chmod(url.path, 0o600)
         fileName = url.lastPathComponent
         log.write("file", ["track": name, "file": fileName, "rate": rate, "device": device])
@@ -174,7 +180,9 @@ actor TrackWriter {
         guard failed == nil, let file else { return }
         let format = file.processingFormat
         let samples = all.prefix(max(0, Int(min(Double(all.count), (cutoff.at - at) * format.sampleRate))))
-        guard !samples.isEmpty, let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(samples.count)) else { return }
+        guard !samples.isEmpty, let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(samples.count)) else {
+            return
+        }
         buffer.frameLength = AVAudioFrameCount(samples.count)
         samples.withUnsafeBufferPointer { buffer.floatChannelData![0].update(from: $0.baseAddress!, count: samples.count) }
         do { try file.write(from: buffer) } catch {
@@ -196,6 +204,9 @@ actor TrackWriter {
         level.peak = max(level.peak, peak)
         level.buffers += 1
         level.last = at
-        if peak > 0.003 { level.heard = true; level.heardSinceOpen = true }
+        if peak > 0.003 {
+            level.heard = true
+            level.heardSinceOpen = true
+        }
     }
 }

@@ -18,9 +18,15 @@ public struct CallApp: Codable, Equatable, Identifiable, Sendable {
     /// Whether calls are recorded without asking, unless the user chose otherwise.
     public var automaticByDefault: Bool
 
-    public init(id: String, name: String, programs: [String], signal: Signal = .audio, grace: Double = 15,
-                automaticByDefault: Bool = false) {
-        self.id = id; self.name = name; self.programs = programs; self.signal = signal; self.grace = grace
+    public init(
+        id: String, name: String, programs: [String], signal: Signal = .audio, grace: Double = 15,
+        automaticByDefault: Bool = false
+    ) {
+        self.id = id
+        self.name = name
+        self.programs = programs
+        self.signal = signal
+        self.grace = grace
         self.automaticByDefault = automaticByDefault
     }
 
@@ -28,11 +34,13 @@ public struct CallApp: Codable, Equatable, Identifiable, Sendable {
     public var sightings: Int { signal == .audio ? 3 : 1 }
 
     public static let builtIn = [
-        CallApp(id: "teams", name: "Teams", programs: ["com.microsoft.teams2"], signal: .marker("call in progress"),
-                automaticByDefault: true),
+        CallApp(
+            id: "teams", name: "Teams", programs: ["com.microsoft.teams2"], signal: .marker("call in progress"),
+            automaticByDefault: true),
         // Both are only windows: macOS runs the sound of their calls, including calls passed on from an iPhone, in one
         // background program and does not say whose call it is. Off by default, because these are often private calls.
-        CallApp(id: "iphone", name: "iPhone or FaceTime",
-                programs: ["com.apple.avconferenced"]),
+        CallApp(
+            id: "iphone", name: "iPhone or FaceTime",
+            programs: ["com.apple.avconferenced"])
     ]
 }

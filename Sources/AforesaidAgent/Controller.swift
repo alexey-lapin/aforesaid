@@ -1,5 +1,5 @@
-import AforesaidCore
 import AVFoundation
+import AforesaidCore
 import Foundation
 
 /// Decides what is recorded. The menu bar, the CLI and later the browser page all go through it.
@@ -70,7 +70,9 @@ final class Controller {
         return AgentStatus(
             state: state, automatic: settings.automatic, suspendedUntil: settings.suspendedUntil.flatMap { $0 > Date() ? $0 : nil },
             apps: settings.apps.map {
-                .init(id: $0.id, name: $0.name, automatic: settings.isAutomatic($0), inCall: policy.inCall($0.id), custom: custom.contains($0.id))
+                .init(
+                    id: $0.id, name: $0.name, automatic: settings.isAutomatic($0), inCall: policy.inCall($0.id),
+                    custom: custom.contains($0.id))
             },
             recording: recording, mic: sound(s?.micPeak, s?.micReceiving), remote: sound(s?.remotePeak, s?.remoteReceiving),
             micDevice: s?.micDevice, work: jobs.status, problems: problems + (s?.warnings ?? []))
@@ -101,11 +103,14 @@ final class Controller {
         }
         if case .call(let app) = kind, s.oneSided >= 1800 {
             policy.callIsOver(app)
-            notify("Recording stopped", "The app used only the microphone or only the speakers for half an hour, so the call seems to be over.", nil)
+            notify(
+                "Recording stopped",
+                "The app used only the microphone or only the speakers for half an hour, so the call seems to be over.", nil)
             return finish("the call seemed to be over")
         }
         if case .call(let app) = kind {
-            for other in settings.apps where other.id != app && settings.automaticApps(at: Date()).contains(other.id) && policy.inCall(other.id) {
+            for other in settings.apps
+            where other.id != app && settings.automaticApps(at: Date()).contains(other.id) && policy.inCall(other.id) {
                 if told.insert("other-\(other.id)").inserted {
                     notify("Another call is not recorded", "\(other.name) is also in a call. Only one call is recorded at a time.", id)
                 }
@@ -158,10 +163,12 @@ final class Controller {
         // Outside a call it is not known yet which app matters, so all that are switched on are recorded, or the one the user
         // named. Never all sound, and never an app that is switched off.
         let sources = app.map { [$0] } ?? settings.apps.filter { only == nil ? settings.isAutomatic($0) : $0.id == only }
-        let source = Recorder.Source(name: app?.name ?? "the call", programs: sources.flatMap(\.programs),
-                                     expected: app != nil, uncertain: app?.signal == .audio)
-        var m = try store.create(title: app.map { "\($0.name) call" } ?? "Recording", app: app?.id ?? "",
-                                 startedBy: app == nil ? "you" : "call", at: Date())
+        let source = Recorder.Source(
+            name: app?.name ?? "the call", programs: sources.flatMap(\.programs),
+            expected: app != nil, uncertain: app?.signal == .audio)
+        var m = try store.create(
+            title: app.map { "\($0.name) call" } ?? "Recording", app: app?.id ?? "",
+            startedBy: app == nil ? "you" : "call", at: Date())
         m.sources = sources.map(\.name)
         attempt(Log.calls, "Noting what is recorded") { try store.save(m) }
         do { recorder = try mac.record(store.folder(m.id), source) } catch {
@@ -179,7 +186,9 @@ final class Controller {
     }
 
     /// Lets go of the recorder at once, so the next recording can start, and completes the files in the background.
-    private func finish(_ why: String, discard: Bool = false, _ done: @escaping @MainActor (Result<Recording, any Error>) -> Void = { _ in }) {
+    private func finish(
+        _ why: String, discard: Bool = false, _ done: @escaping @MainActor (Result<Recording, any Error>) -> Void = { _ in }
+    ) {
         guard let recorder, var m = recording else { return done(.failure(APIError("Nothing is being recorded."))) }
         self.recorder = nil
         recording = nil
@@ -188,7 +197,10 @@ final class Controller {
         m.endedAt = Date()
         m.stoppedBecause = why
         Log.calls.notice("Recording stops: \(why, privacy: .public)")
-        if discard { m.state = .discarding; attempt(Log.calls, "Noting a deletion") { try store.save(m) } }
+        if discard {
+            m.state = .discarding
+            attempt(Log.calls, "Noting a deletion") { try store.save(m) }
+        }
         let ended = m
         recorder.stop { [self] last in
             var m = ended
@@ -206,8 +218,10 @@ final class Controller {
                 } else {
                     try store.save(m)
                     jobs.queued(m)
-                    notify(last.failure == nil ? "Recording saved" : "Recording saved, but not complete",
-                           "\(m.title), \(Int((m.seconds ?? 0) / 60)) min." + (m.heardMic ? "" : " You were not heard.") + (m.heardRemote ? "" : " Nobody else was heard."), nil)
+                    notify(
+                        last.failure == nil ? "Recording saved" : "Recording saved, but not complete",
+                        "\(m.title), \(Int((m.seconds ?? 0) / 60)) min." + (m.heardMic ? "" : " You were not heard.")
+                            + (m.heardRemote ? "" : " Nobody else was heard."), nil)
                 }
                 done(.success(m))
             } catch {
@@ -216,7 +230,10 @@ final class Controller {
                 done(.failure(error))
             }
             closing.remove(m.id)
-            if closing.isEmpty { whenClosed.forEach { $0() }; whenClosed = [] }
+            if closing.isEmpty {
+                whenClosed.forEach { $0() }
+                whenClosed = []
+            }
             onChange()
         }
         onChange()
@@ -245,7 +262,9 @@ final class Controller {
         guard !quitting else { throw APIError("Aforesaid is closing.") }
         guard asleepSince == nil else { throw APIError("The Mac is going to sleep. Try again in a moment.") }
         if let recording { throw APIError("\(recording.id) is already being recorded.") }
-        if let only, !settings.apps.contains(where: { $0.id == only }) { throw APIError("There is no call app \(only). See: aforesaid apps") }
+        if let only, !settings.apps.contains(where: { $0.id == only }) {
+            throw APIError("There is no call app \(only). See: aforesaid apps")
+        }
         look()  // a call may have begun since the last check, and may just have been started
         if let recording {
             guard only == nil || only == recording.app else { throw APIError("\(recording.id) has just begun recording.") }
@@ -271,7 +290,10 @@ final class Controller {
 
     func setPaused(_ id: String, _ paused: Bool, _ done: @escaping @MainActor () -> Void = {}) throws {
         try expect(id)
-        recorder?.setPaused(paused) { [self] in done(); onChange() }
+        recorder?.setPaused(paused) { [self] in
+            done()
+            onChange()
+        }
     }
 
     private func change(_ work: (inout Settings) throws -> Void) throws {
@@ -292,7 +314,15 @@ final class Controller {
 
     func delete(_ id: String, _ done: @escaping (Result<Void, Error>) -> Void) {
         do { try checkDelete(id) } catch { return done(.failure(error)) }
-        jobs.cancel(id, deleting: true) { [self] result in done(result.flatMap { Result { try checkDelete(id); try store.delete(id) } }) }
+        jobs.cancel(id, deleting: true) { [self] result in
+            done(
+                result.flatMap {
+                    Result {
+                        try checkDelete(id)
+                        try store.delete(id)
+                    }
+                })
+        }
     }
 
     private func checkDelete(_ id: String) throws {
@@ -334,12 +364,18 @@ final class Controller {
             let calls = settings.apps.filter { (seen[$0.id] ?? nil)?.isEmpty == false }.map(\.name)
             let device = defaultDevice(input: true)
             let result = [
-                Check("Microphone", granted && device != nil, granted ? device.map { "Allowed. Using \(deviceName($0))." } ?? "Allowed, but this Mac has no microphone."
-                    : "Allow Aforesaid in System Settings > Privacy & Security > Microphone."),
+                Check(
+                    "Microphone", granted && device != nil,
+                    granted
+                        ? device.map { "Allowed. Using \(deviceName($0))." } ?? "Allowed, but this Mac has no microphone."
+                        : "Allow Aforesaid in System Settings > Privacy & Security > Microphone."),
                 sound,
                 Check("Disk space", free > 5_000_000_000, "\(free / 1_000_000_000) GB free."),
-                Check("Call detection", unknown.isEmpty, !unknown.isEmpty ? "macOS did not answer for \(unknown.joined(separator: ", "))."
-                    : calls.isEmpty ? "No call right now." : "In a call: \(calls.joined(separator: ", "))."),
+                Check(
+                    "Call detection", unknown.isEmpty,
+                    !unknown.isEmpty
+                        ? "macOS did not answer for \(unknown.joined(separator: ", "))."
+                        : calls.isEmpty ? "No call right now." : "In a call: \(calls.joined(separator: ", ")).")
             ]
             let all = waiting
             waiting = []

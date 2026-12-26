@@ -1,6 +1,7 @@
 import AforesaidCore
 import Foundation
 import Testing
+
 @testable import AforesaidAgent
 
 @MainActor @Suite struct JobsTests {
@@ -157,7 +158,8 @@ import Testing
     }
 
     @Test func everythingItSaidArrivesBeforeTheEnd() async throws {
-        let events = try await run(#"read -r r; [[ "$r" == *download* ]] || exit 9; printf '{"progress":0.'; sleep 0.1; printf '5}\nnoise\n{"done":true}\n'"#)
+        let events = try await run(
+            #"read -r r; [[ "$r" == *download* ]] || exit 9; printf '{"progress":0.'; sleep 0.1; printf '5}\nnoise\n{"done":true}\n'"#)
         #expect(events == [.message(.init(progress: 0.5)), .message(.init(done: true)), .ended(0)])
     }
     @Test func closingItsInputEndsIt() async throws {
@@ -168,7 +170,9 @@ import Testing
     }
     @Test func aMissingProgramIsAnError() {
         #expect(throws: (any Error).self) {
-            _ = try EngineProcess(URL(fileURLWithPath: "/nowhere"), EngineRequest(work: .download, models: URL(fileURLWithPath: "/m"))) { _ in }
+            _ = try EngineProcess(URL(fileURLWithPath: "/nowhere"), EngineRequest(work: .download, models: URL(fileURLWithPath: "/m"))) {
+                _ in
+            }
         }
     }
 }
