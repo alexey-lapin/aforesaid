@@ -69,7 +69,7 @@ private func put(_ ring: SampleRing, _ channels: [[Float]], mixed: Bool = false,
 
     @Test func twoThreadsLoseNothing() async throws {
         let ring = SampleRing(frames: 997, buffers: 64), total = 20_000, deadline = Date() + 20
-        func piece(_ n: Int) -> [Float] { [Float](repeating: Float(n), count: 1 + n % 40) }
+        @Sendable func piece(_ n: Int) -> [Float] { [Float](repeating: Float(n), count: 1 + n % 40) }
         let producer = Thread {
             var n = 0
             while n < total, Date() < deadline {
