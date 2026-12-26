@@ -9,11 +9,11 @@ failed=0
 trap '$a agent stop >/dev/null 2>&1; rm -rf "$AFORESAID_HOME"' EXIT
 expect() { if [[ "$3" == *"$2"* ]]; then echo "ok    $1"; else echo "FAIL  $1: wanted '$2', got '$3'"; failed=1; fi; }
 state() { python3 -I -c 'import json,sys; t=json.load(open(sys.argv[1])).get("transcript",{}); print(t.get("state"), t.get("revision"), t.get("problem"))' "$AFORESAID_HOME/meetings/$1/meeting.json"; }
-until_is() { for _ in $(seq 150); do [[ "$(state "$1")" == "$2"* ]] && return; sleep 0.2; done; }
+until_is() { for _ in $(seq 150); do [[ "$(state "$1")" == "$2"* ]] && return; sleep 0.2; done; echo "FAIL  waited too long for $1 to be $2, it is $(state "$1")"; failed=1; }
 info() { python3 -I -c 'import json,sys; print(json.load(open(sys.argv[1]))[sys.argv[2]])' "$AFORESAID_HOME/agent.json" "$1"; }
 agent() { info pid; }
 engine() { pgrep -P "${1:-$(agent)}" aforesaid; }
-mkdir -p "$AFORESAID_HOME/meetings"
+mkdir -p "$AFORESAID_HOME/meetings"; echo '{"automatic":false}' > "$AFORESAID_HOME/settings.json"  # never record a real call here
 
 meeting() { # id
   mkdir "$AFORESAID_HOME/meetings/$1"; cp -c "$AFORESAID_HOME/fixture/"* "$AFORESAID_HOME/meetings/$1/"
@@ -49,7 +49,7 @@ $a agent start >/dev/null; until_is b running; $a delete b --yes >/dev/null
 expect "a meeting can be deleted while it is transcribed" "There is no meeting" "$($a show b 2>&1)"
 
 $a transcribe a >/dev/null; until_is a running
-if $a start >/dev/null 2>&1; then
+if out="$($a start 2>&1)"; then
   sleep 1
   expect "a recording goes first" "queued" "$(state a)"
   $a transcribe a --cancel >/dev/null; sleep 1
@@ -58,7 +58,8 @@ if $a start >/dev/null 2>&1; then
   expect "nothing is transcribed during a recording" "queued" "$(state a)"
   $a discard --yes >/dev/null; until_is a done
   expect "and the transcript is made afterwards" "done" "$(state a)"
-else echo "skip  a recording goes first: this copy may not use the microphone"; until_is a done; fi
+elif [[ "$out" == *"microphone"* || "$out" == *"macOS is asking"* ]]; then echo "skip  a recording goes first: $out"; until_is a done
+else echo "FAIL  a recording could not start: $out"; failed=1; until_is a done; fi
 
 $a agent stop >/dev/null; m="$AFORESAID_HOME/meetings/a"; rm "$m/transcript.md"
 python3 -I - "$m" <<'P'
@@ -78,6 +79,8 @@ expect "a damaged speaker model is noticed and the text still made" "could not b
 expect "names like latest are refused where they could go wrong" "exact meeting ID" "$(curl -s -X POST -H "Authorization: Bearer $(info token)" "http://127.0.0.1:$(info port)/v1/meetings/latest/transcribe")"
 if [[ "${DOWNLOAD:-}" == 1 ]]; then  # 200 MB
   expect "a damaged model is repaired" "Installed and checked" "$($a models download 2>/dev/null)"
+  w="$(cd "$AFORESAID_HOME/models" && ls nemotron*/*.mlmodelc/weights/weight.bin)"
+  expect "the file is the original again" "$(shasum -a 256 < "$models/$w")" "$(shasum -a 256 < "$AFORESAID_HOME/models/$w")"
   $a transcribe a >/dev/null; until_is a done
   expect "and works again" "**Speaker 2**" "$($a transcript a)"
 fi

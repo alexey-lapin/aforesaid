@@ -32,6 +32,10 @@ final class Recorder {
         var failure: String?
         /// Some sound was dropped.
         var lost = false
+        /// Seconds for which the app used only the microphone or only the speakers.
+        var oneSided = 0
+        /// When this was last renewed. An old time means the recorder is stuck.
+        var updated = now()
     }
 
     private let source: Source
@@ -58,6 +62,7 @@ final class Recorder {
     private var silentWhilePlaying = 0
     private var noRemote = 0
     private var oneSided = 0
+    private var micZeros = 0
     private var lastRemoteSound: Double
     private var warned: Set<String> = []
 
@@ -66,6 +71,9 @@ final class Recorder {
     private var stopping = false
     /// Counts pause and resume requests, so that a late resume cannot undo a newer pause.
     private var request = 0
+    private var wanted = false
+    /// The user's last wish, which counts from the moment it is made, even while the devices are still closing.
+    var pauseWanted: Bool { lock.withLock { wanted } }
     var snapshot: Snapshot { lock.withLock { shared } }
     private var stopped: Bool { lock.withLock { stopping } }
 
@@ -100,6 +108,7 @@ final class Recorder {
         let end = now() - origin
         let mine = lock.withLock {
             request += 1
+            wanted = pause
             if pause { cut(at: end) }
             return request
         }
@@ -278,7 +287,7 @@ final class Recorder {
 
         oneSided = source.uncertain && !(playing && mine.contains { $0.usesInput == true }) ? oneSided + 1 : 0
         if oneSided == 300 {
-            warn("one-sided", "\(source.name) has not used both microphone and speakers for five minutes. Stop the recording if the call is over.")
+            warn("one-sided", "\(source.name) has not used both microphone and speakers for five minutes. It stops by itself after half an hour. Stop it now if the call is over.")
         } else if oneSided == 0 { settled("one-sided") }
 
         if r.peak > 0 { lastRemoteSound = now(); settled("remote-silent") }
@@ -289,6 +298,10 @@ final class Recorder {
         }
         if ticks == 60, !m.heard { warn("mic-silent", "Nothing was heard from the microphone \(micName ?? "") yet.") }
         if m.heard { settled("mic-silent") }
+        // A working microphone always sends a little noise. Nothing but zeros means it is muted or broken.
+        micZeros = m.buffers > 0 && m.peak == 0 ? micZeros + 1 : 0
+        if micZeros == 30 { warn("mic-zeros", "The microphone \(micName ?? "") has sent complete silence for half a minute. Is it muted?") }
+        if micZeros == 0 { settled("mic-zeros") }
 
         // Private and combined devices are how some apps clean up the microphone, and say nothing about the choice.
         let used = Set(mine.flatMap(\.inputDevices)).filter {
@@ -318,6 +331,8 @@ final class Recorder {
             shared.heardRemote = r.heard
             shared.remoteQuiet = now() - lastRemoteSound
             shared.failure = failure
+            shared.oneSided = paused ? 0 : oneSided
+            shared.updated = now()
             shared.lost = mic.lostBuffers + remote.lostBuffers > 0
         }
     }

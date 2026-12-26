@@ -17,7 +17,7 @@ public struct CallTracker {
     private var startedAt = 0.0
     private var lastCheck: Double?
     /// Seconds for which the signal is known to be missing. Failed checks add nothing and take nothing away.
-    private var absent = 0.0
+    public private(set) var absent = 0.0
     private var seen = 0
     private var missed = 0
 
@@ -44,7 +44,8 @@ public struct CallTracker {
         }
         guard let ids else { return nil }
         if ids.isEmpty {
-            if wasKnown { absent += elapsed }
+            // After a long time without checking, for example because the Mac slept, one empty look proves little.
+            if wasKnown { absent += elapsed > 5 ? 1 : elapsed }
             guard absent >= grace else { return nil }
             inCall = false
             seen = 0
@@ -66,6 +67,9 @@ public struct CallTracker {
         absent = 0
     }
 
+    /// The call is over although its signal is still there. The next one must be noticed from the beginning.
+    mutating func end() { inCall = false; seen = 0; absent = 0 }
+
     /// The user says this is a call, so there is no need to wait until it is certain.
     mutating func accept(at now: Double) {
         if present, !inCall { begin(latest, at: now) }
@@ -84,6 +88,8 @@ public struct CallPolicy {
     private var trackers: [String: CallTracker] = [:]
     /// The user stopped the recording of this app's current call, so it must not start again by itself.
     private var declined: Set<String> = []
+    /// When another call is waiting, the current one counts as over after this many seconds instead of the full grace period.
+    private let handover = 3.0
 
     public init(apps: [CallApp]) { setApps(apps) }
 
@@ -113,11 +119,18 @@ public struct CallPolicy {
             }
         }
         // Only a signal seen right now starts a recording, never one remembered during the grace period.
-        if free, let next = order.first(where: {
-            automatic.contains($0) && !declined.contains($0) && trackers[$0]!.inCall && trackers[$0]!.present
-        }) { actions.append(.start(app: next)) }
+        let next = order.first { automatic.contains($0) && !declined.contains($0) && trackers[$0]!.inCall && trackers[$0]!.present }
+        if !free, let next, case .call(let app) = recording, next != app, let old = trackers[app], !old.present, old.absent >= handover {
+            trackers[app]!.end()
+            actions.append(.stop("another call began"))
+            free = true
+        }
+        if free, let next { actions.append(.start(app: next)) }
         return actions
     }
+
+    /// Ends a call whose signal never went away.
+    public mutating func callIsOver(_ app: String) { trackers[app]?.end(); declined.remove(app) }
 
     /// The user stopped the recording. If it was a call's, that call is left alone from now on.
     public mutating func userStopped(_ recording: Recording) {
@@ -129,9 +142,10 @@ public struct CallPolicy {
         }
     }
 
-    /// The call a recording started by hand belongs to, if there is one.
-    public mutating func claim(at now: Double) -> String? {
-        guard let app = order.first(where: { trackers[$0]!.present }) else { return nil }
+    /// The call a recording started by hand belongs to, if one of these apps has one. Apps that are switched off must not be
+    /// among them unless the user named them.
+    public mutating func claim(at now: Double, among apps: Set<String>) -> String? {
+        guard let app = order.first(where: { apps.contains($0) && trackers[$0]!.present }) else { return nil }
         trackers[app]!.accept(at: now)
         return app
     }

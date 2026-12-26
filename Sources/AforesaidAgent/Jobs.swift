@@ -258,7 +258,7 @@ final class Jobs {
                     notify("Transcript ready", (try? store.find(id))?.title ?? id)
                     end()
                 case .failure(let e):
-                    if running?.intent == .cancel { end() } else { failed(id, e.localizedDescription) }
+                    if running?.intent == .cancel { try? change(id) { $0.state = .cancelled }; end() } else { failed(id, e.localizedDescription) }
                 }
             }
         }
@@ -288,7 +288,7 @@ final class Jobs {
 
     private func change(_ id: String, _ work: (inout Meeting.Processing) -> Void) throws {
         var m = try store.find(id)
-        guard m.transcript != nil else { return }
+        guard m.transcript != nil else { throw StorageError("\(id) was not meant to be transcribed.") }
         work(&m.transcript!)
         try store.save(m)
     }

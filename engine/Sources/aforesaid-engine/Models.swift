@@ -19,8 +19,11 @@ struct Models {
                 guard try ModelFile.hash(temporary) == file.sha256 else { throw StorageError("The download of \(file.path) is damaged. Try again.") }
                 let target = folder.appendingPathComponent(file.path)
                 try FileManager.default.createDirectory(at: target.deletingLastPathComponent(), withIntermediateDirectories: true)
-                try? FileManager.default.removeItem(at: target)
-                try FileManager.default.moveItem(at: temporary, to: target)
+                // Next to its place first, so that replacing it is one step.
+                let staged = target.appendingPathExtension("new")
+                try? FileManager.default.removeItem(at: staged)
+                try FileManager.default.moveItem(at: temporary, to: staged)
+                guard rename(staged.path, target.path) == 0 else { throw StorageError("\(file.path) could not be replaced: \(String(cString: strerror(errno)))") }
             }
             done += Double(file.bytes)
             progress(done / total)

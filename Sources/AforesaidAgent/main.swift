@@ -62,6 +62,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
             center.add(UNNotificationRequest(identifier: UUID().uuidString, content: content, trigger: nil))
         }
 
+        let workspace = NSWorkspace.shared.notificationCenter
+        workspace.addObserver(forName: NSWorkspace.willSleepNotification, object: nil, queue: .main) { [weak self] _ in self?.controller.willSleep() }
+        workspace.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { [weak self] _ in self?.controller.didWake() }
+
         timer = Timer(timeInterval: 1, repeats: true) { [weak self] _ in self?.controller.tick() }
         RunLoop.main.add(timer!, forMode: .common)  // keeps running while the menu is open
         for number in [SIGINT, SIGTERM] {

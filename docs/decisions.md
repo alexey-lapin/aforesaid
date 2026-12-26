@@ -15,7 +15,7 @@ What was decided and why, so we do not argue it again without new facts. Dates a
 | CLI and browser first | Both use one local API. No app window or extra permission needed | Native Mac interface, until something needs it |
 | Files are the source of truth, SQLite is an index | Easy to read, back up and give to an agent. The index can be rebuilt | Database only; files without search |
 | Suggest names, do not assign them | StenoAI measured that voice matching confuses people who share a room. Revisit after our own test | Automatic names from the start |
-| Core ML through FluidAudio only | One runtime to ship and test | MLX, ONNX and others in v1. GigaAM may reopen this |
+| MLX for speech, Core ML for speakers | GigaAM v4 was the most accurate and has a Swift package for MLX; Nemotron runs in FluidAudio | One runtime for everything; ONNX |
 | Self-signed certificate, GitHub Actions, Homebrew tap | Free. A paid Developer ID is the fallback; if policy forbids recording, stop | Notarization from the start |
 | Call apps are entries in a list; Teams is the first | A new app is one entry, not new code | Teams built into the logic and menu; a plugin system |
 | iPhone and FaceTime calls are one entry, off at first | macOS runs both in one program and does not say which; they are often private | Guessing by the front window, as Hex does |

@@ -11,6 +11,7 @@ engine/build.sh
 swift build -c release --arch arm64
 bin="$(swift build -c release --arch arm64 --show-bin-path)"
 app="${APP:-build/Aforesaid.app}"
+[[ "$(basename "$app")" == Aforesaid.app ]] || { echo "APP must end in Aforesaid.app, because it is replaced."; exit 1; }
 rm -rf "$app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Helpers" "$app/Contents/Resources"
 cp App/Info.plist "$app/Contents/Info.plist"

@@ -2,7 +2,9 @@
 
 Local, automatic meeting transcription for macOS, with live text, speakers and translation.
 
-Status: step 0a has started with a [permission test app](probe/README.md). Step 0b has a model choice; the one-hour load test is still open.
+Status, 26 December 2026: steps 1 and 2 are built and pass their tests with fake calls. Still open: real calls with the finished app
+(only the permission test recorded a real Teams call), a device switch during one, updates on a second Mac, and the one-hour load
+test.
 We have measured speech and speaker models on public recordings: [speech](bench/speech/results.md), [speakers](bench/speakers/results.md).
 
 This file says what we will build. The research behind it is in [docs](docs): [decisions](docs/decisions.md),
@@ -64,18 +66,19 @@ Shows whether Aforesaid is waiting, recording, processing or has a problem. It n
 
 1. **Call apps are data.** Teams is the first entry, not a special case; [the list](docs/recorder.md#call-apps) also has iPhone
    and FaceTime calls, and the user can add apps. **Start** for Teams when it holds the system power assertion "Call in progress". It needs no permission. For other
-   allowlisted apps, start when they hold the microphone for a sustained moment. Notify, and offer stop-and-delete.
+   allowlisted apps, start when they use the microphone and play sound in three checks, one a second. Notify, and offer
+   stop-and-delete. A recording started by hand outside a call takes the listed apps that are switched on, or one the user names.
 2. **Tap only the call app.** Never fall back silently to all system audio. Look for the app's processes again when they
    change, since a new helper process is not picked up automatically.
 3. **Stop** for Teams when the assertion is gone after a grace period. A new assertion ID means a new call, so start a new
-   recording at once. For other apps, stop only after the microphone is released, a grace period has passed, and the app's
-   audio output has ended, because some apps release the microphone on mute. Open output alone proves nothing, so also offer
-   manual stop and a stale-session notice.
+   recording at once, except in the first ten seconds, when Teams may hold two for one call. Other apps may release the microphone
+   on mute, so either direction keeps their call going. After 5 minutes of only one we warn, after 30 the recording stops. If
+   another call waits, 3 seconds without the signal are enough. Sleep ends a recording; a call still there after waking gets a new one.
 4. **Unknown is not stopped.** A failed process query never ends a recording.
 5. **Long silence is a warning.** If the remote track is all zeros while the call app is playing sound, say so during the
    meeting. Silence alone never restarts the recording.
-6. **One clock.** Every buffer on both tracks carries its host timestamp, frame count, sample rate and a gap marker, kept
-   through resampling, disk and replay. Every restart or device change counts as a gap, however short. Hex's tap callback
+6. **One clock.** Every buffer's host time is checked against the sample count. The log keeps a time anchor wherever they differ by
+   more than 4 ms, and every gap. Every restart or device change counts as a gap, however short. Hex's tap callback
    discards the timestamp, so this must be added.
 7. **Open the microphone before the app tap.** With the opposite order, a Bluetooth headset can leave the tap empty.
 8. **Stopping never blocks the next meeting.** Mixing and transcription run in the background.

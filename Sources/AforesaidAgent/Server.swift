@@ -78,7 +78,8 @@ final class Server {
         do {
             switch (r.method, parts) {
             case ("GET", ["v1", "status"]): send(c, 200, controller.status)
-            case ("POST", ["v1", "start"]): send(c, 200, try controller.start())
+            case ("POST", ["v1", "start"]): 
+                send(c, 200, try controller.start(app: r.body.isEmpty ? nil : JSON.decoder.decode(StartRequest.self, from: r.body).app))
             case ("POST", ["v1", "stop"]): controller.stop(try recording(r), finished)
             case ("POST", ["v1", "discard"]): controller.stop(try recording(r), discard: true, finished)
             case ("POST", ["v1", "pause"]), ("POST", ["v1", "resume"]):

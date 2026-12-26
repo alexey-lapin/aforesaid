@@ -54,13 +54,19 @@ final class MenuBar: NSObject, NSMenuDelegate {
         label(headline(s))
         for p in s.problems.suffix(3) { label("⚠︎ " + (p.count > 90 ? p.prefix(90) + "…" : p)) }
         menu.addItem(.separator())
-        if s.meeting == nil { add("Start Recording", #selector(start)) } else {
+        if s.meeting == nil {
+            add("Start Recording", #selector(start))
+            for app in s.calls where !app.automatic {
+                add("Record \(app.name) Call", #selector(startApp))
+                menu.items.last?.representedObject = app.id
+            }
+        } else {
             add("Stop Recording", #selector(stop))
             s.state == .paused ? add("Resume", #selector(resume)) : add("Pause", #selector(pause))
             add("Stop and Delete…", #selector(discardFromMenu))
         }
         menu.addItem(.separator())
-        add("Record Calls Automatically", #selector(toggle), on: s.automatic)
+        add("Record Calls Automatically", #selector(toggle(_:)), on: s.automatic)
         let apps = NSMenu()
         apps.autoenablesItems = false
         for app in s.apps {
@@ -130,6 +136,7 @@ final class MenuBar: NSObject, NSMenuDelegate {
     }
 
     @objc private func start() { attempt { _ = try controller.start() } }
+    @objc private func startApp(_ sender: NSMenuItem) { attempt { if let id = sender.representedObject as? String { _ = try controller.start(app: id) } } }
     @objc private func stop(_ sender: NSMenuItem) {
         guard let id = sender.representedObject as? String else { return }
         controller.stop(id) { [self] in if case .failure(let e) = $0 { alert("Nothing was stopped", e.localizedDescription) } }
@@ -145,7 +152,8 @@ final class MenuBar: NSObject, NSMenuDelegate {
         // It may have ended while the question was open. The controller then refuses.
         controller.stop(id, discard: true) { [self] in if case .failure(let e) = $0 { alert("Nothing was deleted", e.localizedDescription) } }
     }
-    @objc private func toggle() { attempt { try controller.setAutomatic(.init(on: !controller.status.automatic)) } }
+    // What the user saw when clicking counts, even if a command changed it since.
+    @objc private func toggle(_ sender: NSMenuItem) { attempt { try controller.setAutomatic(.init(on: sender.state != .on)) } }
     @objc private func suspend() {
         attempt { try controller.setAutomatic(.init(on: false, until: Settings.startOfTomorrow(after: Date()))) }
     }
@@ -168,7 +176,9 @@ final class MenuBar: NSObject, NSMenuDelegate {
         }
     }
     @objc private func download() { attempt { try controller.jobs.download() } }
-    @objc private func openTranscript(_ sender: NSMenuItem) { if let url = sender.representedObject as? URL { NSWorkspace.shared.open(url) } }
+    @objc private func openTranscript(_ sender: NSMenuItem) {
+        attempt { if let id = sender.representedObject as? String { NSWorkspace.shared.open(try controller.readableTranscript(id)) } }
+    }
     @objc private func openFolder() { NSWorkspace.shared.open(controller.store.meetings) }
     @objc private func toggleLogin() {
         attempt { SMAppService.mainApp.status == .enabled ? try SMAppService.mainApp.unregister() : try SMAppService.mainApp.register() }

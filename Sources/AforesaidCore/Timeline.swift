@@ -50,6 +50,7 @@ public struct Timeline: Equatable {
                 if frames > 0 { problems.append("\(f.name) has no known place in time.") }
                 continue
             }
+            if f.anchors.last!.frame > frames || f.anchors[0].frame > 0 { problems.append("Part of \(f.name) has no known place in time.") }
             for (i, a) in f.anchors.enumerated() {
                 let next = i + 1 < f.anchors.count ? f.anchors[i + 1] : nil
                 let last = min(next?.frame ?? frames, frames)

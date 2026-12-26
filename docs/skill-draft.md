@@ -1,6 +1,6 @@
 # Draft of the agent skill
 
-`aforesaid skill install` will write this file. It teaches an agent to discover the CLI, and lists no options, so it stays
+The target once search and summaries exist. `aforesaid skill install` writes a shorter version today. It teaches an agent to discover the CLI, and lists no options, so it stays
 correct when commands change. The commands themselves are in [PLAN.md](../PLAN.md#command-line).
 
 ```markdown

@@ -69,6 +69,12 @@ public struct RecordingRequest: Codable {
     public init(id: String) { self.id = id }
 }
 
+/// `app` limits a recording outside a call to one app from the list.
+public struct StartRequest: Codable {
+    public var app: String?
+    public init(app: String? = nil) { self.app = app }
+}
+
 public struct AutomaticRequest: Codable {
     public var on: Bool
     /// With `on` false: only suspend until then, and leave the switch as it is.

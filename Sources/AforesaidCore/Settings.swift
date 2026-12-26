@@ -17,7 +17,8 @@ public struct Settings: Codable, Equatable {
 
     public init(from decoder: any Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
-        automatic = try c.decodeIfPresent(Bool.self, forKey: .automatic) ?? automatic
+        // A settings file without this answer has lost it. Recording must not come back on by itself.
+        automatic = try c.decodeIfPresent(Bool.self, forKey: .automatic) ?? false
         suspendedUntil = try c.decodeIfPresent(Date.self, forKey: .suspendedUntil)
         appAutomatic = try c.decodeIfPresent([String: Bool].self, forKey: .appAutomatic) ?? appAutomatic
         customApps = try c.decodeIfPresent([CallApp].self, forKey: .customApps) ?? customApps

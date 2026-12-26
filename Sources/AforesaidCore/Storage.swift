@@ -5,6 +5,8 @@ public struct Meeting: Codable, Equatable {
         case recording, recorded
         /// The app stopped before the recording was closed. The audio up to that point is kept.
         case interrupted
+        /// The user wants it gone. A crash before that is done must not bring it back.
+        case discarding
     }
 
     /// How far the transcript is.
@@ -35,6 +37,8 @@ public struct Meeting: Codable, Equatable {
     public var warnings: [String] = []
     /// Recording stopped or lost sound because of an error, so something is missing.
     public var incomplete: Bool?
+    /// The names of the apps that were recorded besides the microphone.
+    public var sources: [String]?
     public var transcript: Processing?
 
     public var seconds: Double? { endedAt.map { $0.timeIntervalSince(startedAt) } }
@@ -49,13 +53,21 @@ public struct StorageError: Error, LocalizedError, Equatable {
 public enum JSON {
     public static var encoder: JSONEncoder {
         let e = JSONEncoder()
-        e.dateEncodingStrategy = .iso8601
+        // With fractions, so that two recordings in one second keep their order.
+        e.dateEncodingStrategy = .custom { date, encoder in
+            var c = encoder.singleValueContainer()
+            try c.encode(date.formatted(Date.ISO8601FormatStyle(includingFractionalSeconds: true)))
+        }
         e.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
         return e
     }
     public static var decoder: JSONDecoder {
         let d = JSONDecoder()
-        d.dateDecodingStrategy = .iso8601
+        d.dateDecodingStrategy = .custom { decoder in
+            let c = try decoder.singleValueContainer(), text = try c.decode(String.self)
+            if let date = (try? Date(text, strategy: Date.ISO8601FormatStyle(includingFractionalSeconds: true))) ?? (try? Date(text, strategy: .iso8601)) { return date }
+            throw DecodingError.dataCorruptedError(in: c, debugDescription: "\(text) is not a date")
+        }
         return d
     }
 }
@@ -138,10 +150,13 @@ public struct Store {
         throw StorageError("Could not find a free name for \(base)")
     }
 
-    public func list() throws -> [Meeting] {
+    /// Newest first.
+    public func list() throws -> [Meeting] { try all().filter { $0.state != .discarding } }
+
+    private func all() throws -> [Meeting] {
         guard FileManager.default.fileExists(atPath: meetings.path) else { return [] }
         return try FileManager.default.contentsOfDirectory(atPath: meetings.path)
-            .filter { !$0.hasPrefix(".") }.sorted(by: >).compactMap { try? load($0) }
+            .filter { !$0.hasPrefix(".") }.compactMap { try? load($0) }.sorted { ($0.startedAt, $0.id) > ($1.startedAt, $1.id) }
     }
 
     /// Folders whose `meeting.json` is missing, damaged or from another meeting.
@@ -169,7 +184,7 @@ public struct Store {
             }
             return now
         default:
-            guard !name.isEmpty, !name.hasPrefix("."), !name.contains("/"), let found = try? load(name) else {
+            guard !name.isEmpty, !name.hasPrefix("."), !name.contains("/"), let found = try? load(name), found.state != .discarding else {
                 throw StorageError("There is no meeting called \(name).")
             }
             return found
@@ -181,7 +196,17 @@ public struct Store {
         guard id != "latest", id != "current" else { throw StorageError("Deleting needs an exact meeting ID.") }
         let meeting = try find(id)
         guard meeting.state != .recording else { throw StorageError("\(meeting.id) is still being recorded. Stop or discard it first.") }
-        try FileManager.default.removeItem(at: folder(meeting.id))
+        try remove(meeting.id)
+    }
+
+    /// Moves the folder away first. If the rest is interrupted, it is finished at the next start.
+    public func remove(_ id: String) throws {
+        try FileManager.default.createDirectory(at: work, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+        let gone = work.appendingPathComponent("deleted-" + UUID().uuidString)
+        guard rename(folder(id).path, gone.path) == 0 else {
+            throw StorageError("\(id) could not be deleted: \(String(cString: strerror(errno)))")
+        }
+        try FileManager.default.removeItem(at: gone)
     }
 
     // MARK: Transcripts
@@ -205,7 +230,7 @@ public struct Store {
         let m = try find(id)
         guard m.transcript?.state == .running, m.transcript?.job == job,
               let t = try? JSON.decoder.decode(Transcript.self, from: Data(contentsOf: result)), t.isSound, t.meeting == id, t.job == job,
-              t.revision > (transcripts(id).last ?? 0) else { throw StorageError("The transcription program gave an invalid result.") }
+              t.revision == (transcripts(id).last ?? 0) + 1 else { throw StorageError("The transcription program gave an invalid result.") }
         try FileManager.default.createDirectory(at: transcriptFolder(id), withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
         chmod(result.path, 0o600)
         guard renamex_np(result.path, transcriptFolder(id).appendingPathComponent("\(t.revision).json").path, UInt32(RENAME_EXCL)) == 0
@@ -229,7 +254,8 @@ public struct Store {
     /// Marks recordings that a crash left open. Returns them. `transcribe` queues them in the same step, so that a second
     /// crash cannot lose that.
     public func recover(transcribe: Bool = false) throws -> [Meeting] {
-        try list().filter { $0.state == .recording }.map { open in
+        for m in try all() where m.state == .discarding { try remove(m.id) }
+        return try list().filter { $0.state == .recording }.map { open in
             var m = open
             m.state = .interrupted
             m.incomplete = true

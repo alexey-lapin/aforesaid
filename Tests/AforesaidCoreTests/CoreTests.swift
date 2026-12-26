@@ -20,6 +20,10 @@ private struct Desk {
         for a in actions { if case .start(let app) = a { recording = .call(app: app) } else { recording = .none } }
         return actions
     }
+    /// The same for every second of a stretch of time.
+    mutating func see(_ seconds: ClosedRange<Int>, _ seen: [String: Set<String>?]) -> [CallPolicy.Action] {
+        seconds.flatMap { see(Double($0), seen) }
+    }
     mutating func stopByHand() { policy.userStopped(recording); recording = .none }
 }
 
@@ -29,7 +33,7 @@ private struct Desk {
         #expect(d.see(0, [:]) == [])
         #expect(d.see(1, ["a": ["1"]]) == [.start(app: "a")])
         #expect(d.see(2, ["a": ["1"]]) == [])
-        #expect(d.see(10, [:]) == [])
+        #expect(d.see(3...16, [:]) == [])
         #expect(d.see(17, [:]) == [.stop("the call ended")])
     }
     @Test func nextCallGetsItsOwnRecording() {
@@ -87,7 +91,35 @@ private struct Desk {
         #expect(d.see(90, ["a": nil]) == [])
         #expect(d.policy.unseen("a", at: 90) == 90)
         #expect(d.see(91, [:]) == [])
-        #expect(d.see(106, [:]) == [.stop("the call ended")])
+        #expect(d.see(92...106, [:]) == [.stop("the call ended")])
+    }
+    @Test func oneEmptyLookAfterALongBreakEndsNothing() {
+        var d = Desk()
+        _ = d.see(0, ["a": ["1"]])
+        #expect(d.see(600, [:]) == [])
+        #expect(d.see(601, ["a": ["1"]]) == [])
+    }
+    @Test func aShortSecondCallIsNotMissed() {
+        var d = Desk()
+        _ = d.see(0, ["a": ["1"]])
+        #expect(d.see(1...4, ["b": ["9"]]) == [.stop("another call began"), .start(app: "b")])
+        #expect(d.see(5, ["a": ["2"], "b": ["9"]]) == [])
+    }
+    @Test func aCallThatSeemedOverIsNoticedAgain() {
+        var d = Desk()
+        _ = d.see(0...2, ["c": ["audio"]])
+        #expect(d.recording == .call(app: "c"))
+        d.policy.callIsOver("c"); d.recording = .none
+        #expect(d.see(3...4, [:]) == [])
+        #expect(d.see(5...7, ["c": ["audio"]]) == [.start(app: "c")])
+    }
+    @Test func startingByHandIgnoresAppsThatAreOff() {
+        var d = Desk()
+        d.automatic = []
+        _ = d.see(0, ["a": ["1"], "b": ["1"]])
+        #expect(d.policy.claim(at: 0, among: ["b"]) == "b")
+        #expect(d.policy.claim(at: 0, among: ["c"]) == nil)
+        #expect(d.policy.claim(at: 0, among: []) == nil)
     }
     @Test func occasionalFailuresDoNotKeepACallAlive() {
         var d = Desk()
@@ -119,7 +151,8 @@ private struct Desk {
         var d = Desk()
         _ = d.see(0, ["b": ["1"]])
         #expect(d.see(1, ["a": ["9"], "b": ["1"]]) == [])
-        #expect(d.see(17, ["a": ["9"]]) == [.stop("the call ended"), .start(app: "a")])
+        #expect(d.see(2...3, ["a": ["9"], "b": ["1"]]) == [])
+        #expect(d.see(4...6, ["a": ["9"]]) == [.stop("another call began"), .start(app: "a")])
     }
     @Test func audioMustLastButOneMissedCheckIsFine() {
         var d = Desk()
@@ -136,11 +169,11 @@ private struct Desk {
         var d = Desk()
         d.automatic = []
         _ = d.see(0, ["c": ["audio"]])
-        #expect(d.policy.claim(at: 0) == "c")
+        #expect(d.policy.claim(at: 0, among: ["a", "c"]) == "c")
         d.recording = .call(app: "c")
         #expect(d.see(1, ["c": ["audio"]]) == [])
-        #expect(d.see(17, [:]) == [.stop("the call ended")])
-        #expect(d.policy.claim(at: 17) == nil)
+        #expect(d.see(2...16, [:]) == [.stop("the call ended")])
+        #expect(d.policy.claim(at: 17, among: ["a", "c"]) == nil)
     }
 }
 
@@ -261,6 +294,30 @@ private struct Desk {
         #expect(try store.publish(result, meeting: m.id, job: "j").revision == 1)
         try FileManager.default.copyItem(at: store.folder(m.id).appendingPathComponent("transcripts"), to: store.folder(other.id).appendingPathComponent("transcripts"))
         #expect(throws: StorageError.self) { try store.transcript(other.id, 1) }
+    }
+    @Test func losingTheSettingDoesNotTurnRecordingOn() throws {
+        defer { try? FileManager.default.removeItem(at: store.root) }
+        try store.prepare()
+        #expect(try store.loadSettings().automatic)  // the very first start
+        try Data("{}".utf8).write(to: store.settingsFile)
+        #expect(try store.loadSettings().automaticApps(at: Date()).isEmpty)
+    }
+    @Test func latestIsTheLastEvenWithinOneSecond() throws {
+        defer { try? FileManager.default.removeItem(at: store.root) }
+        let t = Date(timeIntervalSince1970: 1_800_000_000)
+        _ = try store.create(title: "z", app: "x", startedBy: "call", at: t)
+        let second = try store.create(title: "a", app: "x", startedBy: "call", at: t.addingTimeInterval(0.5))
+        #expect(try store.find("latest").id == second.id)
+    }
+    @Test func aCrashDoesNotBringADiscardedRecordingBack() throws {
+        defer { try? FileManager.default.removeItem(at: store.root) }
+        var m = try store.create(title: "a", app: "x", startedBy: "call", at: Date())
+        m.state = .discarding
+        try store.save(m)
+        #expect(try store.list().isEmpty)
+        #expect(try store.recover(transcribe: true).isEmpty)
+        #expect(!FileManager.default.fileExists(atPath: store.folder(m.id).path))
+        #expect(try FileManager.default.contentsOfDirectory(atPath: store.work.path).isEmpty)
     }
     @Test func aCrashLeavesTheTranscriptQueued() throws {
         defer { try? FileManager.default.removeItem(at: store.root) }

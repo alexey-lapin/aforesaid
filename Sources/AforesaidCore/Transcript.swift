@@ -42,8 +42,8 @@ public struct Transcript: Codable, Equatable {
 
     /// Checked before a result is accepted, because it comes from another program.
     public var isSound: Bool {
-        version == 1 && duration.isFinite && Set(lines.map(\.id)).count == lines.count && lines.allSatisfy {
-            $0.start.isFinite && $0.end.isFinite && $0.start >= 0 && $0.start <= $0.end && $0.end <= duration + 1 && !$0.text.isEmpty
+        version == 1 && revision > 0 && (0...1_000_000).contains(duration) && Set(lines.map(\.id)).count == lines.count && lines.allSatisfy {
+            ["mic", "remote"].contains($0.track) && $0.start.isFinite && $0.end.isFinite && $0.start >= 0 && $0.start <= $0.end && $0.end <= duration + 1 && !$0.text.isEmpty
         }
     }
 
@@ -62,7 +62,8 @@ public struct Transcript: Codable, Equatable {
         let day = Date.FormatStyle(date: .complete, time: .shortened, timeZone: TimeZone(identifier: m.timeZone) ?? .current)
         let time = Date.FormatStyle(date: .omitted, time: .standard, timeZone: TimeZone(identifier: m.timeZone) ?? .current)
         var out = "# \(m.title)\n\n\(m.startedAt.formatted(day)), \(Self.clock(duration))\n"
-        for w in warnings { out += "\n> \(w)\n" }
+        if partial { out += "\n> **This transcript is not complete.** Some sound is missing.\n" }
+        for w in warnings + (partial ? m.warnings : []) { out += "\n> \(w)\n" }
         if lines.isEmpty { out += "\nNo speech was found.\n" }
         var last: Line?
         for l in lines {
@@ -173,7 +174,8 @@ public enum LineBuilder {
             let mine = lines[i].text.split(separator: " ").map { normal(String($0)) }.filter { !$0.isEmpty }
             guard mine.count >= 4 else { continue }
             let theirs = remote.filter { $0.end > lines[i].start - 1 && $0.start < lines[i].end + 0.5 }.map { normal($0.text) }
-            if Double(common(mine, theirs)) >= 0.75 * Double(mine.count) { lines[i].flags = [.echo] }
+            // In a short line every word counts: "we ship on Monday" may well be the answer to "we ship on Friday".
+            if Double(common(mine, theirs)) >= (mine.count < 8 ? 1 : 0.75) * Double(mine.count) { lines[i].flags = [.echo] }
         }
     }
 

@@ -18,6 +18,10 @@ final class Controller {
     private var closing: Set<String> = []
     private var whenClosed: [() -> Void] = []
     private var quitting = false
+    /// Recordings whose final note could not be written yet, for example because the disk is full.
+    private var unsaved: [Meeting] = []
+    /// Set while the Mac goes to sleep and sleeps, so that nothing starts again just before it does.
+    private var asleepSince: Double?
     private(set) var jobs: Jobs!
     var onChange: () -> Void = {}
     /// `meeting` is set when the notification is about the current recording.
@@ -74,7 +78,9 @@ final class Controller {
     /// Once a second.
     func tick() {
         guard !quitting else { return }
-        look()
+        if let since = asleepSince, clock - since > 60 { asleepSince = nil }  // it did not sleep after all
+        if asleepSince == nil { look() }
+        if !unsaved.isEmpty, Int(clock) % 10 == 0 { saveAgain() }
         if let failure = recorder?.snapshot.failure {
             policy.userStopped(kind)
             report("Recording stopped because it could not be written: \(failure)")
@@ -83,6 +89,21 @@ final class Controller {
         jobs.watch()
         guard let recorder, let id = meeting?.id else { jobs.run(); return onChange() }
         let s = recorder.snapshot
+        if now() - s.updated > 20, told.insert("stuck").inserted {
+            report("The recording does not react any more. Quit Aforesaid and start it again.")
+        }
+        if case .call(let app) = kind, s.oneSided >= 1800 {
+            policy.callIsOver(app)
+            notify("Recording stopped", "The app used only the microphone or only the speakers for half an hour, so the call seems to be over.", nil)
+            return finish("the call seemed to be over")
+        }
+        if case .call(let app) = kind {
+            for other in settings.apps where other.id != app && settings.automaticApps(at: Date()).contains(other.id) && policy.inCall(other.id) {
+                if told.insert("other-\(other.id)").inserted {
+                    notify("Another call is not recorded", "\(other.name) is also in a call. Only one call is recorded at a time.", id)
+                }
+            }
+        }
         for warning in s.warnings where told.insert(warning).inserted { notify("Check the recording", warning, id) }
         if case .call(let app) = kind, policy.unseen(app, at: clock) > 60, told.insert("unknown").inserted {
             notify("Still recording", "macOS does not say whether the call is over. Stop the recording yourself if it is.", id)
@@ -115,7 +136,7 @@ final class Controller {
 
     // MARK: Recording
 
-    private func begin(_ new: CallPolicy.Recording) throws {
+    private func begin(_ new: CallPolicy.Recording, only: String? = nil) throws {
         let permission = AVCaptureDevice.authorizationStatus(for: .audio)
         guard permission != .notDetermined else {
             check { _ in }  // shows the questions, unless they are already on screen
@@ -129,11 +150,15 @@ final class Controller {
 
         var app: CallApp?
         if case .call(let id) = new { app = settings.apps.first { $0.id == id } }
-        // Outside a call it is not known yet which app matters, so every known one is recorded, but never all sound.
-        let source = Recorder.Source(name: app?.name ?? "the call", programs: app?.programs ?? settings.apps.flatMap(\.programs),
+        // Outside a call it is not known yet which app matters, so all that are switched on are recorded, or the one the user
+        // named. Never all sound, and never an app that is switched off.
+        let sources = app.map { [$0] } ?? settings.apps.filter { only == nil ? settings.isAutomatic($0) : $0.id == only }
+        let source = Recorder.Source(name: app?.name ?? "the call", programs: sources.flatMap(\.programs),
                                      expected: app != nil, uncertain: app?.signal == .audio)
-        let m = try store.create(title: app.map { "\($0.name) call" } ?? "Recording", app: app?.id ?? "",
+        var m = try store.create(title: app.map { "\($0.name) call" } ?? "Recording", app: app?.id ?? "",
                                  startedBy: app == nil ? "you" : "call", at: Date())
+        m.sources = sources.map(\.name)
+        try? store.save(m)
         do { recorder = try Recorder(folder: store.folder(m.id), source: source) } catch {
             try? FileManager.default.removeItem(at: store.folder(m.id))
             throw error
@@ -156,8 +181,9 @@ final class Controller {
         closing.insert(m.id)
         m.endedAt = Date()
         m.stoppedBecause = why
+        if discard { m.state = .discarding; try? store.save(m) }
         recorder.stop { [self] last in
-            m.state = .recorded
+            if !discard { m.state = .recorded }
             m.heardMic = last.heardMic
             m.heardRemote = last.heardRemote
             m.warnings = last.warnings
@@ -167,34 +193,58 @@ final class Controller {
             if let failure = last.failure { m.warnings.append("The recording is not complete: \(failure)") }
             do {
                 if discard {
-                    try FileManager.default.removeItem(at: store.folder(m.id))
+                    try store.remove(m.id)
                 } else {
                     try store.save(m)
-                    notify(last.failure == nil ? "Recording saved" : "Recording saved, but not complete", "\(m.title), \(Int((m.seconds ?? 0) / 60)) min", nil)
+                    jobs.queued(m)
+                    notify(last.failure == nil ? "Recording saved" : "Recording saved, but not complete",
+                           "\(m.title), \(Int((m.seconds ?? 0) / 60)) min." + (m.heardMic ? "" : " You were not heard.") + (m.heardRemote ? "" : " Nobody else was heard."), nil)
                 }
                 done(.success(m))
             } catch {
-                report("The recording \(m.id) could not be completed: \(error.localizedDescription)")
+                if !discard { unsaved.append(m) }
+                report("The recording \(m.id) could not be \(discard ? "deleted" : "completed yet"): \(error.localizedDescription)")
                 done(.failure(error))
             }
             closing.remove(m.id)
-            if !discard { jobs.queued(m) }
             if closing.isEmpty { whenClosed.forEach { $0() }; whenClosed = [] }
             onChange()
         }
         onChange()
     }
 
+    private func saveAgain() {
+        unsaved.removeAll { m in
+            guard (try? store.save(m)) != nil else { return false }
+            jobs.queued(m)
+            return true
+        }
+    }
+
+    /// A call does not survive sleep, and the clock that places the audio in time stands still.
+    func willSleep() {
+        asleepSince = clock
+        guard let recorder else { return }
+        if recorder.pauseWanted { policy.userStopped(kind) }  // do not record after waking what the user had paused
+        finish("the Mac went to sleep")
+    }
+    func didWake() { asleepSince = nil }
+
     // MARK: What the user can do
 
-    func start() throws -> Meeting {
+    func start(app only: String? = nil) throws -> Meeting {
         guard !quitting else { throw APIError("Aforesaid is closing.") }
+        guard asleepSince == nil else { throw APIError("The Mac is going to sleep. Try again in a moment.") }
         if let meeting { throw APIError("\(meeting.id) is already being recorded.") }
+        if let only, !settings.apps.contains(where: { $0.id == only }) { throw APIError("There is no call app \(only). See: aforesaid apps") }
         look()  // a call may have begun since the last check, and may just have been started
-        if let meeting { return meeting }
+        if let meeting {
+            guard only == nil || only == meeting.app else { throw APIError("\(meeting.id) has just begun recording.") }
+            return meeting
+        }
         // During a call this is simply that call's recording, so it also ends with the call.
-        let app = policy.claim(at: clock)
-        try begin(app.map { .call(app: $0) } ?? .manual)
+        let app = policy.claim(at: clock, among: only.map { [$0] } ?? Set(settings.apps.filter(settings.isAutomatic).map(\.id)))
+        try begin(app.map { .call(app: $0) } ?? .manual, only: only)
         return meeting!
     }
 
@@ -241,8 +291,14 @@ final class Controller {
         _ = try store.find(id)
     }
 
-    var latestTranscript: URL? {
-        ((try? store.list()) ?? []).first { $0.transcript?.revision != nil }.map { store.folder($0.id).appendingPathComponent("transcript.md") }
+    var latestTranscript: String? { ((try? store.list()) ?? []).first { $0.transcript?.revision != nil }?.id }
+
+    /// The copy for reading, made again from the checked transcript in case it is missing or old.
+    func readableTranscript(_ id: String) throws -> URL {
+        let m = try store.find(id)
+        guard let revision = store.transcripts(id).last else { throw APIError("\(id) has no transcript.") }
+        store.writeCopy(try store.transcript(id, revision), of: m)
+        return store.folder(id).appendingPathComponent("transcript.md")
     }
 
     var isBusy: Bool { recorder != nil || !closing.isEmpty }
@@ -269,9 +325,10 @@ final class Controller {
                     .volumeAvailableCapacityForImportantUsage) ?? 0
                 let seen = CallDetector.look(at: settings.apps) { policy.inCall($0) }
                 let unknown = settings.apps.filter { (seen[$0.id] ?? nil) == nil }.map(\.name)
-                let calls = settings.apps.filter { policy.inCall($0.id) }.map(\.name)
+                let calls = settings.apps.filter { (seen[$0.id] ?? nil)?.isEmpty == false }.map(\.name)
+                let device = defaultDevice(input: true)
                 let result = [
-                    Check("Microphone", granted, granted ? "Allowed. Using \(deviceName(defaultDevice(input: true)))."
+                    Check("Microphone", granted && device != nil, granted ? device.map { "Allowed. Using \(deviceName($0))." } ?? "Allowed, but this Mac has no microphone."
                         : "Allow Aforesaid in System Settings > Privacy & Security > Microphone."),
                     audio,
                     Check("Disk space", free > 5_000_000_000, "\(free / 1_000_000_000) GB free."),

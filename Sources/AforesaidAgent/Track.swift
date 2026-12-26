@@ -82,7 +82,10 @@ final class Track {
                 self.lost.add(1, ordering: .relaxed)
                 return
             }
-            guard let samples = Self.mono(input) else { return }
+            guard let samples = Self.mono(input) else {
+                if UnsafeMutableAudioBufferListPointer(UnsafeMutablePointer(mutating: input)).contains(where: { $0.mDataByteSize > 0 }) { self.lost.add(1, ordering: .relaxed) }
+                return
+            }
             let at = Double(AudioConvertHostTimeToNanos(time.pointee.mHostTime)) / 1e9
             self.waiting.add(1, ordering: .relaxed)
             self.queue.async {

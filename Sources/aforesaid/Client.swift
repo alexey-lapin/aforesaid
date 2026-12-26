@@ -48,8 +48,9 @@ enum Client {
         c.createsNewApplicationInstance = true
         if let home = ProcessInfo.processInfo.environment["AFORESAID_HOME"] { c.environment = ["AFORESAID_HOME": home] }
         _ = try await NSWorkspace.shared.openApplication(at: bundle, configuration: c)
-        for _ in 0..<100 {
-            if let _: AgentStatus = try? await call("GET", "status") { return }
+        let end = ContinuousClock.now + .seconds(10)
+        while ContinuousClock.now < end {
+            if let _: AgentStatus = try? await call("GET", "status", timeout: 2) { return }
             try await Task.sleep(for: .milliseconds(100))
         }
         throw APIError("The agent did not start within ten seconds.")
