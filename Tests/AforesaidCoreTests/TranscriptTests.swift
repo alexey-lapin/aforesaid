@@ -103,7 +103,7 @@ private func end(_ at: Double) -> String { #"{"type":"end","at":\#(at)}"# }
         #expect(LineBuilder.language("Давай сделаем deploy завтра утром") == "mixed")
     }
     @Test func unsoundResultsAreRefused() {
-        var t = Transcript(meeting: "m", revision: 1, job: "j", models: "x", createdAt: Date(), duration: 5, partial: false, warnings: [],
+        var t = Transcript(recording: "m", revision: 1, job: "j", models: "x", createdAt: Date(), duration: 5, partial: false, warnings: [],
                            lines: LineBuilder.lines(mic: words("Hello there.", from: 0), remote: [], turns: []))
         #expect(t.isSound)
         t.lines[0].end = 50

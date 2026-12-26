@@ -1,13 +1,13 @@
 #!/bin/bash
 # Records fake calls with the built app and checks the results. Takes about a minute and needs both permissions.
-# Uses its own folder, so real meetings are never touched. Build first: ./build.sh and probe/build.sh
+# Uses its own folder, so real recordings are never touched. Build first: ./build.sh and probe/build.sh
 set -uo pipefail
 cd "$(dirname "$0")"
 export AFORESAID_HOME="$(mktemp -d)"
 a="build/aforesaid"
 fake="probe/build/Aforesaid Fake Call.app"
 failed=0
-trap '$a agent stop >/dev/null 2>&1; rm -rf "$AFORESAID_HOME"' EXIT
+trap '$a quit >/dev/null 2>&1; rm -rf "$AFORESAID_HOME"' EXIT
 # Only the fake app, so that a real call during the test is not recorded a second time.
 echo '{"automatic":true,"appAutomatic":{"teams":false},"customApps":[{"id":"fake","name":"Fake","programs":["app.aforesaid.fakecall"],"signal":{"marker":{"_0":"call in progress"}},
   "grace":4,"automaticByDefault":true}]}' > "$AFORESAID_HOME/settings.json"
@@ -18,13 +18,13 @@ expect() { # name, wanted text, actual text
 same() { if [[ "$3" == "$2" ]]; then echo "ok    $1"; else echo "FAIL  $1: wanted '$2', got '$3'"; failed=1; fi; }
 seconds() { afinfo "$(last)/$1-01.caf" 2>/dev/null | awk '/estimated duration/ {print int($3)}'; }
 count() { $a list --json | grep -c '"id"'; }
-last() { echo "$AFORESAID_HOME/meetings/$(ls "$AFORESAID_HOME/meetings" | tail -1)"; }
+last() { echo "$AFORESAID_HOME/recordings/$(ls "$AFORESAID_HOME/recordings" | tail -1)"; }
 gaps() { grep '"type":"gap"' "$(last)/timing.jsonl" | grep -o '"track":"[a-z]*"' | cut -d'"' -f4 | sort | xargs; }
 info() { python3 -I -c 'import json,sys; print(json.load(open(sys.argv[1]))[sys.argv[2]])' "$AFORESAID_HOME/agent.json" "$1"; }
 send() { curl -s -X POST -H "Authorization: Bearer $(info token)" -d "$2" "http://127.0.0.1:$(info port)/v1/$1"; }
 agent() { python3 -I -c 'import json,sys; print(json.load(open(sys.argv[1]))["pid"])' "$AFORESAID_HOME/agent.json"; }
 
-$a agent start >/dev/null || exit 1
+$a launch >/dev/null || exit 1
 $a doctor || { echo "Allow both permissions, then run this again."; exit 1; }
 
 open -n "$fake" --args 2 6 2; sleep 14
@@ -51,8 +51,8 @@ expect "the call of an app that is off is noticed" "In a call: Fake" "$($a statu
 same "but not recorded" 3 "$(count)"
 expect "starting by hand leaves it out" "Only your microphone" "$($a start 2>&1)"; $a discard --yes >/dev/null
 expect "unless it is named" "microphone and Fake" "$($a start --app fake 2>&1)"; $a discard --yes >/dev/null
-$a apps on fake >/dev/null; $a auto suspend >/dev/null; sleep 9
-expect "suspending keeps the switch on" "on for" "$($a status)"
+$a apps on fake >/dev/null; $a auto off --until-tomorrow >/dev/null; sleep 9
+expect "off until tomorrow keeps the choice" "then on again for Fake" "$($a status)"
 $a auto on >/dev/null
 
 expect "a recording by hand names what it records" "microphone and Fake. Other" "$($a start)"; sleep 1
@@ -62,7 +62,7 @@ expect "and the current recording goes on" "Recording 2" "$($a status)"
 $a discard --yes >/dev/null
 same "discard leaves nothing" 3 "$(count)"
 
-$a start >/dev/null; sleep 2; $a agent stop >/dev/null
+$a start >/dev/null; sleep 2; $a quit >/dev/null
 expect "quitting saves the recording" "Aforesaid was closed" "$($a show latest)"
 $a start >/dev/null; sleep 1; id="$(basename "$(last)")"
 # Quit follows 20 ms after stop, on its own connection, so that it never overtakes it but the file is still being closed.
@@ -81,7 +81,7 @@ sleep 1
 expect "quitting waits for a recording being saved" "you stopped it" "$($a show latest)"
 $a start >/dev/null; sleep 2; kill -TERM "$(agent)"; sleep 1
 expect "a signal saves the recording" "Aforesaid was closed" "$($a show latest)"
-$a start >/dev/null; sleep 2; kill -9 "$(agent)"; $a agent start >/dev/null
+$a start >/dev/null; sleep 2; kill -9 "$(agent)"; $a launch >/dev/null
 expect "a crash is noticed" "stopped unexpectedly" "$($a show latest)"
 same "audio from before a crash can be read" yes "$([[ $(seconds mic) -ge 1 ]] && ffmpeg -v error -i "$(last)/mic-01.caf" -f null - && echo yes)"
 [[ $failed == 0 ]] && echo PASS || echo FAIL

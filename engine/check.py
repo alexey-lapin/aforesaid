@@ -54,7 +54,7 @@ def main():
             for f in os.listdir(d): shutil.copy(f"{d}/{f}", out)
             return
         request = {"work": "transcribe", "models": "file://" + models, "folder": "file://" + d, "output": f"file://{d}/out.json",
-                   "meeting": "check", "revision": 1, "job": "check"}
+                   "recording": "check", "revision": 1, "job": "check"}
         t = time.time()
         p = subprocess.Popen([f"{here}/out/aforesaid-engine"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, cwd="/", text=True)
         p.stdin.write(json.dumps(request) + "\n"); p.stdin.flush()

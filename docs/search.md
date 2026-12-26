@@ -5,7 +5,7 @@ How transcript search will work, and why. Written 2026-12-26.
 ## Decision
 
 Search is built in and shared by the browser page and `aforesaid search`. Only a built-in search can jump to the moment and play it, filter
-by person, date, language or meeting, and forget a deleted meeting at once. Transcripts are also saved as Markdown, so `grep`, Spotlight
+by person, date, language or recording, and forget a deleted recording at once. Transcripts are also saved as Markdown, so `grep`, Spotlight
 and agents still work.
 
 ## Version 1: words

@@ -2,8 +2,8 @@ import AforesaidCore
 import AVFoundation
 import CoreAudio
 
-/// Records the microphone and the programs of one call for one meeting. It does not know which call apps exist.
-/// All work happens on its own queue, so a slow stop never delays the next meeting.
+/// Records the microphone and the programs of one call for one recording. It does not know which call apps exist.
+/// All work happens on its own queue, so a slow stop never delays the next recording.
 final class Recorder {
     /// What to record besides the microphone.
     struct Source {

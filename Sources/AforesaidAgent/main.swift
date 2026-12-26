@@ -27,12 +27,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
     func applicationDidFinishLaunching(_: Notification) {
         // Started from a terminal, macOS would use the terminal's permissions and could record pure silence.
         guard ProcessInfo.processInfo.environment["XPC_SERVICE_NAME"]?.hasPrefix("application.") == true else {
-            fail("start this with `aforesaid agent start`, not directly.")
+            fail("start this with `aforesaid launch`, not directly.")
         }
         let store = Store.standard
         do {
             try store.prepare()
-            // Two agents would fight over the same meetings.
+            // Two agents would fight over the same recordings.
             lock = open(store.lockFile.path, O_CREAT | O_RDWR | O_CLOEXEC, 0o600)
             guard lock >= 0, flock(lock, LOCK_EX | LOCK_NB) == 0 else { fail("it is already running.") }
             controller = try Controller(store: store)
@@ -53,12 +53,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
                 UNNotificationAction(identifier: "stop", title: "Stop"),
                 UNNotificationAction(identifier: "discard", title: "Stop and Delete…", options: [.foreground, .destructive]),
             ], intentIdentifiers: [])])
-        controller.notify = { [weak self] title, body, meeting in
+        controller.notify = { [weak self] title, body, recording in
             guard let self, self.controller.settings.notifications else { return }
             let content = UNMutableNotificationContent()
             content.title = title
             content.body = body
-            if let meeting { content.categoryIdentifier = "recording"; content.userInfo = ["id": meeting] }
+            if let recording { content.categoryIdentifier = "recording"; content.userInfo = ["id": recording] }
             center.add(UNNotificationRequest(identifier: UUID().uuidString, content: content, trigger: nil))
         }
 
@@ -102,7 +102,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         let id = response.notification.request.content.userInfo["id"] as? String, action = response.actionIdentifier
         await MainActor.run {
             // An old notification must not touch a newer recording.
-            guard let id, id == controller.status.meeting?.id else { return }
+            guard let id, id == controller.status.recording?.id else { return }
             if action == "stop" { controller.stop(id) } else if action == "discard" { menu.discard(id) }
         }
     }

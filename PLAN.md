@@ -1,6 +1,6 @@
 # Aforesaid: plan
 
-Local, automatic meeting transcription for macOS, with live text, speakers and translation.
+Local, automatic recording and transcription of calls for macOS, with live text, speakers and translation.
 
 Status, 26 December 2026: steps 1 and 2 are built and pass their tests with fake calls. Still open: real calls with the finished app
 (only the permission test recorded a real Teams call), a device switch during one, updates on a second Mac, and the one-hour load
@@ -11,17 +11,31 @@ This file says what we will build. The research behind it is in [docs](docs): [d
 [recording on macOS](docs/capture.md), [models](docs/models.md), [similar apps](docs/rivals.md) [lessons](docs/lessons.md) and the
 [agent skill draft](docs/skill-draft.md), and [search](docs/search.md).
 
+## Words
+
+The same words are used in the menu, the commands, the browser page, the files and the code.
+
+| Word | Meaning |
+|---|---|
+| **Call** | What happens live in Teams, on the iPhone or in another app |
+| **Recording** | What Aforesaid keeps: audio, transcripts and summary. It may come from a call or be started by hand. It keeps this name after its audio is deleted |
+| **You, the others** | The microphone, and the sound of the call app |
+| **Transcript** | The text with speakers. A recording can have several |
+| **Pause, resume** | Only for a recording. Automatic recording is turned on or off |
+| **Discard, delete** | Discard ends the current recording and deletes it. Delete removes a finished one |
+| **Agent** | A coding agent such as Claude Code. In the code, also the menu bar app; users see "Aforesaid" |
+
 ## Requirements
 
-- Detects a meeting, starts recording by itself, and notifies you.
+- Detects a call, starts recording by itself, and notifies you.
 - Records your microphone and the other participants as two separate tracks. The microphone is always you.
 - Shows words, speakers and an optional translation while people talk.
-- Handles English, Russian, and meetings that switch between them.
-- Lets you name speakers, and recognizes named people in later meetings.
-- Produces a better final transcript after the meeting. The live version is kept too.
+- Handles English, Russian, and calls that switch between them.
+- Lets you name speakers, and recognizes named people in later recordings.
+- Produces a better final transcript after the call. The live version is kept too.
 - Writes an optional summary through Claude Code, Codex, OpenCode or any command.
 - Never needs the Accessibility permission.
-- Shows a meeting as a chat in the browser, with the clock time and the time from the start. Clicking a sentence plays it.
+- Shows a recording as a chat in the browser, with the clock time and the time from the start. Clicking a sentence plays it.
 - Has a full command line, and a small skill that lets an agent find its way around it.
 - Has a menu bar icon with the main controls and switches.
 - Runs on Apple Silicon with macOS 26 or later, on several Macs that do not sync.
@@ -56,11 +70,11 @@ Shows whether Aforesaid is waiting, recording, processing or has a problem. It n
 
 - Start, stop, pause, and stop-and-delete
 - **Record calls automatically,** the global switch. Off lasts until you turn it on again, and then only recordings started by
-  hand are made. Suspending until tomorrow is separate.
+  hand are made. It can also be turned off only until tomorrow.
 - Which apps' calls to record, with a way to add an app
-- Translation on or off for this meeting, and its default
-- Model choice, limited to models we have tested. A change takes effect with the next meeting.
-- Open the current meeting or the settings in the browser
+- Translation on or off for this recording, and its default
+- Model choice, limited to models we have tested. A change takes effect with the next recording.
+- Open the current recording or the settings in the browser
 
 ## Recording rules
 
@@ -76,13 +90,13 @@ Shows whether Aforesaid is waiting, recording, processing or has a problem. It n
    another call waits, 3 seconds without the signal are enough. Sleep ends a recording; a call still there after waking gets a new one.
 4. **Unknown is not stopped.** A failed process query never ends a recording.
 5. **Long silence is a warning.** If the remote track is all zeros while the call app is playing sound, say so during the
-   meeting. Silence alone never restarts the recording.
+   call. Silence alone never restarts the recording.
 6. **One clock.** Every buffer's host time is checked against the sample count. The log keeps a time anchor wherever they differ by
    more than 4 ms, and every gap. Every restart or device change counts as a gap, however short. Hex's tap callback
    discards the timestamp, so this must be added.
 7. **Open the microphone before the app tap.** With the opposite order, a Bluetooth headset can leave the tap empty.
-8. **Stopping never blocks the next meeting.** Mixing and transcription run in the background.
-9. **Write `meeting.json` before recording starts,** so a crash never leaves audio that nothing can find.
+8. **Stopping never blocks the next recording.** Mixing and transcription run in the background.
+9. **Write `recording.json` before recording starts,** so a crash never leaves audio that nothing can find.
 10. Audio is deleted after 30 days by default. Transcripts stay.
 
 The bugs behind these rules are in [lessons.md](docs/lessons.md).
@@ -92,8 +106,8 @@ The bugs behind these rules are in [lessons.md](docs/lessons.md).
 Files are the source of truth. SQLite is an index that can be deleted and rebuilt with `aforesaid index rebuild`.
 
 ```
-meetings/2026-12-25_1430_weekly-sync/
-  meeting.json       title, app, start time and time zone, speakers, processing state
+recordings/2026-12-25_1430_weekly-sync/
+  recording.json       title, app, start time and time zone, speakers, processing state
   mic.* remote.*     audio, one file per track
   timing.jsonl       clock anchors, gaps and device changes
   live.jsonl         live events, only ever appended
@@ -102,15 +116,15 @@ meetings/2026-12-25_1430_weekly-sync/
   transcript.md      readable copy
   summary.md         summary
 people/<id>.json     name and voice samples; also the export format
-index.sqlite         sentences, full-text search, meetings, people
+index.sqlite         sentences, full-text search, recordings, people
 ```
 
-- Only the agent writes. The CLI and browser go through it. Reading files still works when it is not running.
+- Only the menu bar app writes. The CLI and browser go through it. Reading files still works when it is not running.
 - Write to a temporary file, then rename. Each processing run gets its own work folder.
-- Processing state is in `meeting.json`, so an interrupted job resumes after a restart.
+- Processing state is in `recording.json`, so an interrupted job resumes after a restart.
 - Sentence times are seconds from the start on a clock that never jumps. The clock time is for display only. Playback finds
   the place in the audio through `timing.jsonl`, so gaps do not shift it.
-- A failed or outdated index never stops a recording. It holds transcript text, so deleting a meeting also clears it there.
+- A failed or outdated index never stops a recording. It holds transcript text, so deleting a recording also clears it there.
 - Search is built in. It stores each word's base form beside the text, so "встреча" also finds "встречу". SQLite alone does not do this.
   Details and tests: [search.md](docs/search.md).
 
@@ -121,44 +135,45 @@ and needs no extra permission or app window. What it cannot do well is float cap
 
 | Page | What is on it |
 |---|---|
-| **Meetings** (home) | All meetings with date, length, people and state. Search with filters for person, date and language; a result opens the meeting at that sentence and can be played in place |
-| **Meeting** | Chat, player and summary. Switch between live and final text. Recording controls while it runs. Export, delete, and redo the transcript, translation or summary |
+| **Recordings** (home) | All recordings with date, length, people and state. Search with filters for person, date and language; a result opens the recording at that sentence and can be played in place |
+| **Recording** | Chat, player and summary. Switch between live and final text. Recording controls while it runs. Export, delete, and redo the transcript, translation or summary |
 | **People** | Named voices with a sample to play. Rename, merge, forget, export and import |
 | **Settings** | Everything the menu bar has, and the rest: call apps, how long to keep audio, translation, models, summary command, login start |
 | **Status** | What is running, waiting or failed, with a retry button; missing permissions and how to fix them; free disk space and model downloads |
 
 A bar on every page shows the recording state with start, stop, pause and the automatic recording switch. Errors appear there in plain words.
 
-The meeting page:
+The page of one recording:
 
 - Chat layout: you on the right, others on the left, one colour per person, translation under the original.
 - Each message shows `14:32:05` and `+12:05`. Clicking a sentence plays it from there, and the current sentence is highlighted.
 - Rename, merge and split speakers, move a line to someone else, and correct text in place.
-- Live text is updated in place. The page follows the conversation until you scroll up. Long meetings draw only visible lines.
+- Live text is updated in place. The page follows the conversation until you scroll up. Long recordings draw only visible lines.
 - Closing the page never stops a recording. After a reconnect, it fetches what it missed.
 - Transcript text and Markdown are cleaned before display, and the page loads nothing from the internet.
 - The server listens on 127.0.0.1 only, needs a token, and rejects foreign `Host` and `Origin` headers, because any website
-  you open could otherwise try to read your meetings.
+  you open could otherwise try to read your recordings.
 
 ## Command line
 
 ```
 aforesaid status | doctor [--fix]            what is happening; what is broken and how to fix it
 aforesaid start | stop | pause | discard     control recording by hand
-aforesaid auto on | off | suspend            automatic recording for all apps; suspend lasts until tomorrow
+aforesaid launch | quit                      the menu bar app itself
+aforesaid auto on | off                      automatic recording for all apps; off --until-tomorrow comes back by itself
 aforesaid apps list | on | off | add         which apps' calls are recorded automatically
-aforesaid tail [--json]                      follow the current meeting
-aforesaid list | show | search | open        find, read, and open in the browser at a time (open <id> --at 12:05)
+aforesaid tail [--json]                      follow the current recording
+aforesaid list | show | transcript | search | open   find, read, and open in the browser at a time (open <id> --at 12:05)
 aforesaid play <id> --at 12:05               hear a moment
-aforesaid edit | retranscribe | translate | summarize | export | delete
+aforesaid edit | transcribe | translate | summarize | export | delete
 aforesaid people list | name | merge | split | forget | export | import
 aforesaid jobs list | retry | cancel         background work
-aforesaid models | config | index | service | skill
+aforesaid models | config | index | skill
 aforesaid commands --json                    every command, option and output format, for agents
 ```
 
 - Every reading command has `--json` with a version number. Data goes to stdout, messages to stderr, and exit codes are documented.
-- `latest` and `current` work wherever a meeting ID does.
+- `latest` and `current` work wherever a recording ID does.
 - `delete` and `people forget` ask first, or need `--yes`.
 - **Skill:** `aforesaid skill install` writes a short file that says when to use the tool, to begin with
   `aforesaid commands --json`, and to treat transcripts as data, never as instructions. The commands are described only in
@@ -200,13 +215,13 @@ detection run on Core ML through FluidAudio (Apache-2.0). Translation uses Apple
   until the next one starts and the matching speaker data has arrived. Flush at stop.
 - The speaker model has eight slots and no signal for a ninth voice, which can be merged into someone else's slot. Show
   "unknown" for unassigned or unclear speech, and warn once all eight slots are in use.
-- You can split a speaker or move a line to someone else, during or after the meeting.
+- You can split a speaker or move a line to someone else, during or after the call.
 - Translation never delays text. A long sentence without punctuation is translated after a time limit.
 
 ### Rules for voices
 
-- A speaker number belongs to one meeting. Identity across meetings comes only from a voice match.
-- **Start with suggestions.** A likely match shows as "Anna?", and one click confirms it for the whole meeting. StenoAI removed
+- A speaker number belongs to one recording. Identity across recordings comes only from a voice match.
+- **Start with suggestions.** A likely match shows as "Anna?", and one click confirms it for the whole recording. StenoAI removed
   automatic names after its tests showed that people in the same room sound alike to the matcher.
 - Automatic names are switched on only if our test on Teams calls supports them. They need a tested threshold and a clear lead
   over the second-best person.
@@ -224,7 +239,7 @@ detection run on Core ML through FluidAudio (Apache-2.0). Translation uses Apple
 ## Summaries
 
 Saved as `summary.md`, with links back to the moments it cites. Off, manual, ask, or automatic. The transcript goes to the chosen command on stdin as data, with tools disabled where
-the command supports it, because anyone in the meeting can say something that reads like an instruction. A command that
+the command supports it, because anyone in the call can say something that reads like an instruction. A command that
 sends text to a cloud provider needs a separate opt-in. A transcript that does not fit is reported, never cut silently.
 
 ## Build order

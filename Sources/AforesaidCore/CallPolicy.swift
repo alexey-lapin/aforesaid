@@ -82,7 +82,7 @@ public struct CallPolicy {
     public enum Action: Equatable { case start(app: String), stop(String) }
 
     /// How the current recording came about. A recording made by hand outside a call ends only by hand.
-    public enum Recording: Equatable { case none, call(app: String), manual }
+    public enum Origin: Equatable { case none, call(app: String), manual }
 
     private var order: [String] = []
     private var trackers: [String: CallTracker] = [:]
@@ -108,7 +108,7 @@ public struct CallPolicy {
     public func unseen(_ app: String, at now: Double) -> Double { trackers[app].map { $0.inCall ? now - $0.lastSeen : 0 } ?? 0 }
 
     /// `seen` has an entry for every app. `automatic` lists the apps that may start by themselves right now.
-    public mutating func tick(seen: [String: Set<String>?], at now: Double, automatic: Set<String>, recording: Recording) -> [Action] {
+    public mutating func tick(seen: [String: Set<String>?], at now: Double, automatic: Set<String>, recording: Origin) -> [Action] {
         var actions: [Action] = [], free = recording == .none
         for app in order {
             guard let event = trackers[app]?.update(ids: seen[app] ?? nil, at: now) else { continue }
@@ -133,7 +133,7 @@ public struct CallPolicy {
     public mutating func callIsOver(_ app: String) { trackers[app]?.end(); declined.remove(app) }
 
     /// The user stopped the recording. If it was a call's, that call is left alone from now on.
-    public mutating func userStopped(_ recording: Recording) {
+    public mutating func userStopped(_ recording: Origin) {
         switch recording {
         case .call(let app): declined.insert(app)
         // It was recording every call there was.

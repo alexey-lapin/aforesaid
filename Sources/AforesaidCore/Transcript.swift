@@ -23,20 +23,20 @@ public struct Transcript: Codable, Equatable {
     }
 
     public var version = 1
-    public var meeting: String
+    public var recording: String
     public var revision: Int
     public var job: String
     public var models: String
     public var createdAt: Date
     public var duration: Double
-    /// Parts of the meeting may be missing. `warnings` says why.
+    /// Parts of the recording may be missing. `warnings` says why.
     public var partial: Bool
     public var warnings: [String]
     public var lines: [Line]
 
-    public init(meeting: String, revision: Int, job: String, models: String, createdAt: Date, duration: Double, partial: Bool,
+    public init(recording: String, revision: Int, job: String, models: String, createdAt: Date, duration: Double, partial: Bool,
                 warnings: [String], lines: [Line]) {
-        self.meeting = meeting; self.revision = revision; self.job = job; self.models = models; self.createdAt = createdAt
+        self.recording = recording; self.revision = revision; self.job = job; self.models = models; self.createdAt = createdAt
         self.duration = duration; self.partial = partial; self.warnings = warnings; self.lines = lines
     }
 
@@ -58,7 +58,7 @@ public struct Transcript: Codable, Equatable {
     }
 
     /// The lines grouped as people read them: one block per turn, with the time of day and the time from the start.
-    public func markdown(_ m: Meeting) -> String {
+    public func markdown(_ m: Recording) -> String {
         let day = Date.FormatStyle(date: .complete, time: .shortened, timeZone: TimeZone(identifier: m.timeZone) ?? .current)
         let time = Date.FormatStyle(date: .omitted, time: .standard, timeZone: TimeZone(identifier: m.timeZone) ?? .current)
         var out = "# \(m.title)\n\n\(m.startedAt.formatted(day)), \(Self.clock(duration))\n"

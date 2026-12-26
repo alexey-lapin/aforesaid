@@ -1,6 +1,7 @@
 import Foundation
 
-public struct Meeting: Codable, Equatable {
+/// One recorded call or conversation, with its audio and transcripts.
+public struct Recording: Codable, Equatable {
     public enum State: String, Codable {
         case recording, recorded
         /// The app stopped before the recording was closed. The audio up to that point is kept.
@@ -11,7 +12,18 @@ public struct Meeting: Codable, Equatable {
 
     /// How far the transcript is.
     public struct Processing: Codable, Equatable {
-        public enum State: String, Codable { case queued, running, done, failed, cancelled }
+        public enum State: String, Codable {
+            case queued, running, done, failed, cancelled
+            public var text: String {
+                switch self {
+                case .queued: "waiting"
+                case .running: "being made"
+                case .done: "ready"
+                case .failed: "failed"
+                case .cancelled: "cancelled"
+                }
+            }
+        }
         public var state: State
         /// The newest finished transcript. It stays readable while another one is being made.
         public var revision: Int?
@@ -75,7 +87,7 @@ public enum JSON {
 /// Everything on disk. Files are the source of truth, and only the agent writes.
 public struct Store {
     public let root: URL
-    public var meetings: URL { root.appendingPathComponent("meetings", isDirectory: true) }
+    public var recordings: URL { root.appendingPathComponent("recordings", isDirectory: true) }
     public var settingsFile: URL { root.appendingPathComponent("settings.json") }
     public var agentFile: URL { root.appendingPathComponent("agent.json") }
     public var lockFile: URL { root.appendingPathComponent("agent.lock") }
@@ -86,7 +98,7 @@ public struct Store {
 
     public init(root: URL) { self.root = root }
 
-    /// `AFORESAID_HOME` moves everything, which keeps tests away from real meetings.
+    /// `AFORESAID_HOME` moves everything, which keeps tests away from real recordings.
     public static var standard: Store {
         if let path = ProcessInfo.processInfo.environment["AFORESAID_HOME"], !path.isEmpty {
             return Store(root: URL(fileURLWithPath: path, isDirectory: true))
@@ -96,7 +108,7 @@ public struct Store {
     }
 
     public func prepare() throws {
-        try FileManager.default.createDirectory(at: meetings, withIntermediateDirectories: true,
+        try FileManager.default.createDirectory(at: recordings, withIntermediateDirectories: true,
                                                 attributes: [.posixPermissions: 0o700])
     }
 
@@ -120,14 +132,14 @@ public struct Store {
         }
     }
 
-    public func folder(_ id: String) -> URL { meetings.appendingPathComponent(id, isDirectory: true) }
+    public func folder(_ id: String) -> URL { recordings.appendingPathComponent(id, isDirectory: true) }
 
-    public func save(_ meeting: Meeting) throws {
-        try write(meeting, to: folder(meeting.id).appendingPathComponent("meeting.json"))
+    public func save(_ recording: Recording) throws {
+        try write(recording, to: folder(recording.id).appendingPathComponent("recording.json"))
     }
 
-    /// Creates the folder and `meeting.json` before any audio exists, so a crash never leaves audio nothing can find.
-    public func create(title: String, app: String, startedBy: String, at now: Date, timeZone: TimeZone = .current) throws -> Meeting {
+    /// Creates the folder and `recording.json` before any audio exists, so a crash never leaves audio nothing can find.
+    public func create(title: String, app: String, startedBy: String, at now: Date, timeZone: TimeZone = .current) throws -> Recording {
         try prepare()
         let stamp = DateFormatter()
         stamp.locale = Locale(identifier: "en_US_POSIX")
@@ -136,47 +148,47 @@ public struct Store {
         let slug = title.lowercased().split { !$0.isLetter && !$0.isNumber }.joined(separator: "-")
         let base = stamp.string(from: now) + (slug.isEmpty ? "" : "_" + slug)
         for _ in 1...20 {
-            // The random part keeps an ID from ever being used twice, so an old command cannot hit a new meeting.
+            // The random part keeps an ID from ever being used twice, so an old command cannot hit a new recording.
             let id = base + "_" + String(format: "%06x", UInt32.random(in: 0..<0x1000000))
             guard mkdir(folder(id).path, 0o700) == 0 else {
                 if errno == EEXIST { continue }
                 throw StorageError("Could not create \(folder(id).path): \(String(cString: strerror(errno)))")
             }
-            let meeting = Meeting(id: id, title: title, app: app, startedAt: now, timeZone: timeZone.identifier,
+            let recording = Recording(id: id, title: title, app: app, startedAt: now, timeZone: timeZone.identifier,
                                   state: .recording, startedBy: startedBy)
-            try save(meeting)
-            return meeting
+            try save(recording)
+            return recording
         }
         throw StorageError("Could not find a free name for \(base)")
     }
 
     /// Newest first.
-    public func list() throws -> [Meeting] { try all().filter { $0.state != .discarding } }
+    public func list() throws -> [Recording] { try all().filter { $0.state != .discarding } }
 
-    private func all() throws -> [Meeting] {
-        guard FileManager.default.fileExists(atPath: meetings.path) else { return [] }
-        return try FileManager.default.contentsOfDirectory(atPath: meetings.path)
+    private func all() throws -> [Recording] {
+        guard FileManager.default.fileExists(atPath: recordings.path) else { return [] }
+        return try FileManager.default.contentsOfDirectory(atPath: recordings.path)
             .filter { !$0.hasPrefix(".") }.compactMap { try? load($0) }.sorted { ($0.startedAt, $0.id) > ($1.startedAt, $1.id) }
     }
 
-    /// Folders whose `meeting.json` is missing, damaged or from another meeting.
+    /// Folders whose `recording.json` is missing, damaged or from another recording.
     public func unreadable() -> [String] {
-        ((try? FileManager.default.contentsOfDirectory(atPath: meetings.path)) ?? [])
+        ((try? FileManager.default.contentsOfDirectory(atPath: recordings.path)) ?? [])
             .filter { !$0.hasPrefix(".") && (try? load($0)) == nil }.sorted()
     }
 
-    private func load(_ id: String) throws -> Meeting {
-        let meeting = try JSON.decoder.decode(Meeting.self, from: Data(contentsOf: folder(id).appendingPathComponent("meeting.json")))
-        // A file copied from another meeting must never point an action at that other meeting.
-        guard meeting.id == id else { throw StorageError("\(id)/meeting.json belongs to \(meeting.id).") }
-        return meeting
+    private func load(_ id: String) throws -> Recording {
+        let recording = try JSON.decoder.decode(Recording.self, from: Data(contentsOf: folder(id).appendingPathComponent("recording.json")))
+        // A file copied from another recording must never point an action at that other recording.
+        guard recording.id == id else { throw StorageError("\(id)/recording.json belongs to \(recording.id).") }
+        return recording
     }
 
-    /// Accepts an exact ID, `latest`, or `current`. Never a path, so a request cannot leave the meetings folder.
-    public func find(_ name: String) throws -> Meeting {
+    /// Accepts an exact ID, `latest`, or `current`. Never a path, so a request cannot leave the recordings folder.
+    public func find(_ name: String) throws -> Recording {
         switch name {
         case "latest":
-            guard let first = try list().first else { throw StorageError("There are no meetings yet.") }
+            guard let first = try list().first else { throw StorageError("There are no recordings yet.") }
             return first
         case "current":
             guard let now = try list().first(where: { $0.state == .recording }) else {
@@ -185,18 +197,18 @@ public struct Store {
             return now
         default:
             guard !name.isEmpty, !name.hasPrefix("."), !name.contains("/"), let found = try? load(name), found.state != .discarding else {
-                throw StorageError("There is no meeting called \(name).")
+                throw StorageError("There is no recording called \(name).")
             }
             return found
         }
     }
 
-    /// Needs an exact ID: `latest` could mean another meeting by the time it is carried out.
+    /// Needs an exact ID: `latest` could mean another recording by the time it is carried out.
     public func delete(_ id: String) throws {
-        guard id != "latest", id != "current" else { throw StorageError("Deleting needs an exact meeting ID.") }
-        let meeting = try find(id)
-        guard meeting.state != .recording else { throw StorageError("\(meeting.id) is still being recorded. Stop or discard it first.") }
-        try remove(meeting.id)
+        guard id != "latest", id != "current" else { throw StorageError("Deleting needs an exact recording ID.") }
+        let recording = try find(id)
+        guard recording.state != .recording else { throw StorageError("\(recording.id) is still being recorded. Stop or discard it first.") }
+        try remove(recording.id)
     }
 
     /// Moves the folder away first. If the rest is interrupted, it is finished at the next start.
@@ -221,15 +233,15 @@ public struct Store {
 
     public func transcript(_ id: String, _ revision: Int) throws -> Transcript {
         let t = try JSON.decoder.decode(Transcript.self, from: Data(contentsOf: transcriptFolder(id).appendingPathComponent("\(revision).json")))
-        guard t.isSound, t.meeting == id, t.revision == revision else { throw StorageError("Transcript \(revision) of \(id) is damaged or from another meeting.") }
+        guard t.isSound, t.recording == id, t.revision == revision else { throw StorageError("Transcript \(revision) of \(id) is damaged or from another recording.") }
         return t
     }
 
     /// Checks a result and moves it to its final place. Never replaces an existing transcript.
-    public func publish(_ result: URL, meeting id: String, job: String) throws -> Transcript {
+    public func publish(_ result: URL, recording id: String, job: String) throws -> Transcript {
         let m = try find(id)
         guard m.transcript?.state == .running, m.transcript?.job == job,
-              let t = try? JSON.decoder.decode(Transcript.self, from: Data(contentsOf: result)), t.isSound, t.meeting == id, t.job == job,
+              let t = try? JSON.decoder.decode(Transcript.self, from: Data(contentsOf: result)), t.isSound, t.recording == id, t.job == job,
               t.revision == (transcripts(id).last ?? 0) + 1 else { throw StorageError("The transcription program gave an invalid result.") }
         try FileManager.default.createDirectory(at: transcriptFolder(id), withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
         chmod(result.path, 0o600)
@@ -240,7 +252,7 @@ public struct Store {
     }
 
     /// `transcript.md` is only for reading. It can always be made again.
-    public func writeCopy(_ t: Transcript, of m: Meeting) {
+    public func writeCopy(_ t: Transcript, of m: Recording) {
         let url = folder(m.id).appendingPathComponent("transcript.md")
         try? Data(t.markdown(m).utf8).write(to: url, options: .atomic)
         chmod(url.path, 0o600)
@@ -253,7 +265,7 @@ public struct Store {
 
     /// Marks recordings that a crash left open. Returns them. `transcribe` queues them in the same step, so that a second
     /// crash cannot lose that.
-    public func recover(transcribe: Bool = false) throws -> [Meeting] {
+    public func recover(transcribe: Bool = false) throws -> [Recording] {
         for m in try all() where m.state == .discarding { try remove(m.id) }
         return try list().filter { $0.state == .recording }.map { open in
             var m = open

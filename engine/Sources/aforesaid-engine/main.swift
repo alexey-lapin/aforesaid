@@ -1,4 +1,4 @@
-// Makes one transcript from one recorded meeting, then ends. The agent starts it; see EngineRequest.
+// Makes one transcript from one recording, then ends. The agent starts it; see EngineRequest.
 import AforesaidCore
 import AVFoundation
 import FluidAudio
@@ -57,7 +57,7 @@ func turns(_ timeline: Timeline, _ folder: URL, _ diarizer: Nemotron3Diarizer, _
 }
 
 func transcribe(_ r: EngineRequest) async throws {
-    guard let folder = r.folder, let output = r.output, let meeting = r.meeting, let revision = r.revision, let job = r.job
+    guard let folder = r.folder, let output = r.output, let recording = r.recording, let revision = r.revision, let job = r.job
     else { throw StorageError("The request is incomplete.") }
     let timeline = Timeline(log: try Data(contentsOf: folder.appendingPathComponent("timing.jsonl"))) { name in
         (try? AVAudioFile(forReading: folder.appendingPathComponent(name))).map { (Int($0.length), $0.fileFormat.sampleRate) }
@@ -84,7 +84,7 @@ func transcribe(_ r: EngineRequest) async throws {
         }
     }
     if Set(who.map(\.speaker)).count >= 8 { warnings.append("There may be more than eight speakers. Some could share one number.") }
-    let t = Transcript(meeting: meeting, revision: revision, job: job, models: ModelFile.set, createdAt: Date(), duration: timeline.end,
+    let t = Transcript(recording: recording, revision: revision, job: job, models: ModelFile.set, createdAt: Date(), duration: timeline.end,
                        partial: incomplete, warnings: warnings, lines: LineBuilder.lines(mic: mic, remote: remote, turns: who))
     try JSON.encoder.encode(t).write(to: output, options: .atomic)
 }

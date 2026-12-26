@@ -7,7 +7,7 @@ func note(_ text: String) { FileHandle.standardError.write(Data((text + "\n").ut
 
 struct NotRunning: Error {}
 
-/// Talks to the agent. Exit codes: 0 worked, 1 failed, 2 the agent is not running, 64 wrong usage.
+/// Talks to the agent. Exit codes: 0 worked, 1 failed, 2 Aforesaid is not running, 64 wrong usage.
 enum Client {
     static let store = Store.standard
 
@@ -35,7 +35,7 @@ enum Client {
             throw e
         }
         guard (response as? HTTPURLResponse)?.statusCode == 200 else {
-            throw (try? JSON.decoder.decode(APIError.self, from: answer)) ?? APIError("The agent gave an unexpected answer.")
+            throw (try? JSON.decoder.decode(APIError.self, from: answer)) ?? APIError("Aforesaid gave an unexpected answer.")
         }
         return try JSON.decoder.decode(T.self, from: answer)
     }
@@ -53,12 +53,12 @@ enum Client {
             if let _: AgentStatus = try? await call("GET", "status", timeout: 2) { return }
             try await Task.sleep(for: .milliseconds(100))
         }
-        throw APIError("The agent did not start within ten seconds.")
+        throw APIError("Aforesaid did not start within ten seconds.")
     }
 
     static func run(_ work: () async throws -> Void) async throws {
         do { try await work() } catch is NotRunning {
-            note("Aforesaid is not running. Start it with: aforesaid agent start")
+            note("Aforesaid is not running. Start it with: aforesaid launch")
             throw ExitCode(2)
         } catch let e as ExitCode { throw e } catch {
             note(error.localizedDescription)

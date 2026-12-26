@@ -32,7 +32,7 @@ public struct CallApp: Codable, Equatable, Identifiable {
                 automaticByDefault: true),
         // Both are only windows: macOS runs the sound of their calls, including calls passed on from an iPhone, in one
         // background program and does not say whose call it is. Off by default, because these are often private calls.
-        CallApp(id: "phone", name: "Phone and FaceTime",
+        CallApp(id: "iphone", name: "iPhone or FaceTime",
                 programs: ["com.apple.avconferenced"]),
     ]
 }

@@ -48,13 +48,13 @@ final class MenuBar: NSObject, NSMenuDelegate {
             let i = NSMenuItem(title: text, action: action, keyEquivalent: "")
             i.target = self
             i.state = on ? .on : .off
-            i.representedObject = s.meeting?.id  // the menu may stay open while another recording begins
+            i.representedObject = s.recording?.id  // the menu may stay open while another recording begins
             menu.addItem(i)
         }
         label(headline(s))
         for p in s.problems.suffix(3) { label("⚠︎ " + (p.count > 90 ? p.prefix(90) + "…" : p)) }
         menu.addItem(.separator())
-        if s.meeting == nil {
+        if s.recording == nil {
             add("Start Recording", #selector(start))
             for app in s.calls where !app.automatic {
                 add("Record \(app.name) Call", #selector(startApp))
@@ -85,12 +85,12 @@ final class MenuBar: NSObject, NSMenuDelegate {
         parent.submenu = apps
         menu.addItem(parent)
         if s.automatic {
-            if s.suspendedUntil == nil { add("Suspend Until Tomorrow", #selector(suspend)) } else {
-                add("Resume Automatic Recording", #selector(unsuspend))
+            if s.suspendedUntil == nil { add("Turn Off Until Tomorrow", #selector(suspend)) } else {
+                add("Turn On Again", #selector(unsuspend))
             }
         }
         menu.addItem(.separator())
-        if let id = s.work.meeting {
+        if let id = s.work.recording {
             let title = (try? controller.store.find(id))?.title ?? id
             label("Transcribing \(title)" + (s.work.progress.map { ", \(Int($0 * 100))%" } ?? ""))
         }
@@ -110,13 +110,13 @@ final class MenuBar: NSObject, NSMenuDelegate {
         switch s.state {
         case .starting: return "Starting to record"
         case .recording, .paused:
-            let minutes = Int(Date().timeIntervalSince(s.meeting?.startedAt ?? Date()) / 60)
-            return "\(s.state == .paused ? "Paused" : "Recording"): \(s.meeting?.title ?? ""), \(minutes) min"
+            let minutes = Int(Date().timeIntervalSince(s.recording?.startedAt ?? Date()) / 60)
+            return "\(s.state == .paused ? "Paused" : "Recording"): \(s.recording?.title ?? ""), \(minutes) min"
         case .waiting, .off:
             if !s.calls.isEmpty { return "\(s.calls.map(\.name).joined(separator: ", ")): in a call, not recording" }
             if s.state == .waiting { return "Waiting for a call" }
             guard let until = s.suspendedUntil, s.automatic else { return "Automatic recording is off" }
-            return "Automatic recording is suspended until \(until.formatted(date: .abbreviated, time: .shortened))"
+            return "Automatic recording is off until \(until.formatted(date: .abbreviated, time: .shortened))"
         }
     }
 
@@ -179,7 +179,7 @@ final class MenuBar: NSObject, NSMenuDelegate {
     @objc private func openTranscript(_ sender: NSMenuItem) {
         attempt { if let id = sender.representedObject as? String { NSWorkspace.shared.open(try controller.readableTranscript(id)) } }
     }
-    @objc private func openFolder() { NSWorkspace.shared.open(controller.store.meetings) }
+    @objc private func openFolder() { NSWorkspace.shared.open(controller.store.recordings) }
     @objc private func toggleLogin() {
         attempt { SMAppService.mainApp.status == .enabled ? try SMAppService.mainApp.unregister() : try SMAppService.mainApp.register() }
     }

@@ -69,7 +69,7 @@ final class Server {
 
     private func answer(_ r: HTTPRequest, _ c: NWConnection) {
         let parts = r.path.split(separator: "/").map { $0.removingPercentEncoding ?? "" }
-        let finished: (Result<Meeting, Error>) -> Void = { result in
+        let finished: (Result<Recording, Error>) -> Void = { result in
             switch result {
             case .success(let m): self.send(c, 200, m)
             case .failure(let e): self.send(c, 409, APIError(e.localizedDescription))
@@ -96,20 +96,20 @@ final class Server {
             case ("POST", ["v1", "check"]): controller.check { self.send(c, 200, $0) }
             case ("POST", ["v1", "quit"]): send(c, 200, controller.status) { quitApp() }
             case ("GET", ["v1", "settings"]): send(c, 200, controller.settings)
-            case ("GET", ["v1", "meetings"]): send(c, 200, try controller.store.list())
-            case ("GET", _) where parts.count == 3 && parts[0] == "v1" && parts[1] == "meetings":
+            case ("GET", ["v1", "recordings"]): send(c, 200, try controller.store.list())
+            case ("GET", _) where parts.count == 3 && parts[0] == "v1" && parts[1] == "recordings":
                 send(c, 200, try controller.store.find(parts[2]))
-            case ("DELETE", _) where parts.count == 3 && parts[0] == "v1" && parts[1] == "meetings":
+            case ("DELETE", _) where parts.count == 3 && parts[0] == "v1" && parts[1] == "recordings":
                 controller.delete(parts[2]) { result in
                     switch result {
                     case .success: self.send(c, 200, [String: String]())
                     case .failure(let e): self.send(c, 409, APIError(e.localizedDescription))
                     }
                 }
-            case ("POST", _) where parts.count == 4 && parts[0] == "v1" && parts[1] == "meetings" && parts[3] == "transcribe":
+            case ("POST", _) where parts.count == 4 && parts[0] == "v1" && parts[1] == "recordings" && parts[3] == "transcribe":
                 try controller.jobs.add(parts[2])
                 send(c, 200, controller.status)
-            case ("POST", _) where parts.count == 4 && parts[0] == "v1" && parts[1] == "meetings" && parts[3] == "cancel":
+            case ("POST", _) where parts.count == 4 && parts[0] == "v1" && parts[1] == "recordings" && parts[3] == "cancel":
                 controller.jobs.cancel(parts[2]) { result in
                     switch result {
                     case .success: self.send(c, 200, self.controller.status)

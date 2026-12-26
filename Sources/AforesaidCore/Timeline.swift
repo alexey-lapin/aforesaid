@@ -1,6 +1,6 @@
 import Foundation
 
-/// Where every recorded sample belongs in the meeting. Used to transcribe and to play, so both always agree.
+/// Where every recorded sample belongs in the recording. Used to transcribe and to play, so both always agree.
 /// Times are seconds from the start of the recording, on a clock that never jumps.
 public struct Timeline: Equatable {
     public struct Span: Equatable {
@@ -15,7 +15,7 @@ public struct Timeline: Equatable {
     /// In order of time within each track, and never overlapping there.
     public private(set) var spans: [Span] = []
     public private(set) var end = 0.0
-    /// The log or some audio is missing, so parts of the meeting may be absent.
+    /// The log or some audio is missing, so parts of the recording may be absent.
     public private(set) var problems: [String] = []
     private let pauses: [ClosedRange<Double>]
 
@@ -143,6 +143,6 @@ public struct Piece: Equatable {
         return out
     }
 
-    /// Sample positions are rounded from the time itself, never added up, so nothing drifts over a long meeting.
+    /// Sample positions are rounded from the time itself, never added up, so nothing drifts over a long recording.
     public func position(_ time: Double, rate: Double = 16000) -> Int { Int((time * rate).rounded()) - Int((start * rate).rounded()) }
 }

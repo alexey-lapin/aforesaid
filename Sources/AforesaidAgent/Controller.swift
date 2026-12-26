@@ -8,24 +8,24 @@ final class Controller {
     private(set) var settings: Settings
     private var policy: CallPolicy
     private var recorder: Recorder?
-    private var meeting: Meeting?
-    private var kind = CallPolicy.Recording.none
+    private var recording: Recording?
+    private var kind = CallPolicy.Origin.none
     private var problems: [String] = []
     private var told: Set<String> = []
     /// Everyone waiting for the running check. They all get the same answer.
     private var waiting: [([Check]) -> Void] = []
-    /// Meetings that have ended but whose files are not complete yet.
+    /// Recordings that have ended but whose files are not complete yet.
     private var closing: Set<String> = []
     private var whenClosed: [() -> Void] = []
     private var quitting = false
     /// Recordings whose final note could not be written yet, for example because the disk is full.
-    private var unsaved: [Meeting] = []
+    private var unsaved: [Recording] = []
     /// Set while the Mac goes to sleep and sleeps, so that nothing starts again just before it does.
     private var asleepSince: Double?
     private(set) var jobs: Jobs!
     var onChange: () -> Void = {}
-    /// `meeting` is set when the notification is about the current recording.
-    var notify: (_ title: String, _ body: String, _ meeting: String?) -> Void = { _, _, _ in }
+    /// `recording` is set when the notification is about the current recording.
+    var notify: (_ title: String, _ body: String, _ recording: String?) -> Void = { _, _, _ in }
 
     init(store: Store) throws {
         self.store = store
@@ -46,7 +46,7 @@ final class Controller {
             }
         }
         let lost = store.unreadable()
-        if !lost.isEmpty { problems.append("These folders have no readable meeting.json: \(lost.joined(separator: ", ")).") }
+        if !lost.isEmpty { problems.append("These folders have no readable recording.json: \(lost.joined(separator: ", ")).") }
     }
 
     private func unreadableAudio(in id: String) -> [String] {
@@ -69,7 +69,7 @@ final class Controller {
             apps: settings.apps.map {
                 .init(id: $0.id, name: $0.name, automatic: settings.isAutomatic($0), inCall: policy.inCall($0.id), custom: custom.contains($0.id))
             },
-            meeting: meeting, mic: sound(s?.micPeak, s?.micReceiving), remote: sound(s?.remotePeak, s?.remoteReceiving),
+            recording: recording, mic: sound(s?.micPeak, s?.micReceiving), remote: sound(s?.remotePeak, s?.remoteReceiving),
             micDevice: s?.micDevice, work: jobs.status, problems: problems + (s?.warnings ?? []))
     }
 
@@ -87,10 +87,10 @@ final class Controller {
             finish("the disk could not be written")
         }
         jobs.watch()
-        guard let recorder, let id = meeting?.id else { jobs.run(); return onChange() }
+        guard let recorder, let id = recording?.id else { jobs.run(); return onChange() }
         let s = recorder.snapshot
         if now() - s.updated > 20, told.insert("stuck").inserted {
-            report("The recording does not react any more. Quit Aforesaid and start it again.")
+            report("The recording is not responding. Quit Aforesaid and open it again.")
         }
         if case .call(let app) = kind, s.oneSided >= 1800 {
             policy.callIsOver(app)
@@ -136,7 +136,7 @@ final class Controller {
 
     // MARK: Recording
 
-    private func begin(_ new: CallPolicy.Recording, only: String? = nil) throws {
+    private func begin(_ new: CallPolicy.Origin, only: String? = nil) throws {
         let permission = AVCaptureDevice.authorizationStatus(for: .audio)
         guard permission != .notDetermined else {
             check { _ in }  // shows the questions, unless they are already on screen
@@ -164,7 +164,7 @@ final class Controller {
             throw error
         }
         jobs.makeRoom()
-        meeting = m
+        recording = m
         kind = new
         told = []
         problems = []
@@ -172,11 +172,11 @@ final class Controller {
         onChange()
     }
 
-    /// Lets go of the recorder at once, so the next meeting can start, and completes the files in the background.
-    private func finish(_ why: String, discard: Bool = false, _ done: @escaping (Result<Meeting, Error>) -> Void = { _ in }) {
-        guard let recorder, var m = meeting else { return done(.failure(APIError("Nothing is being recorded."))) }
+    /// Lets go of the recorder at once, so the next recording can start, and completes the files in the background.
+    private func finish(_ why: String, discard: Bool = false, _ done: @escaping (Result<Recording, Error>) -> Void = { _ in }) {
+        guard let recorder, var m = recording else { return done(.failure(APIError("Nothing is being recorded."))) }
         self.recorder = nil
-        meeting = nil
+        recording = nil
         kind = .none
         closing.insert(m.id)
         m.endedAt = Date()
@@ -232,29 +232,29 @@ final class Controller {
 
     // MARK: What the user can do
 
-    func start(app only: String? = nil) throws -> Meeting {
+    func start(app only: String? = nil) throws -> Recording {
         guard !quitting else { throw APIError("Aforesaid is closing.") }
         guard asleepSince == nil else { throw APIError("The Mac is going to sleep. Try again in a moment.") }
-        if let meeting { throw APIError("\(meeting.id) is already being recorded.") }
+        if let recording { throw APIError("\(recording.id) is already being recorded.") }
         if let only, !settings.apps.contains(where: { $0.id == only }) { throw APIError("There is no call app \(only). See: aforesaid apps") }
         look()  // a call may have begun since the last check, and may just have been started
-        if let meeting {
-            guard only == nil || only == meeting.app else { throw APIError("\(meeting.id) has just begun recording.") }
-            return meeting
+        if let recording {
+            guard only == nil || only == recording.app else { throw APIError("\(recording.id) has just begun recording.") }
+            return recording
         }
         // During a call this is simply that call's recording, so it also ends with the call.
         let app = policy.claim(at: clock, among: only.map { [$0] } ?? Set(settings.apps.filter(settings.isAutomatic).map(\.id)))
         try begin(app.map { .call(app: $0) } ?? .manual, only: only)
-        return meeting!
+        return recording!
     }
 
     /// Commands name the recording they mean. By the time they arrive, another one may be running.
     private func expect(_ id: String) throws {
-        guard let meeting else { throw APIError("Nothing is being recorded.") }
-        guard meeting.id == id else { throw APIError("\(id) is over. \(meeting.id) is being recorded now and was not changed.") }
+        guard let recording else { throw APIError("Nothing is being recorded.") }
+        guard recording.id == id else { throw APIError("\(id) is over. \(recording.id) is being recorded now and was not changed.") }
     }
 
-    func stop(_ id: String, discard: Bool = false, _ done: @escaping (Result<Meeting, Error>) -> Void = { _ in }) {
+    func stop(_ id: String, discard: Bool = false, _ done: @escaping (Result<Recording, Error>) -> Void = { _ in }) {
         do { try expect(id) } catch { return done(.failure(error)) }
         policy.userStopped(kind)
         finish("you stopped it", discard: discard, done)
@@ -287,7 +287,7 @@ final class Controller {
     }
 
     private func checkDelete(_ id: String) throws {
-        guard id != meeting?.id, !closing.contains(id) else { throw APIError("\(id) is still being recorded. Stop or discard it first.") }
+        guard id != recording?.id, !closing.contains(id) else { throw APIError("\(id) is still being recorded. Stop or discard it first.") }
         _ = try store.find(id)
     }
 

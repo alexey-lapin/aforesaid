@@ -32,13 +32,13 @@ public struct AgentStatus: Codable {
     public struct Work: Codable {
         public enum Models: String, Codable { case missing, downloading, ready }
         public var models: Models
-        /// The meeting being transcribed right now.
-        public var meeting: String?
+        /// The recording being transcribed right now.
+        public var recording: String?
         public var progress: Double?
         public var queued: [String]
         public var problem: String?
-        public init(models: Models, meeting: String?, progress: Double?, queued: [String], problem: String?) {
-            self.models = models; self.meeting = meeting; self.progress = progress; self.queued = queued; self.problem = problem
+        public init(models: Models, recording: String?, progress: Double?, queued: [String], problem: String?) {
+            self.models = models; self.recording = recording; self.progress = progress; self.queued = queued; self.problem = problem
         }
     }
     public var version = 1
@@ -47,17 +47,17 @@ public struct AgentStatus: Codable {
     public var automatic: Bool
     public var suspendedUntil: Date?
     public var apps: [App]
-    public var meeting: Meeting?
+    public var recording: Recording?
     public var mic: Sound?
     public var remote: Sound?
     public var micDevice: String?
     public var work: Work
     public var problems: [String]
 
-    public init(state: State, automatic: Bool, suspendedUntil: Date?, apps: [App], meeting: Meeting?, mic: Sound?, remote: Sound?,
+    public init(state: State, automatic: Bool, suspendedUntil: Date?, apps: [App], recording: Recording?, mic: Sound?, remote: Sound?,
                 micDevice: String?, work: Work, problems: [String]) {
         self.state = state; self.automatic = automatic; self.suspendedUntil = suspendedUntil; self.apps = apps
-        self.meeting = meeting; self.mic = mic; self.remote = remote; self.micDevice = micDevice; self.work = work; self.problems = problems
+        self.recording = recording; self.mic = mic; self.remote = remote; self.micDevice = micDevice; self.work = work; self.problems = problems
     }
 
     public var calls: [App] { apps.filter(\.inCall) }

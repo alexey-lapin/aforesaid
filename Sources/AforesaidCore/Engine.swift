@@ -10,16 +10,16 @@ public struct EngineRequest: Codable {
     /// The rest is for `transcribe` only.
     public var folder: URL?
     public var output: URL?
-    public var meeting: String?
+    public var recording: String?
     public var revision: Int?
     public var job: String?
     /// Sound is known to be missing, so the transcript cannot be complete.
     public var incomplete: Bool?
 
-    public init(work: Work, models: URL, folder: URL? = nil, output: URL? = nil, meeting: String? = nil, revision: Int? = nil, job: String? = nil,
+    public init(work: Work, models: URL, folder: URL? = nil, output: URL? = nil, recording: String? = nil, revision: Int? = nil, job: String? = nil,
                 incomplete: Bool? = nil) {
         self.work = work; self.models = models; self.folder = folder; self.output = output
-        self.meeting = meeting; self.revision = revision; self.job = job; self.incomplete = incomplete
+        self.recording = recording; self.revision = revision; self.job = job; self.incomplete = incomplete
     }
 }
 

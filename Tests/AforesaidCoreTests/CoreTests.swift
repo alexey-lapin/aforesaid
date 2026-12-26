@@ -9,7 +9,7 @@ private struct Desk {
         CallApp(id: "b", name: "B", programs: [], signal: .marker("x"), grace: 15),
         CallApp(id: "c", name: "C", programs: [], signal: .audio, grace: 15),
     ])
-    var recording = CallPolicy.Recording.none
+    var recording = CallPolicy.Origin.none
     var automatic: Set<String> = ["a", "b", "c"]
 
     /// Runs one check and carries out the result, like the app does.
@@ -233,8 +233,8 @@ private struct Desk {
     @Test func privateCallsAreOffUntilChosen() throws {
         var s = Settings()
         #expect(s.automaticApps(at: now) == ["teams"])
-        try s.apply(AppRequest(id: "phone", automatic: true))
-        #expect(s.automaticApps(at: now) == ["teams", "phone"])
+        try s.apply(AppRequest(id: "iphone", automatic: true))
+        #expect(s.automaticApps(at: now) == ["teams", "iphone"])
     }
     @Test func appsCanBeAddedAndRemoved() throws {
         var s = Settings()
@@ -258,7 +258,7 @@ private struct Desk {
 @Suite struct StoreTests {
     let store = Store(root: FileManager.default.temporaryDirectory.appendingPathComponent("aforesaid-test-\(UUID().uuidString)"))
 
-    @Test func twoMeetingsInOneSecondDoNotCollide() throws {
+    @Test func twoRecordingsInOneSecondDoNotCollide() throws {
         defer { try? FileManager.default.removeItem(at: store.root) }
         let now = Date()
         let a = try store.create(title: "Teams call", app: "x", startedBy: "call", at: now)
@@ -279,19 +279,19 @@ private struct Desk {
         let other = try store.create(title: "b", app: "x", startedBy: "call", at: Date())
         let result = store.root.appendingPathComponent("result.json")
         func write(_ job: String) throws {
-            try store.write(Transcript(meeting: m.id, revision: 1, job: job, models: "x", createdAt: Date(), duration: 1, partial: false, warnings: [], lines: []), to: result)
+            try store.write(Transcript(recording: m.id, revision: 1, job: job, models: "x", createdAt: Date(), duration: 1, partial: false, warnings: [], lines: []), to: result)
         }
         m.transcript = .init(state: .queued)
         m.transcript?.job = "j"
         try store.save(m)
         try write("j")
-        #expect(throws: StorageError.self) { try store.publish(result, meeting: m.id, job: "j") }  // not running
+        #expect(throws: StorageError.self) { try store.publish(result, recording: m.id, job: "j") }  // not running
         m.transcript?.state = .running
         try store.save(m)
         try write("old")
-        #expect(throws: StorageError.self) { try store.publish(result, meeting: m.id, job: "old") }
+        #expect(throws: StorageError.self) { try store.publish(result, recording: m.id, job: "old") }
         try write("j")
-        #expect(try store.publish(result, meeting: m.id, job: "j").revision == 1)
+        #expect(try store.publish(result, recording: m.id, job: "j").revision == 1)
         try FileManager.default.copyItem(at: store.folder(m.id).appendingPathComponent("transcripts"), to: store.folder(other.id).appendingPathComponent("transcripts"))
         #expect(throws: StorageError.self) { try store.transcript(other.id, 1) }
     }
@@ -329,10 +329,10 @@ private struct Desk {
     @Test func namesCannotLeaveTheFolder() throws {
         defer { try? FileManager.default.removeItem(at: store.root) }
         _ = try store.create(title: "a", app: "x", startedBy: "call", at: Date())
-        for bad in ["..", "../meetings", "", ".", "a/b"] { #expect(throws: StorageError.self) { try store.find(bad) } }
+        for bad in ["..", "../recordings", "", ".", "a/b"] { #expect(throws: StorageError.self) { try store.find(bad) } }
         #expect(throws: StorageError.self) { try store.delete("..") }
     }
-    @Test func aRunningMeetingCannotBeDeletedAndACrashIsRecovered() throws {
+    @Test func aRunningRecordingCannotBeDeletedAndACrashIsRecovered() throws {
         defer { try? FileManager.default.removeItem(at: store.root) }
         let m = try store.create(title: "a", app: "x", startedBy: "call", at: Date())
         #expect(throws: StorageError.self) { try store.delete(m.id) }
@@ -342,13 +342,13 @@ private struct Desk {
         try store.delete(m.id)
         #expect(try store.list().isEmpty)
     }
-    @Test func aCopiedFileCannotPointAtAnotherMeeting() throws {
+    @Test func aCopiedFileCannotPointAtAnotherRecording() throws {
         defer { try? FileManager.default.removeItem(at: store.root) }
         let live = try store.create(title: "a", app: "x", startedBy: "call", at: Date())
         let other = try store.create(title: "b", app: "x", startedBy: "call", at: Date().addingTimeInterval(5))
         var copy = live
         copy.state = .recorded
-        try store.write(copy, to: store.folder(other.id).appendingPathComponent("meeting.json"))
+        try store.write(copy, to: store.folder(other.id).appendingPathComponent("recording.json"))
         #expect(throws: StorageError.self) { try store.delete(other.id) }
         #expect(store.unreadable() == [other.id])
         #expect(try store.find("latest").id == live.id)

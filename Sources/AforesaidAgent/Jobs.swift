@@ -10,17 +10,17 @@ final class Jobs {
     var notify: (_ title: String, _ body: String) -> Void = { _, _ in }
 
     private struct Running {
-        /// What becomes of the meeting instead of a finished transcript. Saved at once, not when the program has ended.
+        /// What becomes of the recording instead of a finished transcript. Saved at once, not when the program has ended.
         enum Intent { case finish, again, cancel }
         var process: Process
         var input: Pipe
-        var meeting: String?  // nil while checking or downloading models
+        var recording: String?  // nil while checking or downloading models
         var job: String
         var output: URL
         var last = EngineMessage()
         var buffer = Data()
         var intent = Intent.finish
-        /// Called once nothing touches the meeting any more.
+        /// Called once nothing touches the recording any more.
         var waiters: [() -> Void] = []
         var lastSign = ProcessInfo.processInfo.systemUptime
         var exit: Int32?
@@ -28,7 +28,7 @@ final class Jobs {
         var publishing = false
     }
     private var running: Running?
-    /// Waiting meetings, oldest first. Kept here so that nothing has to search the disk every second.
+    /// Waiting recordings, oldest first. Kept here so that nothing has to search the disk every second.
     private var queue: [String] = []
     private(set) var downloadProblem: String?
     private var wantsDownload = false
@@ -45,9 +45,9 @@ final class Jobs {
     }
 
     var status: AgentStatus.Work {
-        let downloading = wantsDownload || running != nil && running!.meeting == nil
+        let downloading = wantsDownload || running != nil && running!.recording == nil
         return .init(models: downloading ? .downloading : store.hasModels ? .ready : .missing,
-                     meeting: running?.meeting, progress: running?.last.progress, queued: queue, problem: downloadProblem)
+                     recording: running?.recording, progress: running?.last.progress, queued: queue, problem: downloadProblem)
     }
 
     // MARK: Requests
@@ -72,14 +72,14 @@ final class Jobs {
     }
 
     /// A recording was saved with its transcript already marked as wanted.
-    func queued(_ m: Meeting) {
+    func queued(_ m: Recording) {
         if m.transcript?.state == .queued, !queue.contains(m.id) { queue.append(m.id) }
         run()
     }
 
     func add(_ id: String) throws {
         var m = try exact(id)
-        guard running?.meeting != id else { throw APIError("\(id) is being transcribed right now.") }
+        guard running?.recording != id else { throw APIError("\(id) is being transcribed right now.") }
         guard m.state != .recording else { throw APIError("\(id) is still being recorded.") }
         m.transcript = .init(state: .queued, revision: m.transcript?.revision)
         try store.save(m)
@@ -87,19 +87,19 @@ final class Jobs {
         onChange()
     }
 
-    /// `latest` could mean another meeting by the time it is carried out.
-    private func exact(_ id: String) throws -> Meeting {
+    /// `latest` could mean another recording by the time it is carried out.
+    private func exact(_ id: String) throws -> Recording {
         let m = try store.find(id)
-        guard m.id == id else { throw APIError("This needs an exact meeting ID.") }
+        guard m.id == id else { throw APIError("This needs an exact recording ID.") }
         return m
     }
 
-    /// `done` is called when nothing touches this meeting any more. Cancelling wins over everything else.
+    /// `done` is called when nothing touches this recording any more. Cancelling wins over everything else.
     /// A transcript that is already being saved cannot be cancelled, but `deleting` waits for it.
     func cancel(_ id: String, deleting: Bool = false, _ done: @escaping (Result<Void, Error>) -> Void) {
         do {
             let state = try exact(id).transcript?.state
-            if let r = running, r.meeting == id {
+            if let r = running, r.recording == id {
                 if r.publishing {
                     guard deleting else { throw APIError("The transcript of \(id) is already being saved.") }
                     running!.intent = .cancel  // no second try if saving fails
@@ -121,7 +121,7 @@ final class Jobs {
     func download() throws {
         guard engine != nil else { throw APIError("This build of Aforesaid cannot make transcripts.") }
         downloadProblem = nil
-        guard running == nil || running!.meeting != nil else { return }
+        guard running == nil || running!.recording != nil else { return }
         wantsDownload = true
         run()
         onChange()
@@ -138,7 +138,7 @@ final class Jobs {
 
     /// Drops the running transcript and puts it back in the queue, unless it was already cancelled.
     private func again() {
-        guard let r = running, let id = r.meeting, r.intent == .finish, !r.publishing else { return }
+        guard let r = running, let id = r.recording, r.intent == .finish, !r.publishing else { return }
         try? change(id) { $0.state = .queued }  // if this fails, it still says "running", which the next start puts right
         queue.insert(id, at: 0)
         stop(.again)
@@ -159,13 +159,13 @@ final class Jobs {
             try FileManager.default.createDirectory(at: store.work, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
             try change(id) { $0.state = .running; $0.job = job; $0.problem = nil }
             let m = try store.find(id)
-            let request = EngineRequest(work: .transcribe, models: store.models, folder: store.folder(id), output: output, meeting: id,
+            let request = EngineRequest(work: .transcribe, models: store.models, folder: store.folder(id), output: output, recording: id,
                                         revision: (store.transcripts(id).last ?? 0) + 1, job: job, incomplete: m.incomplete)
             launch(engine, id, request, job, output)
         } catch { try? change(id) { $0.state = .failed; $0.problem = error.localizedDescription } }
     }
 
-    private func launch(_ engine: URL, _ meeting: String?, _ request: EngineRequest, _ job: String, _ output: URL) {
+    private func launch(_ engine: URL, _ recording: String?, _ request: EngineRequest, _ job: String, _ output: URL) {
         let p = Process(), input = Pipe(), out = Pipe()
         p.executableURL = engine
         p.environment = ["HOME": NSHomeDirectory(), "TMPDIR": NSTemporaryDirectory()]
@@ -174,7 +174,7 @@ final class Jobs {
         p.standardInput = input
         p.standardOutput = out
         p.standardError = FileHandle.nullDevice
-        running = Running(process: p, input: input, meeting: meeting, job: job, output: output)
+        running = Running(process: p, input: input, recording: recording, job: job, output: output)
         out.fileHandleForReading.readabilityHandler = { h in
             let data = h.availableData
             if data.isEmpty { h.readabilityHandler = nil }
@@ -217,7 +217,7 @@ final class Jobs {
     /// Once a second. A program that shows no progress for a long time is stuck, and must not block everything after it.
     func watch() {
         guard let r = running, !r.publishing, r.exit == nil, r.process.isRunning else { return }
-        let patience = r.meeting == nil ? 1800.0 : 600
+        let patience = r.recording == nil ? 1800.0 : 600
         guard ProcessInfo.processInfo.systemUptime - r.lastSign > patience else { return }
         running!.last.error = "The transcription program got stuck."
         kill(r.process.processIdentifier, SIGKILL)
@@ -240,7 +240,7 @@ final class Jobs {
     private func finishIfComplete(_ job: String) {
         guard let r = running, r.job == job, let code = r.exit, r.outputEnded, !r.publishing else { return }
         let problem = r.last.error ?? (r.last.done == true && code == 0 ? nil : "The transcription program stopped unexpectedly.")
-        guard let id = r.meeting else {
+        guard let id = r.recording else {
             downloadProblem = problem
             if problem == nil { notify("Ready to transcribe", "The speech models are installed.") }
             return end()
@@ -250,7 +250,7 @@ final class Jobs {
         // Reading and writing the result can take a moment, and a call may begin meanwhile.
         running!.publishing = true
         background.async { [self] in
-            let result = Result { try store.publish(r.output, meeting: id, job: job) }
+            let result = Result { try store.publish(r.output, recording: id, job: job) }
             DispatchQueue.main.async { [self] in
                 switch result {
                 case .success(let t):
@@ -286,7 +286,7 @@ final class Jobs {
         onChange()
     }
 
-    private func change(_ id: String, _ work: (inout Meeting.Processing) -> Void) throws {
+    private func change(_ id: String, _ work: (inout Recording.Processing) -> Void) throws {
         var m = try store.find(id)
         guard m.transcript != nil else { throw StorageError("\(id) was not meant to be transcribed.") }
         work(&m.transcript!)
