@@ -217,5 +217,9 @@ Steps 0a and 0b must both pass before any interface work. The live view needs th
   Russian to English, macOS 26, or from the background agent.
 - The permission test app works on an M4 Pro with macOS 27.2.1, using a fake call app instead of Teams. It recorded both sides from a
   hidden bundle with no gaps, split two calls 4 s apart, and kept recording when the call app restarted (a break of 0.03 s).
-  **Not checked:** Teams itself, a second Mac, macOS 26, Bluetooth, device changes, and permissions after an update.
+- The same app works on a second Mac (2026-12-26). macOS allowed the microphone and system audio for an ad hoc signed build. A Teams
+  test call was detected, recorded on both sides with AirPods, and stopped by itself after the call.
+  Speech in both files is clear by ear.
+  **Not checked:** a meeting with other people, joining muted, back-to-back Teams calls, a device change while someone is speaking, a
+  Teams speaker that is not the default, a Teams restart, and permissions after an update.
 - Everything else comes from reading code and documentation.

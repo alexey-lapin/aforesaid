@@ -33,6 +33,14 @@ The rules we follow are in [PLAN.md](../PLAN.md#recording-rules), and the bugs b
 **Seen in our own test:** a private aggregate device that contains only the tap works, so there is no output device whose inputs could be
 recorded by mistake. When the app restarted, we rebuilt the tap for its new process and lost 0.03 s.
 
+**Seen with a Teams test call on a second Mac:**
+- A test call holds the same "call in progress" marker as we expect from a real call.
+- The programs using audio were `com.microsoft.teams2.helper` and `com.microsoft.teams2.modulehost`, not `com.microsoft.teams2` itself.
+  Matching only the main bundle ID would have recorded nothing.
+- With AirPods the microphone ran at 24 kHz, and the app track had no gaps.
+- Three microphone changes cost 2.0 s of microphone audio in total. The test app checks for changes only once a second; the real recorder
+  should react to Core Audio notifications instead. By the timing, these changes came after the call had ended.
+
 ## Code to adapt
 
 Versions as read on 2026-12-25. Keep the MIT notice with anything copied.
