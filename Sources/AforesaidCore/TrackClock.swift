@@ -1,6 +1,6 @@
 /// Follows one audio track on the recording's clock and reports what `timing.jsonl` needs to place its samples in time.
-public struct TrackClock {
-    public enum Event: Equatable {
+public struct TrackClock: Sendable {
+    public enum Event: Equatable, Sendable {
         /// Sample `frame` of the current file was heard at `at` seconds.
         case anchor(frame: Int, at: Double)
         /// Nothing was recorded between these times.

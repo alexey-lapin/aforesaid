@@ -1,16 +1,16 @@
 import Foundation
 
 /// Where the agent listens and the secret a client must send. Kept in a file only the user can read.
-public struct AgentInfo: Codable {
+public struct AgentInfo: Codable, Sendable {
     public var port: UInt16
     public var token: String
     public var pid: Int32
     public init(port: UInt16, token: String, pid: Int32) { self.port = port; self.token = token; self.pid = pid }
 }
 
-public struct AgentStatus: Codable {
-    public enum State: String, Codable { case waiting, off, starting, recording, paused }
-    public struct App: Codable {
+public struct AgentStatus: Codable, Sendable {
+    public enum State: String, Codable, Sendable { case waiting, off, starting, recording, paused }
+    public struct App: Codable, Sendable {
         public var id: String
         public var name: String
         public var automatic: Bool
@@ -21,7 +21,7 @@ public struct AgentStatus: Codable {
             self.id = id; self.name = name; self.automatic = automatic; self.inCall = inCall; self.custom = custom
         }
     }
-    public struct Sound: Codable {
+    public struct Sound: Codable, Sendable {
         /// Loudest sound in the last second, in decibels. Nil means pure silence.
         public var level: Double?
         /// Sound data is arriving, even if it is silent.
@@ -29,8 +29,8 @@ public struct AgentStatus: Codable {
         public init(level: Double?, receiving: Bool) { self.level = level; self.receiving = receiving }
     }
     /// Making transcripts.
-    public struct Work: Codable {
-        public enum Models: String, Codable { case missing, downloading, ready }
+    public struct Work: Codable, Sendable {
+        public enum Models: String, Codable, Sendable { case missing, downloading, ready }
         public var models: Models
         /// The recording being transcribed right now.
         public var recording: String?
@@ -64,25 +64,25 @@ public struct AgentStatus: Codable {
 }
 
 /// Names the recording a command is about, so that it can never act on the next one by accident.
-public struct RecordingRequest: Codable {
+public struct RecordingRequest: Codable, Sendable {
     public var id: String
     public init(id: String) { self.id = id }
 }
 
 /// `app` limits a recording outside a call to one app from the list.
-public struct StartRequest: Codable {
+public struct StartRequest: Codable, Sendable {
     public var app: String?
     public init(app: String? = nil) { self.app = app }
 }
 
-public struct AutomaticRequest: Codable {
+public struct AutomaticRequest: Codable, Sendable {
     public var on: Bool
     /// With `on` false: only suspend until then, and leave the switch as it is.
     public var until: Date?
     public init(on: Bool, until: Date? = nil) { self.on = on; self.until = until }
 }
 
-public struct AppRequest: Codable {
+public struct AppRequest: Codable, Sendable {
     public var id: String
     public var automatic: Bool
     /// Only when adding an app of the user's own. The ID is then its bundle ID.
@@ -90,27 +90,27 @@ public struct AppRequest: Codable {
     public init(id: String, automatic: Bool, name: String? = nil) { self.id = id; self.automatic = automatic; self.name = name }
 }
 
-public struct Check: Codable {
+public struct Check: Codable, Sendable {
     public var name: String
     public var ok: Bool
     public var detail: String
     public init(_ name: String, _ ok: Bool, _ detail: String) { self.name = name; self.ok = ok; self.detail = detail }
 }
 
-public struct APIError: Codable, Error, LocalizedError {
+public struct APIError: Codable, Error, LocalizedError, Sendable {
     public var error: String
     public init(_ error: String) { self.error = error }
     public var errorDescription: String? { error }
 }
 
 /// The small part of HTTP the local API needs.
-public struct HTTPRequest: Equatable {
+public struct HTTPRequest: Equatable, Sendable {
     public var method: String
     public var path: String
     public var headers: [String: String]
     public var body: Data
 
-    public enum Parsed: Equatable { case incomplete, invalid, request(HTTPRequest) }
+    public enum Parsed: Equatable, Sendable { case incomplete, invalid, request(HTTPRequest) }
 
     public static let limit = 64 * 1024
 

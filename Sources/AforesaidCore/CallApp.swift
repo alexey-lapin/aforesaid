@@ -1,7 +1,7 @@
 /// One kind of call Aforesaid can record. Everything specific to an app is here, as data.
-public struct CallApp: Codable, Equatable, Identifiable {
+public struct CallApp: Codable, Equatable, Identifiable, Sendable {
     /// How we notice a call.
-    public enum Signal: Codable, Equatable {
+    public enum Signal: Codable, Equatable, Sendable {
         /// The app holds a system power marker with this text during a call. Each call has its own marker.
         case marker(String)
         /// The app uses the microphone and plays sound at the same time. Two calls in quick succession look like one.

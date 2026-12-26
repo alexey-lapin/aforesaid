@@ -2,8 +2,8 @@ import Foundation
 
 /// Where every recorded sample belongs in the recording. Used to transcribe and to play, so both always agree.
 /// Times are seconds from the start of the recording, on a clock that never jumps.
-public struct Timeline: Equatable {
-    public struct Span: Equatable {
+public struct Timeline: Equatable, Sendable {
+    public struct Span: Equatable, Sendable {
         public var track: String
         public var file: String
         public var rate: Double
@@ -22,7 +22,7 @@ public struct Timeline: Equatable {
     /// `length` returns the frames and rate of a file, or nil if it cannot be read.
     public init(log: Data, length: (String) -> (frames: Int, rate: Double)?) {
         var pauses: [(from: Double, to: Double)] = []
-        struct File { var track: String; var name: String; var anchors: [(frame: Int, at: Double)] = [] }
+        struct File: Sendable { var track: String; var name: String; var anchors: [(frame: Int, at: Double)] = [] }
         var files: [File] = [], logEnd: Double?, damaged = false
         for line in log.split(separator: 0x0A) {
             guard let o = try? JSONSerialization.jsonObject(with: line) as? [String: Any], let type = o["type"] as? String
@@ -128,7 +128,7 @@ public struct Timeline: Equatable {
 }
 
 /// A track as pieces of continuous 16 kHz audio. Long holes are left out, so an hour of pause costs nothing.
-public struct Piece: Equatable {
+public struct Piece: Equatable, Sendable {
     public var start: Double
     public var spans: [Timeline.Span]
     public var end: Double { spans.last!.end }

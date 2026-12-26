@@ -1,9 +1,9 @@
 import Foundation
 
 /// One finished transcript. Never changed after it is written: a new pass writes a new file, and corrections are kept apart.
-public struct Transcript: Codable, Equatable {
-    public struct Line: Codable, Equatable {
-        public enum Flag: String, Codable {
+public struct Transcript: Codable, Equatable, Sendable {
+    public struct Line: Codable, Equatable, Sendable {
+        public enum Flag: String, Codable, Sendable {
             /// Several people spoke at once during some of it, so the speaker is partly a guess.
             case overlap
             /// Possibly the others' voices from the speakers, picked up by the microphone.
@@ -80,14 +80,14 @@ public struct Transcript: Codable, Equatable {
     }
 }
 
-public struct TimedWord: Codable, Equatable {
+public struct TimedWord: Codable, Equatable, Sendable {
     public var text: String
     public var start: Double
     public var end: Double
     public init(_ text: String, _ start: Double, _ end: Double) { self.text = text; self.start = start; self.end = end }
 }
 
-public struct SpeakerTurn: Codable, Equatable {
+public struct SpeakerTurn: Codable, Equatable, Sendable {
     public var speaker: Int
     public var start: Double
     public var end: Double
@@ -95,8 +95,8 @@ public struct SpeakerTurn: Codable, Equatable {
 }
 
 /// Turns timed words and speaker turns into lines.
-public enum LineBuilder {
-    struct Labelled { var word: TimedWord; var speaker: Int?; var overlap: Bool }
+public enum LineBuilder: Sendable {
+    struct Labelled: Sendable { var word: TimedWord; var speaker: Int?; var overlap: Bool }
 
     public static func lines(mic: [TimedWord], remote: [TimedWord], turns: [SpeakerTurn]) -> [Transcript.Line] {
         var numbers: [Int: Int] = [:]

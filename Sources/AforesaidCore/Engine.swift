@@ -3,8 +3,8 @@ import Foundation
 
 /// What the agent asks `aforesaid-engine` to do: one JSON line on its standard input. The engine ends when that input closes,
 /// so it never outlives the agent.
-public struct EngineRequest: Codable {
-    public enum Work: String, Codable { case transcribe, download }
+public struct EngineRequest: Codable, Sendable {
+    public enum Work: String, Codable, Sendable { case transcribe, download }
     public var work: Work
     public var models: URL
     /// The rest is for `transcribe` only.
@@ -24,7 +24,7 @@ public struct EngineRequest: Codable {
 }
 
 /// One JSON line on the engine's standard output. The last one has `done` or `error`.
-public struct EngineMessage: Codable, Equatable {
+public struct EngineMessage: Codable, Equatable, Sendable {
     public var progress: Double?
     public var done: Bool?
     public var error: String?
@@ -32,7 +32,7 @@ public struct EngineMessage: Codable, Equatable {
 }
 
 /// The model files, at the exact versions we tested.
-public struct ModelFile {
+public struct ModelFile: Sendable {
     public let path: String
     public let bytes: Int
     public let sha256: String

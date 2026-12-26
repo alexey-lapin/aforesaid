@@ -19,5 +19,5 @@ let package = Package(
             .product(name: "MLX", package: "mlx-swift"),
         ]),
     ],
-    swiftLanguageModes: [.v5]
+    swiftLanguageModes: [.v6]
 )

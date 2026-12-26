@@ -1,8 +1,9 @@
 import Foundation
+import Synchronization
 
 /// One recorded call or conversation, with its audio and transcripts.
-public struct Recording: Codable, Equatable {
-    public enum State: String, Codable {
+public struct Recording: Codable, Equatable, Sendable {
+    public enum State: String, Codable, Sendable {
         case recording, recorded
         /// The app stopped before the recording was closed. The audio up to that point is kept.
         case interrupted
@@ -11,8 +12,8 @@ public struct Recording: Codable, Equatable {
     }
 
     /// How far the transcript is.
-    public struct Processing: Codable, Equatable {
-        public enum State: String, Codable {
+    public struct Processing: Codable, Equatable, Sendable {
+        public enum State: String, Codable, Sendable {
             case queued, running, done, failed, cancelled
             public var text: String {
                 switch self {
@@ -56,7 +57,7 @@ public struct Recording: Codable, Equatable {
     public var seconds: Double? { endedAt.map { $0.timeIntervalSince(startedAt) } }
 }
 
-public struct StorageError: Error, LocalizedError, Equatable {
+public struct StorageError: Error, LocalizedError, Equatable, Sendable {
     public let message: String
     public init(_ message: String) { self.message = message }
     public var errorDescription: String? { message }
@@ -85,7 +86,7 @@ public enum JSON {
 }
 
 /// Everything on disk. Files are the source of truth, and only the agent writes.
-public struct Store {
+public struct Store: Sendable {
     public let root: URL
     public var recordings: URL { root.appendingPathComponent("recordings", isDirectory: true) }
     public var settingsFile: URL { root.appendingPathComponent("settings.json") }
@@ -283,18 +284,17 @@ public struct Store {
 }
 
 /// Appends one JSON object per line. Used from several threads.
-public final class LineLog {
-    private let handle: FileHandle
-    private let lock = NSLock()
-    private var broken: String?
+public final class LineLog: Sendable {
+    private struct State { var handle: FileHandle; var broken: String? }
+    private let state: Mutex<State>
 
     /// The first line that could not be written. Without this file, the audio cannot be placed in time.
-    public var failure: String? { lock.withLock { broken } }
+    public var failure: String? { state.withLock { $0.broken } }
 
     public init(_ url: URL) throws {
         guard FileManager.default.createFile(atPath: url.path, contents: nil, attributes: [.posixPermissions: 0o600])
         else { throw StorageError("Could not create \(url.path)") }
-        handle = try FileHandle(forWritingTo: url)
+        state = Mutex(State(handle: try FileHandle(forWritingTo: url)))
     }
 
     public func write(_ type: String, _ fields: [String: Any] = [:]) {
@@ -302,9 +302,10 @@ public final class LineLog {
         line["type"] = type
         guard var data = try? JSONSerialization.data(withJSONObject: line, options: [.sortedKeys, .withoutEscapingSlashes]) else { return }
         data.append(0x0A)
-        lock.withLock {
-            guard broken == nil else { return }
-            do { try handle.write(contentsOf: data) } catch { broken = error.localizedDescription }
+        let bytes = data
+        state.withLock {
+            guard $0.broken == nil else { return }
+            do { try $0.handle.write(contentsOf: bytes) } catch { $0.broken = error.localizedDescription }
         }
     }
 }

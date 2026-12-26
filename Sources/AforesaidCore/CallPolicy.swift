@@ -1,6 +1,6 @@
 /// Decides when one app's call starts, ends, or is replaced by another one, from the signals seen at each check.
-public struct CallTracker {
-    public enum Event: Equatable { case started, ended, replaced }
+public struct CallTracker: Sendable {
+    public enum Event: Equatable, Sendable { case started, ended, replaced }
 
     private let grace: Double
     private let sightings: Int
@@ -78,11 +78,11 @@ public struct CallTracker {
 
 /// Turns what all call apps are doing, the automatic switch and the user's choices into "start" and "stop".
 /// There is one recording at a time, because there is one microphone and one user.
-public struct CallPolicy {
-    public enum Action: Equatable { case start(app: String), stop(String) }
+public struct CallPolicy: Sendable {
+    public enum Action: Equatable, Sendable { case start(app: String), stop(String) }
 
     /// How the current recording came about. A recording made by hand outside a call ends only by hand.
-    public enum Origin: Equatable { case none, call(app: String), manual }
+    public enum Origin: Equatable, Sendable { case none, call(app: String), manual }
 
     private var order: [String] = []
     private var trackers: [String: CallTracker] = [:]

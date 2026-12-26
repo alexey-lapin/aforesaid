@@ -1,6 +1,6 @@
 import Foundation
 
-public struct Settings: Codable, Equatable {
+public struct Settings: Codable, Equatable, Sendable {
     /// The switch for recording calls without being asked, for all apps.
     public var automatic = true
     /// Nothing starts by itself before this time. The switch above keeps its value.
