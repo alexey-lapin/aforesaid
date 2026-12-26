@@ -1,0 +1,112 @@
+import AforesaidCore
+import Foundation
+import Testing
+@testable import AforesaidAgent
+
+/// The real controller, queue and files, with a Mac that does what the test says.
+@MainActor
+final class Desk {
+    let store = Store(root: FileManager.default.temporaryDirectory.appendingPathComponent("aforesaid-test-\(UUID().uuidString)"))
+    private(set) var controller: Controller!
+    var time = 1000.0
+    /// Apps that are in a call.
+    var calls: Set<String> = []
+    /// Apps that use only the microphone or only the speakers. This keeps a call going but does not begin one.
+    var oneSided: Set<String> = []
+    var microphone: Bool? = true
+    var free: Int64? = 100_000_000_000
+    /// All recorders and engine runs so far, oldest first.
+    var recorders: [FakeRecorder] = []
+    var engines: [FakeEngine] = []
+    var told: [String] = []
+
+    init(models: Bool = true, transcribe: Bool = true) throws {
+        try store.prepare()
+        var settings = Settings()
+        settings.transcribe = transcribe
+        try store.write(settings, to: store.settingsFile)
+        if models {
+            for file in ModelFile.all {
+                let url = store.models.appendingPathComponent(file.path)
+                try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+                #expect(FileManager.default.createFile(atPath: url.path, contents: nil))
+                #expect(truncate(url.path, off_t(file.bytes)) == 0)  // the right size, but takes no space
+            }
+        }
+        try restart()
+    }
+
+    deinit { try? FileManager.default.removeItem(at: store.root) }
+
+    /// Like opening the app again after a crash.
+    func restart() throws {
+        controller = try Controller(store: store, mac: Mac(
+            clock: { [unowned self] in time },
+            calls: { [unowned self] apps, inCall in
+                Dictionary(uniqueKeysWithValues: apps.map {
+                    ($0.id, calls.contains($0.id) || oneSided.contains($0.id) && inCall($0.id) ? ["call"] : [])
+                })
+            },
+            mayUseMicrophone: { [unowned self] in microphone },
+            freeSpace: { [unowned self] _ in free },
+            record: { [unowned self] _, source in recorders.append(FakeRecorder(source)); return recorders.last! },
+            testSound: { $0(true, Check("System audio", true, "")) },
+            engine: { [unowned self] request, event in engines.append(FakeEngine(request, event)); return engines.last! }))
+        controller.notify = { [unowned self] title, _, _ in told.append(title) }
+    }
+
+    func pass(_ seconds: Int) { for _ in 0..<seconds { time += 1; controller.tick() } }
+
+    /// One finished recording. Its transcript has begun if nothing speaks against it.
+    @discardableResult
+    func record() throws -> String {
+        let id = try controller.start().id
+        controller.stop(id)
+        recorders.last!.finish()
+        pass(1)
+        return id
+    }
+
+    func state(_ id: String) -> Recording.Processing.State? { try? store.find(id).transcript?.state }
+
+    /// Publishing happens on another queue.
+    func wait(_ what: Comment, until done: () -> Bool) async throws {
+        for _ in 0..<500 where !done() { try await Task.sleep(for: .milliseconds(10)) }
+        #expect(done(), what)
+    }
+}
+
+final class FakeRecorder: RecordingRun {
+    let source: Recorder.Source
+    var snapshot = Recorder.Snapshot(started: true, heardMic: true, heardRemote: true)
+    private(set) var pauseWanted = false
+    private var stopped: (@MainActor @Sendable (Recorder.Snapshot) -> Void)?
+    init(_ source: Recorder.Source) { self.source = source }
+    func setPaused(_ pause: Bool, _ done: @escaping @MainActor @Sendable () -> Void) { pauseWanted = pause; snapshot.paused = pause }
+    func stop(_ done: @escaping @MainActor @Sendable (Recorder.Snapshot) -> Void) { stopped = done }
+    var isStopping: Bool { stopped != nil }
+    /// The files are complete.
+    @MainActor func finish() { stopped?(snapshot); stopped = nil }
+}
+
+@MainActor
+final class FakeEngine: EngineRun {
+    let request: EngineRequest
+    private let event: @MainActor (EngineEvent) -> Void
+    private(set) var stopped = false
+    private(set) var killed = false
+    init(_ request: EngineRequest, _ event: @escaping @MainActor (EngineEvent) -> Void) { self.request = request; self.event = event }
+    func stop() { stopped = true }
+    func kill() { killed = true }
+    func say(_ m: EngineMessage) { event(.message(m)) }
+    func end(_ code: Int32) { event(.ended(code)) }
+
+    /// Writes a good result and ends.
+    func succeed() throws {
+        let t = Transcript(recording: request.recording!, revision: request.revision!, job: request.job!, models: "test", createdAt: Date(),
+                           duration: 1, partial: false, warnings: [], lines: [])
+        try JSON.encoder.encode(t).write(to: request.output!)
+        say(.init(done: true))
+        end(0)
+    }
+}

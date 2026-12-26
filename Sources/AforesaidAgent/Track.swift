@@ -3,9 +3,83 @@ import AVFoundation
 import CoreAudio
 import Synchronization
 
+/// The moment after which nothing is written. Set at once from any thread, however much is still waiting for the disk.
+final class Cutoff: Sendable {
+    private let end = Mutex(Double.infinity)
+    var at: Double { end.withLock { $0 } }
+    /// Leaves out all sound after `at`, until this is called again with `.infinity`.
+    func set(_ at: Double) { end.withLock { $0 = at } }
+}
+
 /// Records one Core Audio device to 16-bit CAF files. A new file starts whenever the device is reopened.
-/// The audio thread only copies samples. Everything else, including the disk, happens on the track's own queue.
+/// Opening and closing belong to the recorder; the files belong to `TrackWriter`.
 final class Track {
+    private let name: String
+    private let folder: URL
+    private let origin: Double
+    private let writer: TrackWriter
+    private var device = AudioObjectID(0)
+    private var procID: AudioDeviceIOProcID?
+    private var ring: SampleRing?
+    private var lostBefore = 0
+    private var part = 0
+
+    init(name: String, folder: URL, log: LineLog, origin: Double, cutoff: Cutoff) {
+        self.name = name
+        self.folder = folder
+        self.origin = origin
+        writer = TrackWriter(name: name, log: log, cutoff: cutoff)
+    }
+
+    var isOpen: Bool { procID != nil }
+
+    func open(_ device: AudioObjectID, format: AudioStreamBasicDescription, label: String) throws {
+        close()
+        let rate = format.mSampleRate
+        guard rate > 0, format.mFormatID == kAudioFormatLinearPCM, format.mFormatFlags & kAudioFormatFlagIsFloat != 0,
+              format.mBitsPerChannel == 32
+        else { throw AudioError(step: "Reading the \(name) format", status: kAudioDeviceUnsupportedFormatError) }
+
+        part += 1
+        // Half a minute. If the disk cannot keep up for longer than that, sound is lost.
+        let ring = SampleRing(frames: Int(rate * 30), buffers: 16384), origin = origin
+        try writer.start(folder.appendingPathComponent(String(format: "%@-%02d.caf", name, part)), rate: rate, device: label, ring)
+        self.ring = ring
+        var newProc: AudioDeviceIOProcID?
+        do {
+            // Without a queue, macOS calls this directly on its audio thread. See `SampleRing.put` for what that allows.
+            try check(AudioDeviceCreateIOProcIDWithBlock(&newProc, device, nil) { @Sendable _, input, time, _, _ in
+                let known = time.pointee.mFlags.contains(.hostTimeValid)
+                ring.put(input, at: known ? Double(AudioConvertHostTimeToNanos(time.pointee.mHostTime)) / 1e9 - origin : nil)
+            }, "Creating the \(name) reader")
+            self.device = device
+            procID = newProc
+            try check(AudioDeviceStart(device, newProc), "Starting the \(name) track")
+        } catch { close(); throw error }
+    }
+
+    func close() {
+        if let procID {
+            AudioDeviceStop(device, procID)
+            AudioDeviceDestroyIOProcID(device, procID)
+        }
+        procID = nil
+        writer.finish()
+        lostBefore += ring?.lost ?? 0
+        ring = nil
+    }
+
+    /// Reads the levels, and resets the peak if asked, so that it describes only the time since the last call.
+    func readLevel(reset: Bool = false) -> TrackWriter.Level { writer.readLevel(reset: reset) }
+
+    /// Why writing stopped, if it did.
+    var failure: String? { writer.failure }
+    var lostBuffers: Int { lostBefore + (ring?.lost ?? 0) }
+}
+
+/// Writes the sound of one track to disk and notes in `timing.jsonl` where it belongs in time. An actor on a queue of its
+/// own, because writing can block and must not hold up anything else.
+actor TrackWriter {
     struct Level {
         var peak: Float = 0
         var buffers = 0
@@ -16,131 +90,91 @@ final class Track {
         var heardSinceOpen = false
     }
 
-    let name: String
-    private let folder: URL
+    private let name: String
     private let log: LineLog
-    private let origin: Double
-    /// Buffers waiting for the disk. More than this many (about half a minute) means the disk cannot keep up.
-    private let waiting = Atomic<Int>(0)
-    private let most = 3000
-    private let lost = Atomic<Int>(0)
-    private let queue: DispatchQueue
+    private let cutoff: Cutoff
+    private nonisolated let queue: DispatchSerialQueue
+    nonisolated var unownedExecutor: UnownedSerialExecutor { queue.asUnownedSerialExecutor() }
 
-    private var device = AudioObjectID(0)
-    private var procID: AudioDeviceIOProcID?
-    private var part = 0
-
-    // Used on `queue` only.
+    private var ring: SampleRing?
+    private var timer: DispatchSourceTimer?
     private var file: AVAudioFile?
     private var fileName = ""
-    private var generation = 0
     private var clock = TrackClock()
     private var level = Level()
     private var failed: String?
-    /// Nothing after this moment is written. Set at once from any thread, however much is still waiting for the disk.
-    private let cutoff = Mutex(Double.infinity)
 
-    init(name: String, folder: URL, log: LineLog, origin: Double) {
+    init(name: String, log: LineLog, cutoff: Cutoff) {
         self.name = name
-        self.folder = folder
         self.log = log
-        self.origin = origin
-        queue = DispatchQueue(label: "aforesaid.track.\(name)", qos: .userInitiated)
+        self.cutoff = cutoff
+        queue = DispatchSerialQueue(label: "aforesaid.track.\(name)", qos: .userInitiated)
     }
 
-    var isOpen: Bool { procID != nil }
+    private nonisolated func sync<T: Sendable>(_ work: (isolated TrackWriter) throws -> T) rethrows -> T {
+        try queue.sync { try assumeIsolated(work) }
+    }
 
-    func open(_ device: AudioObjectID, format: AudioStreamBasicDescription, label: String) throws {
-        close()
-        let rate = format.mSampleRate
-        guard rate > 0, format.mFormatID == kAudioFormatLinearPCM, format.mFormatFlags & kAudioFormatFlagIsFloat != 0,
-              format.mBitsPerChannel == 32,
-              let mono = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: rate, channels: 1, interleaved: false)
-        else { throw AudioError(step: "Reading the \(name) format", status: kAudioDeviceUnsupportedFormatError) }
+    // MARK: For the recorder
 
-        part += 1
-        let url = folder.appendingPathComponent(String(format: "%@-%02d.caf", name, part))
-        let new = try AVAudioFile(forWriting: url, settings: [
+    /// Begins a new file with the sound that arrives in `ring`.
+    nonisolated func start(_ url: URL, rate: Double, device: String, _ ring: SampleRing) throws {
+        try sync { try $0.begin(url, rate, device, ring) }
+    }
+
+    /// Writes what is still waiting and completes the file.
+    nonisolated func finish() { sync { $0.end() } }
+
+    nonisolated func readLevel(reset: Bool) -> Level {
+        sync {
+            $0.drain()
+            defer { if reset { $0.level.peak = 0 } }
+            return $0.level
+        }
+    }
+
+    nonisolated var failure: String? { sync { $0.failed } }
+
+    // MARK: On the queue
+
+    private func begin(_ url: URL, _ rate: Double, _ device: String, _ ring: SampleRing) throws {
+        end()
+        file = try AVAudioFile(forWriting: url, settings: [
             AVFormatIDKey: kAudioFormatLinearPCM, AVSampleRateKey: rate, AVNumberOfChannelsKey: 1,
             AVLinearPCMBitDepthKey: 16, AVLinearPCMIsFloatKey: false, AVLinearPCMIsBigEndianKey: false,
         ], commonFormat: .pcmFormatFloat32, interleaved: false)
         chmod(url.path, 0o600)
-        log.write("file", ["track": name, "file": url.lastPathComponent, "rate": rate, "device": label])
-        let current: Int = queue.sync {
-            file = new
-            fileName = url.lastPathComponent
-            clock.newFile()
-            level.heardSinceOpen = false
-            generation += 1
-            return generation
-        }
-        var newProc: AudioDeviceIOProcID?
-        try check(AudioDeviceCreateIOProcIDWithBlock(&newProc, device, nil) { [weak self] _, input, time, _, _ in
-            // Whatever is left out here shows up as a gap, because the next buffer then comes later than expected.
-            guard let self else { return }
-            guard time.pointee.mFlags.contains(.hostTimeValid), self.waiting.load(ordering: .relaxed) < self.most else {
-                self.lost.add(1, ordering: .relaxed)
-                return
-            }
-            guard let samples = Self.mono(input) else {
-                if UnsafeMutableAudioBufferListPointer(UnsafeMutablePointer(mutating: input)).contains(where: { $0.mDataByteSize > 0 }) { self.lost.add(1, ordering: .relaxed) }
-                return
-            }
-            let at = Double(AudioConvertHostTimeToNanos(time.pointee.mHostTime)) / 1e9
-            self.waiting.add(1, ordering: .relaxed)
-            self.queue.async {
-                self.write(samples, format: mono, at: at - self.origin, generation: current)
-                self.waiting.subtract(1, ordering: .relaxed)
-            }
-        }, "Creating the \(name) reader")
-        self.device = device
-        procID = newProc
-        do { try check(AudioDeviceStart(device, newProc), "Starting the \(name) track") } catch { close(); throw error }
+        fileName = url.lastPathComponent
+        log.write("file", ["track": name, "file": fileName, "rate": rate, "device": device])
+        clock.newFile()
+        level.heardSinceOpen = false
+        self.ring = ring
+        // The audio thread must not wake anyone, so this looks for new sound by itself.
+        let t = DispatchSource.makeTimerSource(queue: queue)
+        t.schedule(deadline: .now() + 0.1, repeating: 0.1, leeway: .milliseconds(20))
+        t.setEventHandler { @Sendable [weak self] in self?.assumeIsolated { $0.drain() } }
+        t.resume()
+        timer = t
     }
 
-    /// Leaves out all sound after `end`, until this is called again with `.infinity`.
-    func cut(at end: Double) { cutoff.withLock { $0 = end } }
-
-    func close() {
-        if let procID {
-            AudioDeviceStop(device, procID)
-            AudioDeviceDestroyIOProcID(device, procID)
-        }
-        procID = nil
-        queue.sync { file = nil; generation += 1 }
+    private func end() {
+        timer?.cancel()
+        timer = nil
+        drain()
+        ring = nil
+        file?.close()
+        file = nil
     }
 
-    /// Reads the levels, and resets the peak if asked, so that it describes only the time since the last call.
-    func readLevel(reset: Bool = false) -> Level {
-        queue.sync { defer { if reset { level.peak = 0 } }; return level }
+    private func drain() {
+        while let (at, samples) = ring?.take() { write(samples, at: at) }
     }
 
-    /// Why writing stopped, if it did.
-    var failure: String? { queue.sync { failed } }
-    var lostBuffers: Int { lost.load(ordering: .relaxed) }
-
-    private static func mono(_ input: UnsafePointer<AudioBufferList>) -> [Float]? {
-        // One entry per channel, whether the device keeps channels mixed together or in separate buffers.
-        var channels: [(start: UnsafeMutablePointer<Float>, step: Int, frames: Int)] = []
-        for buffer in UnsafeMutableAudioBufferListPointer(UnsafeMutablePointer(mutating: input)) {
-            guard let data = buffer.mData, buffer.mNumberChannels > 0 else { continue }
-            let step = Int(buffer.mNumberChannels), start = data.assumingMemoryBound(to: Float.self)
-            let frames = Int(buffer.mDataByteSize) / MemoryLayout<Float>.size / step
-            for c in 0..<step { channels.append((start + c, step, frames)) }
-        }
-        guard let first = channels.first, first.frames > 0 else { return nil }
-        // Two channels are a stereo pair. With more, the first one is a real microphone and the rest may be anything.
-        if channels.count == 2, channels[1].frames == first.frames {
-            let second = channels[1]
-            return (0..<first.frames).map { (first.start[$0 * first.step] + second.start[$0 * second.step]) / 2 }
-        }
-        return (0..<first.frames).map { first.start[$0 * first.step] }
-    }
-
-    private func write(_ all: [Float], format: AVAudioFormat, at: Double, generation: Int) {
-        let samples = all.prefix(max(0, Int(min(Double(all.count), (cutoff.withLock { $0 } - at) * format.sampleRate))))
-        guard generation == self.generation, failed == nil, let file, !samples.isEmpty,
-              let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(samples.count)) else { return }
+    private func write(_ all: [Float], at: Double) {
+        guard failed == nil, let file else { return }
+        let format = file.processingFormat
+        let samples = all.prefix(max(0, Int(min(Double(all.count), (cutoff.at - at) * format.sampleRate))))
+        guard !samples.isEmpty, let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(samples.count)) else { return }
         buffer.frameLength = AVAudioFrameCount(samples.count)
         samples.withUnsafeBufferPointer { buffer.floatChannelData![0].update(from: $0.baseAddress!, count: samples.count) }
         do { try file.write(from: buffer) } catch {
@@ -148,6 +182,7 @@ final class Track {
             failed = error.localizedDescription
             self.file = nil
             log.write("write_error", ["track": name, "error": error.localizedDescription])
+            Log.sound.error("Writing stopped: \(Log.kind(error), privacy: .public)")
             return
         }
         for event in clock.add(frames: samples.count, rate: format.sampleRate, at: at) {

@@ -1,0 +1,172 @@
+import AforesaidCore
+import Foundation
+import Testing
+@testable import AforesaidAgent
+
+@MainActor @Suite struct ControllerTests {
+    @Test func aCallIsRecordedUntilItEnds() throws {
+        let d = try Desk()
+        d.calls = ["teams"]
+        d.pass(1)
+        #expect(d.recorders.first?.source.programs == ["com.microsoft.teams2"])
+        #expect(try d.store.find("current").app == "teams")
+        d.calls = []
+        d.pass(20)
+        #expect(d.recorders[0].isStopping)
+        d.recorders[0].finish()
+        let m = try d.store.find("latest")
+        #expect(m.state == .recorded && m.stoppedBecause == "the call ended" && m.heardRemote)
+    }
+
+    @Test func aSlowStopDoesNotDelayTheNextRecording() throws {
+        let d = try Desk()
+        let first = try d.controller.start().id
+        d.controller.stop(first)
+        let second = try d.controller.start().id
+        #expect(d.recorders.count == 2)
+        d.recorders[0].finish()
+        #expect(try d.store.find(first).state == .recorded)
+        #expect(try d.store.find(second).state == .recording)
+        #expect(d.controller.status.recording?.id == second)
+    }
+
+    @Test func aCommandForAnOldRecordingDoesNotTouchTheNewOne() throws {
+        let d = try Desk()
+        let old = try d.record(), new = try d.controller.start().id
+        var refused = false
+        d.controller.stop(old, discard: true) { if case .failure = $0 { refused = true } }
+        #expect(refused)
+        #expect(throws: (any Error).self) { try d.controller.setPaused(old, true) }
+        #expect(!d.recorders[1].isStopping && !d.recorders[1].pauseWanted)
+        #expect(d.controller.status.recording?.id == new)
+    }
+
+    @Test func discardLeavesNothing() throws {
+        let d = try Desk()
+        let id = try d.controller.start().id
+        d.controller.stop(id, discard: true)
+        d.recorders[0].finish()
+        #expect(try d.store.list().isEmpty)
+        #expect(!FileManager.default.fileExists(atPath: d.store.folder(id).path))
+        #expect(d.engines.isEmpty)
+    }
+
+    @Test func sleepEndsTheRecordingAndWakingStartsANewOne() throws {
+        let d = try Desk()
+        d.calls = ["teams"]
+        d.pass(1)
+        d.controller.willSleep()
+        #expect(d.recorders[0].isStopping)
+        d.pass(5)  // the Mac takes a moment to fall asleep
+        #expect(d.recorders.count == 1)
+        d.recorders[0].finish()
+        #expect(try d.store.find("latest").stoppedBecause == "the Mac went to sleep")
+        d.controller.didWake()
+        d.pass(1)
+        #expect(d.recorders.count == 2)
+    }
+
+    @Test func aPausedCallIsNotRecordedAfterWaking() throws {
+        let d = try Desk()
+        d.calls = ["teams"]
+        d.pass(1)
+        try d.controller.setPaused(try d.store.find("current").id, true)
+        d.controller.willSleep()
+        d.recorders[0].finish()
+        d.controller.didWake()
+        d.pass(5)
+        #expect(d.recorders.count == 1)
+    }
+
+    @Test func aRecordingThatCannotBeSavedIsSavedLater() throws {
+        let d = try Desk()
+        let id = try d.controller.start().id, folder = d.store.folder(id).path
+        d.controller.stop(id)
+        #expect(chmod(folder, 0o500) == 0)
+        d.recorders[0].finish()
+        #expect(chmod(folder, 0o700) == 0)
+        #expect(try d.store.find(id).state == .recording)
+        #expect(d.engines.isEmpty)
+        d.pass(10)
+        #expect(try d.store.find(id).state == .recorded)
+        #expect(d.engines.count == 1)
+    }
+
+    @Test func aFullDiskEndsTheRecordingAndDoesNotRestartIt() throws {
+        let d = try Desk()
+        d.calls = ["teams"]
+        d.pass(1)
+        d.recorders[0].snapshot.failure = "disk full"
+        d.pass(1)
+        d.recorders[0].finish()
+        d.pass(30)
+        #expect(d.recorders.count == 1)
+        #expect(try d.store.find("latest").incomplete == true)
+    }
+
+    @Test func aCallThatSeemsOverEndsOnce() throws {
+        let d = try Desk()
+        try d.controller.setApp(.init(id: "iphone", automatic: true))
+        d.calls = ["iphone"]
+        d.pass(3)
+        #expect(d.recorders[0].source.uncertain)
+        d.calls = []
+        d.oneSided = ["iphone"]
+        d.pass(30)
+        #expect(!d.recorders[0].isStopping)
+        d.recorders[0].snapshot.oneSided = 1800
+        d.pass(1)
+        #expect(d.recorders[0].isStopping)
+        d.recorders[0].finish()
+        d.pass(30)
+        #expect(d.recorders.count == 1)
+    }
+
+    @Test func eachWarningIsToldOnce() throws {
+        let d = try Desk()
+        _ = try d.controller.start()
+        d.recorders[0].snapshot.warnings = ["Is it muted?"]
+        d.pass(5)
+        #expect(d.told.filter { $0 == "Check the recording" }.count == 1)
+    }
+
+    @Test func nothingIsRecordedWithoutPermissionOrSpace() throws {
+        let d = try Desk()
+        d.microphone = false
+        #expect(throws: (any Error).self) { try d.controller.start() }
+        d.microphone = nil
+        #expect(throws: (any Error).self) { try d.controller.start() }
+        d.microphone = true
+        d.free = 1000
+        #expect(throws: (any Error).self) { try d.controller.start() }
+        #expect(d.recorders.isEmpty)
+        #expect(try d.store.list().isEmpty)
+    }
+
+    @Test func quittingWaitsForAllFiles() throws {
+        let d = try Desk()
+        let first = try d.controller.start().id
+        d.controller.stop(first)
+        _ = try d.controller.start()
+        var done = false
+        d.controller.finishBeforeQuitting { done = true }
+        #expect(d.recorders[1].isStopping)
+        d.recorders[0].finish()
+        #expect(!done)
+        d.recorders[1].finish()
+        #expect(done)
+        #expect(throws: (any Error).self) { try d.controller.start() }
+        #expect(d.engines.isEmpty)
+    }
+
+    @Test func aCrashKeepsTheRecording() throws {
+        let d = try Desk()
+        let id = try d.controller.start().id
+        try d.restart()
+        #expect(try d.store.find(id).state == .interrupted)
+        #expect(d.state(id) == .queued)
+        d.pass(1)
+        #expect(d.engines.first?.request.recording == id)
+        #expect(d.engines.first?.request.incomplete == true)
+    }
+}

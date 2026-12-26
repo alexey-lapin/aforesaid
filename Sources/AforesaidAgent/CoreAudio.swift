@@ -139,10 +139,10 @@ final class AppTap {
 final class AudioWatcher {
     private var stops: [() -> Void] = []
 
-    init(_ object: AudioObjectID, _ selectors: [AudioObjectPropertySelector], queue: DispatchQueue, _ changed: @escaping () -> Void) {
+    init(_ object: AudioObjectID, _ selectors: [AudioObjectPropertySelector], queue: DispatchQueue, _ changed: @escaping @Sendable () -> Void) {
         for selector in selectors {
             var a = address(selector)
-            let block: AudioObjectPropertyListenerBlock = { _, _ in changed() }
+            let block: AudioObjectPropertyListenerBlock = { @Sendable _, _ in changed() }
             if AudioObjectAddPropertyListenerBlock(object, &a, queue, block) == noErr {
                 stops.append { var a = address(selector); AudioObjectRemovePropertyListenerBlock(object, &a, queue, block) }
             }

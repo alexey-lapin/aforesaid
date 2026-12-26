@@ -70,6 +70,7 @@ struct Marker {
 }
 
 func programPath(_ pid: pid_t) -> String? {
-    var path = [CChar](repeating: 0, count: 4096)
-    return proc_pidpath(pid, &path, UInt32(path.count)) > 0 ? String(cString: path) : nil
+    var path = [UInt8](repeating: 0, count: 4096)
+    let length = proc_pidpath(pid, &path, UInt32(path.count))
+    return length > 0 ? String(decoding: path.prefix(Int(length)), as: UTF8.self) : nil
 }

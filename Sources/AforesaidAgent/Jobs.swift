@@ -2,7 +2,8 @@ import AforesaidCore
 import Foundation
 
 /// Makes transcripts, one at a time, in a separate program. Recording always goes first: when a call begins, the running
-/// transcript is dropped and made again later from the original audio. Main queue only.
+/// transcript is dropped and made again later from the original audio.
+@MainActor
 final class Jobs {
     private let store: Store
     private let mayRun: () -> Bool
@@ -12,19 +13,15 @@ final class Jobs {
     private struct Running {
         /// What becomes of the recording instead of a finished transcript. Saved at once, not when the program has ended.
         enum Intent { case finish, again, cancel }
-        var process: Process
-        var input: Pipe
+        var run: (any EngineRun)?
         var recording: String?  // nil while checking or downloading models
         var job: String
         var output: URL
         var last = EngineMessage()
-        var buffer = Data()
         var intent = Intent.finish
         /// Called once nothing touches the recording any more.
         var waiters: [() -> Void] = []
-        var lastSign = ProcessInfo.processInfo.systemUptime
-        var exit: Int32?
-        var outputEnded = false
+        var lastSign: Double
         var publishing = false
     }
     private var running: Running?
@@ -35,14 +32,17 @@ final class Jobs {
     private var quitting = false
     private let background = DispatchQueue(label: "aforesaid.jobs", qos: .utility)
 
-    init(store: Store, mayRun: @escaping () -> Bool) { self.store = store; self.mayRun = mayRun }
+    private let launchEngine: EngineLaunch?
+    private let clock: () -> Double
+
+    init(store: Store, engine: EngineLaunch?, clock: @escaping () -> Double, mayRun: @escaping () -> Bool) {
+        self.store = store
+        launchEngine = engine
+        self.clock = clock
+        self.mayRun = mayRun
+    }
 
     // MARK: State
-
-    private var engine: URL? {
-        let url = Bundle.main.bundleURL.appendingPathComponent("Contents/Helpers/aforesaid-engine")
-        return FileManager.default.isExecutableFile(atPath: url.path) ? url : nil
-    }
 
     var status: AgentStatus.Work {
         let downloading = wantsDownload || running != nil && running!.recording == nil
@@ -119,7 +119,7 @@ final class Jobs {
 
     /// Also checks and repairs models that are already there.
     func download() throws {
-        guard engine != nil else { throw APIError("This build of Aforesaid cannot make transcripts.") }
+        guard launchEngine != nil else { throw APIError("This build of Aforesaid cannot make transcripts.") }
         downloadProblem = nil
         guard running == nil || running!.recording != nil else { return }
         wantsDownload = true
@@ -133,13 +133,13 @@ final class Jobs {
     func quit() {
         quitting = true
         again()
-        try? running?.input.fileHandleForWriting.close()
+        if running?.recording == nil { running?.run?.stop() }
     }
 
     /// Drops the running transcript and puts it back in the queue, unless it was already cancelled.
     private func again() {
         guard let r = running, let id = r.recording, r.intent == .finish, !r.publishing else { return }
-        try? change(id) { $0.state = .queued }  // if this fails, it still says "running", which the next start puts right
+        note(id) { $0.state = .queued }  // if this fails, it still says "running", which the next start puts right
         queue.insert(id, at: 0)
         stop(.again)
     }
@@ -148,10 +148,10 @@ final class Jobs {
 
     /// Starts the next piece of work if there is any and nothing speaks against it.
     func run() {
-        guard running == nil, !quitting, let engine else { return }
+        guard running == nil, !quitting, let launchEngine else { return }
         if wantsDownload {
             wantsDownload = false
-            return launch(engine, nil, EngineRequest(work: .download, models: store.models), UUID().uuidString, store.work)
+            return launch(launchEngine, nil, EngineRequest(work: .download, models: store.models), UUID().uuidString, store.work)
         }
         guard mayRun(), !queue.isEmpty, store.hasModels else { return }
         let id = queue.removeFirst(), job = UUID().uuidString, output = store.work.appendingPathComponent(job + ".json")
@@ -161,84 +161,46 @@ final class Jobs {
             let m = try store.find(id)
             let request = EngineRequest(work: .transcribe, models: store.models, folder: store.folder(id), output: output, recording: id,
                                         revision: (store.transcripts(id).last ?? 0) + 1, job: job, incomplete: m.incomplete)
-            launch(engine, id, request, job, output)
-        } catch { try? change(id) { $0.state = .failed; $0.problem = error.localizedDescription } }
+            launch(launchEngine, id, request, job, output)
+        } catch { note(id) { $0.state = .failed; $0.problem = error.localizedDescription } }
     }
 
-    private func launch(_ engine: URL, _ recording: String?, _ request: EngineRequest, _ job: String, _ output: URL) {
-        let p = Process(), input = Pipe(), out = Pipe()
-        p.executableURL = engine
-        p.environment = ["HOME": NSHomeDirectory(), "TMPDIR": NSTemporaryDirectory()]
-        p.currentDirectoryURL = URL(fileURLWithPath: "/")
-        p.qualityOfService = .utility
-        p.standardInput = input
-        p.standardOutput = out
-        p.standardError = FileHandle.nullDevice
-        running = Running(process: p, input: input, recording: recording, job: job, output: output)
-        out.fileHandleForReading.readabilityHandler = { h in
-            let data = h.availableData
-            if data.isEmpty { h.readabilityHandler = nil }
-            DispatchQueue.main.async { data.isEmpty ? self.outputEnded(job) : self.receive(data, job) }
-        }
-        p.terminationHandler = { p in DispatchQueue.main.async { self.exited(job, p.terminationStatus) } }
-        do {
-            try p.run()
-            let e = JSONEncoder()
-            e.outputFormatting = .withoutEscapingSlashes
-            try input.fileHandleForWriting.write(contentsOf: try e.encode(request) + Data("\n".utf8))
-        } catch {
-            // Without its request it would wait forever.
-            running?.last.error = "The transcription program could not be started: \(error.localizedDescription)"
-            if p.isRunning { p.terminate() } else { running?.outputEnded = true; exited(job, -1) }
+    private func launch(_ start: EngineLaunch, _ recording: String?, _ request: EngineRequest, _ job: String, _ output: URL) {
+        running = Running(recording: recording, job: job, output: output, lastSign: clock())
+        Log.transcripts.info("Engine starts: \(request.work.rawValue, privacy: .public)")
+        do { running!.run = try start(request) { [weak self] in self?.heard($0, job) } } catch {
+            running!.last.error = "The transcription program could not be started: \(error.localizedDescription)"
+            ended(-1)
         }
     }
 
-    private func receive(_ data: Data, _ job: String) {
+    /// An event of an older run must not touch the current one.
+    private func heard(_ event: EngineEvent, _ job: String) {
         guard running?.job == job else { return }
-        running!.buffer.append(data)
-        while let end = running!.buffer.firstIndex(of: 0x0A) {
-            let line = running!.buffer[..<end]
-            running!.buffer = Data(running!.buffer[(end + 1)...])
-            if let m = try? JSONDecoder().decode(EngineMessage.self, from: line) {
-                running!.last = m
-                running!.lastSign = ProcessInfo.processInfo.systemUptime
-            }
+        switch event {
+        case .message(let m): running!.last = m; running!.lastSign = clock()
+        case .ended(let code): ended(code)
         }
     }
 
-    /// Closing its input tells the engine to stop. If it does not, it is killed.
     private func stop(_ intent: Running.Intent) {
         guard let r = running, !r.publishing else { return }
         running!.intent = intent
-        try? r.input.fileHandleForWriting.close()
-        DispatchQueue.main.asyncAfter(deadline: .now() + 3) { if r.process.isRunning { kill(r.process.processIdentifier, SIGKILL) } }
+        r.run?.stop()
     }
 
     /// Once a second. A program that shows no progress for a long time is stuck, and must not block everything after it.
     func watch() {
-        guard let r = running, !r.publishing, r.exit == nil, r.process.isRunning else { return }
-        let patience = r.recording == nil ? 1800.0 : 600
-        guard ProcessInfo.processInfo.systemUptime - r.lastSign > patience else { return }
+        guard let r = running, !r.publishing else { return }
+        guard clock() - r.lastSign > (r.recording == nil ? 1800 : 600) else { return }
         running!.last.error = "The transcription program got stuck."
-        kill(r.process.processIdentifier, SIGKILL)
+        Log.transcripts.error("Engine is stuck")
+        r.run?.kill()
     }
 
-    private func outputEnded(_ job: String) {
-        guard running?.job == job else { return }
-        running!.outputEnded = true
-        finishIfComplete(job)
-    }
-
-    private func exited(_ job: String, _ code: Int32) {
-        guard running?.job == job else { return }
-        running!.exit = code
-        finishIfComplete(job)
-        // The output normally ends with the program. Do not wait forever if it does not.
-        DispatchQueue.main.asyncAfter(deadline: .now() + 5) { [self] in if running?.job == job { outputEnded(job) } }
-    }
-
-    private func finishIfComplete(_ job: String) {
-        guard let r = running, r.job == job, let code = r.exit, r.outputEnded, !r.publishing else { return }
+    private func ended(_ code: Int32) {
+        guard let r = running, !r.publishing else { return }
+        Log.transcripts.info("Engine ended with code \(code)")
         let problem = r.last.error ?? (r.last.done == true && code == 0 ? nil : "The transcription program stopped unexpectedly.")
         guard let id = r.recording else {
             downloadProblem = problem
@@ -249,25 +211,28 @@ final class Jobs {
         if let problem { return failed(id, problem) }
         // Reading and writing the result can take a moment, and a call may begin meanwhile.
         running!.publishing = true
-        background.async { [self] in
-            let result = Result { try store.publish(r.output, recording: id, job: job) }
-            DispatchQueue.main.async { [self] in
-                switch result {
-                case .success(let t):
-                    try? change(id) { $0 = .init(state: .done, revision: t.revision) }
-                    notify("Transcript ready", (try? store.find(id))?.title ?? id)
-                    end()
-                case .failure(let e):
-                    if running?.intent == .cancel { try? change(id) { $0.state = .cancelled }; end() } else { failed(id, e.localizedDescription) }
-                }
-            }
+        background.async { [store, output = r.output, job = r.job] in
+            let result = Result { try store.publish(output, recording: id, job: job) }
+            DispatchQueue.main.async { self.published(result, id) }
+        }
+    }
+
+    private func published(_ result: Result<Transcript, any Error>, _ id: String) {
+        switch result {
+        case .success(let t):
+            note(id) { $0 = .init(state: .done, revision: t.revision) }
+            notify("Transcript ready", (try? store.find(id))?.title ?? id)
+            end()
+        case .failure(let e):
+            if running?.intent == .cancel { note(id) { $0.state = .cancelled }; end() } else { failed(id, e.localizedDescription) }
         }
     }
 
     /// Once more in case it was bad luck, then it is left to the user. An older transcript stays.
     private func failed(_ id: String, _ problem: String) {
         var again = false
-        try? change(id) {
+        Log.transcripts.error("No transcript this time")
+        note(id) {
             $0.failures = ($0.failures ?? 0) + 1
             again = $0.failures! < 2
             $0.state = again ? .queued : .failed
@@ -280,10 +245,15 @@ final class Jobs {
     private func end() {
         guard let r = running else { return }
         running = nil
-        try? FileManager.default.removeItem(at: r.output)
+        try? FileManager.default.removeItem(at: r.output)  // normally moved away already
         r.waiters.forEach { $0() }
         run()
         onChange()
+    }
+
+    /// For changes that must not hold up the work. If one is lost, the next start puts it right.
+    private func note(_ id: String, _ work: (inout Recording.Processing) -> Void) {
+        attempt(Log.transcripts, "Noting the state of a transcript") { try change(id, work) }
     }
 
     private func change(_ id: String, _ work: (inout Recording.Processing) -> Void) throws {

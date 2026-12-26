@@ -1,12 +1,13 @@
 import AforesaidCore
 import AVFoundation
 import CoreAudio
+import Synchronization
 
 /// Records the microphone and the programs of one call for one recording. It does not know which call apps exist.
-/// All work happens on its own queue, so a slow stop never delays the next recording.
-final class Recorder {
+/// An actor on a queue of its own, because opening devices can block and a slow stop must never delay the next recording.
+actor Recorder: RecordingRun {
     /// What to record besides the microphone.
-    struct Source {
+    struct Source: Sendable {
         var name: String
         var programs: [String]
         /// A call is known to be running, so missing sound is a problem rather than normal.
@@ -15,7 +16,7 @@ final class Recorder {
         var uncertain: Bool
     }
 
-    struct Snapshot {
+    struct Snapshot: Sendable {
         var started = false
         var paused = false
         var micReceiving = false
@@ -39,7 +40,8 @@ final class Recorder {
     }
 
     private let source: Source
-    private let queue = DispatchQueue(label: "aforesaid.recorder", qos: .userInitiated)
+    private nonisolated let queue = DispatchSerialQueue(label: "aforesaid.recorder", qos: .userInitiated)
+    nonisolated var unownedExecutor: UnownedSerialExecutor { queue.asUnownedSerialExecutor() }
     private let log: LineLog
     private let origin: Double
     private let mic: Track
@@ -66,26 +68,29 @@ final class Recorder {
     private var lastRemoteSound: Double
     private var warned: Set<String> = []
 
-    private let lock = NSLock()
-    private var shared = Snapshot()
-    private var stopping = false
-    /// Counts pause and resume requests, so that a late resume cannot undo a newer pause.
-    private var request = 0
-    private var wanted = false
-    /// The user's last wish, which counts from the moment it is made, even while the devices are still closing.
-    var pauseWanted: Bool { lock.withLock { wanted } }
-    var snapshot: Snapshot { lock.withLock { shared } }
-    private var stopped: Bool { lock.withLock { stopping } }
+    /// Shared with the controller, which must never wait for a device.
+    private struct Control {
+        var snapshot = Snapshot()
+        var stopping = false
+        /// Counts pause and resume requests, so that a late resume cannot undo a newer pause.
+        var request = 0
+        var pauseWanted = false
+    }
+    private let control = Mutex(Control())
+    private let cutoff = Cutoff()
+    nonisolated var pauseWanted: Bool { control.withLock { $0.pauseWanted } }
+    nonisolated var snapshot: Snapshot { control.withLock { $0.snapshot } }
+    private var stopped: Bool { control.withLock { $0.stopping } }
 
     init(folder: URL, source: Source) throws {
         self.source = source
         origin = now()
         lastRemoteSound = origin
         log = try LineLog(folder.appendingPathComponent("timing.jsonl"))
-        mic = Track(name: "mic", folder: folder, log: log, origin: origin)
-        remote = Track(name: "remote", folder: folder, log: log, origin: origin)
+        mic = Track(name: "mic", folder: folder, log: log, origin: origin, cutoff: cutoff)
+        remote = Track(name: "remote", folder: folder, log: log, origin: origin, cutoff: cutoff)
         log.write("clock", ["at": 0, "wall": Date().timeIntervalSince1970])
-        queue.async { self.begin() }
+        queue.async { self.assumeIsolated { $0.begin() } }
     }
 
     // MARK: Control
@@ -93,63 +98,70 @@ final class Recorder {
     private func begin() {
         guard !stopped else { return }
         watcher = AudioWatcher(system, [kAudioHardwarePropertyDefaultInputDevice, kAudioHardwarePropertyDefaultOutputDevice,
-                                kAudioHardwarePropertyProcessObjectList], queue: queue) { [weak self] in self?.planRefresh() }
+                                kAudioHardwarePropertyProcessObjectList], queue: queue) { [weak self] in self?.assumeIsolated { $0.planRefresh() } }
         output = deviceName(defaultDevice(input: false))
         openBoth()
         let t = DispatchSource.makeTimerSource(queue: queue)
         t.schedule(deadline: .now() + 1, repeating: 1)
-        t.setEventHandler { [weak self] in self?.tick() }
+        t.setEventHandler { @Sendable [weak self] in self?.assumeIsolated { $0.tick() } }
         t.resume()
         timer = t
     }
 
-    /// `done` is called on the main queue once nothing is being recorded any more, or recording has begun again.
-    func setPaused(_ pause: Bool, _ done: @escaping () -> Void) {
+    nonisolated func setPaused(_ pause: Bool, _ done: @escaping @MainActor @Sendable () -> Void) {
         let end = now() - origin
-        let mine = lock.withLock {
-            request += 1
-            wanted = pause
-            if pause { cut(at: end) }
-            return request
+        let mine = control.withLock {
+            $0.request += 1
+            $0.pauseWanted = pause
+            if pause { cutoff.set(end) }
+            return $0.request
         }
         queue.async {
-            let allowed = self.lock.withLock {
-                guard !self.stopping, pause || self.request == mine else { return false }
-                if !pause, self.paused { self.cut(at: .infinity) }
-                return true
-            }
-            if self.paused != pause, allowed {
-                self.paused = pause
-                if pause {
-                    self.closeBoth(at: end)
-                    self.log.write("paused", ["at": end])
-                } else {
-                    self.event("resumed")
-                    self.openBoth()
-                }
-                self.publish()
-            }
-            DispatchQueue.main.async(execute: done)
+            self.assumeIsolated { $0.carryOut(pause, mine, end) }
+            DispatchQueue.main.async { done() }
         }
     }
 
+    private func carryOut(_ pause: Bool, _ mine: Int, _ end: Double) {
+        let resuming = !pause && paused
+        let allowed = control.withLock {
+            guard !$0.stopping, pause || $0.request == mine else { return false }
+            if resuming { cutoff.set(.infinity) }
+            return true
+        }
+        guard paused != pause, allowed else { return }
+        paused = pause
+        if pause {
+            closeBoth(at: end)
+            log.write("paused", ["at": end])
+        } else {
+            event("resumed")
+            openBoth()
+        }
+        publish()
+    }
+
     /// Both tracks end at the moment of this call, even if closing them takes longer.
-    func stop(_ done: @escaping (Snapshot) -> Void) {
+    nonisolated func stop(_ done: @escaping @MainActor @Sendable (Snapshot) -> Void) {
         let end = now() - origin
-        lock.withLock {
-            stopping = true  // also ends the wait for a slow microphone
-            cut(at: end)
+        control.withLock {
+            $0.stopping = true  // also ends the wait for a slow microphone
+            cutoff.set(end)
         }
         queue.async {
-            self.timer?.cancel()
-            self.watcher = nil
-            self.closeBoth(at: end)
-            self.log.write("clock", ["at": now() - self.origin, "wall": Date().timeIntervalSince1970])
-            self.log.write("end", ["at": end])
-            self.publish()
+            self.assumeIsolated { $0.finish(at: end) }
             let last = self.snapshot
             DispatchQueue.main.async { done(last) }
         }
+    }
+
+    private func finish(at end: Double) {
+        timer?.cancel()
+        watcher = nil
+        closeBoth(at: end)
+        log.write("clock", ["at": now() - origin, "wall": Date().timeIntervalSince1970])
+        log.write("end", ["at": end])
+        publish()
     }
 
     private func openBoth() {
@@ -161,10 +173,8 @@ final class Recorder {
     }
 
     /// Both tracks stop at the same moment, even if closing one of them takes a while.
-    private func cut(at end: Double) { mic.cut(at: end); remote.cut(at: end) }
-
     private func closeBoth(at end: Double) {
-        cut(at: end)
+        cutoff.set(end)
         remote.close()
         tap?.destroy()
         tap = nil
@@ -191,7 +201,7 @@ final class Recorder {
         guard let device = micDevice, let micFormat, let micName else { return warn("no-mic", "There is no microphone to record.") }
         do {
             try mic.open(device, format: micFormat, label: micName)
-            micWatcher = AudioWatcher(device, [kAudioDevicePropertyNominalSampleRate], queue: queue) { [weak self] in self?.planRefresh() }
+            micWatcher = AudioWatcher(device, [kAudioDevicePropertyNominalSampleRate], queue: queue) { [weak self] in self?.assumeIsolated { $0.planRefresh() } }
             settled("no-mic"); settled("mic-error")
         } catch {
             micDevice = nil  // so that the next check tries again
@@ -226,8 +236,7 @@ final class Recorder {
         guard !refreshPlanned else { return }
         refreshPlanned = true
         queue.asyncAfter(deadline: .now() + 0.15) { [weak self] in
-            self?.refreshPlanned = false
-            self?.refresh()
+            self?.assumeIsolated { $0.refreshPlanned = false; $0.refresh() }
         }
     }
 
@@ -319,22 +328,23 @@ final class Recorder {
         if mic.lostBuffers + remote.lostBuffers > 0 { warn("lost", "Some sound was lost because this Mac could not keep up.") }
         let m = mic.readLevel(reset: true), r = remote.readLevel(reset: true), time = now() - origin
         let failure = mic.failure ?? remote.failure ?? log.failure
-        lock.withLock {
-            shared.started = shared.started || m.buffers + r.buffers > 0
-            shared.paused = paused
-            shared.micReceiving = mic.isOpen && m.buffers > 0 && time - m.last < 2
-            shared.remoteReceiving = tap != nil && r.buffers > 0 && time - r.last < 2
-            shared.micPeak = m.peak
-            shared.remotePeak = r.peak
-            shared.micDevice = micName
-            shared.heardMic = m.heard
-            shared.heardRemote = r.heard
-            shared.remoteQuiet = now() - lastRemoteSound
-            shared.failure = failure
-            shared.oneSided = paused ? 0 : oneSided
-            shared.updated = now()
-            shared.lost = mic.lostBuffers + remote.lostBuffers > 0
-        }
+        let quiet = now() - lastRemoteSound, lost = mic.lostBuffers + remote.lostBuffers > 0
+        var new = snapshot  // only this queue changes it
+        new.started = new.started || m.buffers + r.buffers > 0
+        new.paused = paused
+        new.micReceiving = mic.isOpen && m.buffers > 0 && time - m.last < 2
+        new.remoteReceiving = tap != nil && r.buffers > 0 && time - r.last < 2
+        new.micPeak = m.peak
+        new.remotePeak = r.peak
+        new.micDevice = micName
+        new.heardMic = m.heard
+        new.heardRemote = r.heard
+        new.remoteQuiet = quiet
+        new.failure = failure
+        new.oneSided = paused ? 0 : oneSided
+        new.updated = now()
+        new.lost = lost
+        control.withLock { [new] in $0.snapshot = new }
     }
 
     private func event(_ type: String, _ fields: [String: Any] = [:]) {
@@ -344,7 +354,8 @@ final class Recorder {
     private func warn(_ key: String, _ text: String) {
         guard warned.insert(key).inserted else { return }
         event("warning", ["text": text])
-        lock.withLock { if !shared.warnings.contains(text) { shared.warnings.append(text) } }
+        Log.sound.notice("Warning: \(key, privacy: .public)")
+        control.withLock { if !$0.snapshot.warnings.contains(text) { $0.snapshot.warnings.append(text) } }
     }
 
     /// The problem is over. If it comes back, it is logged again.

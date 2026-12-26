@@ -1,0 +1,51 @@
+import AforesaidCore
+import AVFoundation
+import Foundation
+
+/// Everything the controller needs from macOS. Tests replace it, so they need no microphone, call or speech model.
+@MainActor
+struct Mac {
+    /// Seconds since the Mac was started, without the time it slept.
+    var clock: () -> Double
+    /// What every call app is doing. See `CallDetector.look`.
+    var calls: (_ apps: [CallApp], _ inCall: (String) -> Bool) -> [String: Set<String>?]
+    /// Nil when the user has not been asked yet.
+    var mayUseMicrophone: () -> Bool?
+    var freeSpace: (URL) -> Int64?
+    var record: (URL, Recorder.Source) throws -> any RecordingRun
+    /// Asks for the permissions if needed, then plays a test sound. Slow. Says whether the microphone is allowed.
+    var testSound: (_ done: @escaping @MainActor @Sendable (Bool, Check) -> Void) -> Void
+    /// Nil in a build without the transcription program.
+    var engine: EngineLaunch?
+
+    static var real: Mac {
+        Mac(
+            clock: { ProcessInfo.processInfo.systemUptime },
+            calls: { CallDetector.look(at: $0, inCall: $1) },
+            mayUseMicrophone: {
+                let permission = AVCaptureDevice.authorizationStatus(for: .audio)
+                return permission == .notDetermined ? nil : permission == .authorized
+            },
+            freeSpace: {
+                (try? $0.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey]))?.volumeAvailableCapacityForImportantUsage
+            },
+            record: { try Recorder(folder: $0, source: $1) },
+            testSound: { done in
+                AVCaptureDevice.requestAccess(for: .audio) { @Sendable granted in
+                    let sound = testSystemAudio()
+                    DispatchQueue.main.async { done(granted, sound) }
+                }
+            },
+            engine: EngineProcess.launcher)
+    }
+}
+
+/// A running recording, as the controller sees it. Everything returns at once.
+protocol RecordingRun: AnyObject {
+    var snapshot: Recorder.Snapshot { get }
+    /// The user's last wish, which counts from the moment it is made, even while the devices are still closing.
+    var pauseWanted: Bool { get }
+    /// `done` is called once nothing is being recorded any more, or recording has begun again.
+    func setPaused(_ pause: Bool, _ done: @escaping @MainActor @Sendable () -> Void)
+    func stop(_ done: @escaping @MainActor @Sendable (Recorder.Snapshot) -> Void)
+}

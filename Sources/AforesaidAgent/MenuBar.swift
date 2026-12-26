@@ -4,6 +4,7 @@ import ServiceManagement
 import UniformTypeIdentifiers
 
 /// The icon in the menu bar. It only shows the controller's state and passes clicks on.
+@MainActor
 final class MenuBar: NSObject, NSMenuDelegate {
     private let controller: Controller
     private let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)

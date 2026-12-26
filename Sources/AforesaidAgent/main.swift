@@ -10,12 +10,13 @@ func fail(_ text: String) -> Never {
 
 /// Quits from a run loop step of its own. Quitting inside a main queue block would wait forever for the recording to be
 /// saved, because saving finishes on the main queue too.
-func quitApp() { RunLoop.main.perform { NSApp.terminate(nil) } }
+func quitApp() { RunLoop.main.perform { MainActor.assumeIsolated { NSApp.terminate(nil) } } }
 
 private extension Timer {
     func fireInModalModes() { RunLoop.main.add(self, forMode: .common); RunLoop.main.add(self, forMode: .modalPanel) }
 }
 
+@MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterDelegate {
     private var controller: Controller!
     private var server: Server!
@@ -23,6 +24,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
     private var timer: Timer?
     private var signals: [DispatchSourceSignal] = []
     private var lock: Int32 = -1
+    private var leaving = false
 
     func applicationDidFinishLaunching(_: Notification) {
         // Started from a terminal, macOS would use the terminal's permissions and could record pure silence.
@@ -63,42 +65,48 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         }
 
         let workspace = NSWorkspace.shared.notificationCenter
-        workspace.addObserver(forName: NSWorkspace.willSleepNotification, object: nil, queue: .main) { [weak self] _ in self?.controller.willSleep() }
-        workspace.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { [weak self] _ in self?.controller.didWake() }
+        workspace.addObserver(forName: NSWorkspace.willSleepNotification, object: nil, queue: .main) { @Sendable [weak self] _ in
+            MainActor.assumeIsolated { self?.controller.willSleep() }
+        }
+        workspace.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { @Sendable [weak self] _ in
+            MainActor.assumeIsolated { self?.controller.didWake() }
+        }
 
-        timer = Timer(timeInterval: 1, repeats: true) { [weak self] _ in self?.controller.tick() }
+        timer = Timer(timeInterval: 1, repeats: true) { @Sendable [weak self] _ in MainActor.assumeIsolated { self?.controller.tick() } }
         RunLoop.main.add(timer!, forMode: .common)  // keeps running while the menu is open
         for number in [SIGINT, SIGTERM] {
             signal(number, SIG_IGN)
             let source = DispatchSource.makeSignalSource(signal: number, queue: .main)
-            source.setEventHandler { quitApp() }
+            source.setEventHandler { @Sendable in quitApp() }
             source.resume()
             signals.append(source)
         }
         // Ask on first start rather than in the middle of the first call. Tests ask only when they need it.
         if ProcessInfo.processInfo.environment["AFORESAID_HOME"] == nil, AVCaptureDevice.authorizationStatus(for: .audio) == .notDetermined {
-            center.requestAuthorization(options: [.alert]) { _, _ in DispatchQueue.main.async { self.controller.check { _ in } } }
+            center.requestAuthorization(options: [.alert]) { @Sendable _, _ in DispatchQueue.main.async { self.controller.check { _ in } } }
         }
     }
 
     func applicationShouldTerminate(_: NSApplication) -> NSApplication.TerminateReply {
         guard let controller, controller.isBusy else { controller?.jobs.quit(); server?.stop(); return .terminateNow }
-        var answered = false
-        let leave = { [self] in
-            guard !answered else { return }
-            answered = true
-            server.stop()
-            NSApp.reply(toApplicationShouldTerminate: true)
-        }
-        controller.finishBeforeQuitting(leave)
+        controller.finishBeforeQuitting { self.leave() }
         // A stuck audio device must not keep the Mac from shutting down. The recording is then found at the next start.
-        Timer.scheduledTimer(withTimeInterval: 15, repeats: false) { _ in leave() }.fireInModalModes()
+        Timer.scheduledTimer(withTimeInterval: 15, repeats: false) { @Sendable _ in
+            MainActor.assumeIsolated { self.leave() }
+        }.fireInModalModes()
         return .terminateLater
     }
 
-    func userNotificationCenter(_: UNUserNotificationCenter, willPresent _: UNNotification) async -> UNNotificationPresentationOptions { [.banner] }
+    private func leave() {
+        guard !leaving else { return }
+        leaving = true
+        server.stop()
+        NSApp.reply(toApplicationShouldTerminate: true)
+    }
 
-    func userNotificationCenter(_: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {
+    nonisolated func userNotificationCenter(_: UNUserNotificationCenter, willPresent _: UNNotification) async -> UNNotificationPresentationOptions { [.banner] }
+
+    nonisolated func userNotificationCenter(_: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {
         let id = response.notification.request.content.userInfo["id"] as? String, action = response.actionIdentifier
         await MainActor.run {
             // An old notification must not touch a newer recording.

@@ -2,12 +2,14 @@ import AforesaidCore
 import AVFoundation
 import Foundation
 
-/// Decides what is recorded. The menu bar, the CLI and later the browser page all go through it. Main queue only.
+/// Decides what is recorded. The menu bar, the CLI and later the browser page all go through it.
+@MainActor
 final class Controller {
     let store: Store
+    private let mac: Mac
     private(set) var settings: Settings
     private var policy: CallPolicy
-    private var recorder: Recorder?
+    private var recorder: (any RecordingRun)?
     private var recording: Recording?
     private var kind = CallPolicy.Origin.none
     private var problems: [String] = []
@@ -27,14 +29,15 @@ final class Controller {
     /// `recording` is set when the notification is about the current recording.
     var notify: (_ title: String, _ body: String, _ recording: String?) -> Void = { _, _, _ in }
 
-    init(store: Store) throws {
+    init(store: Store, mac: Mac = .real) throws {
         self.store = store
+        self.mac = mac
         try store.prepare()
         settings = try store.loadSettings()
         policy = CallPolicy(apps: settings.apps)
-        jobs = Jobs(store: store) { [unowned self] in !isBusy && !quitting }
-        jobs.onChange = { [unowned self] in onChange() }
-        jobs.notify = { [unowned self] in notify($0, $1, nil) }
+        jobs = Jobs(store: store, engine: mac.engine, clock: mac.clock) { [weak self] in self.map { !$0.isBusy && !$0.quitting } ?? false }
+        jobs.onChange = { [weak self] in self?.onChange() }
+        jobs.notify = { [weak self] in self?.notify($0, $1, nil) }
         let interrupted = try store.recover(transcribe: settings.transcribe)
         try jobs.recover()
         for var m in interrupted {
@@ -73,7 +76,7 @@ final class Controller {
             micDevice: s?.micDevice, work: jobs.status, problems: problems + (s?.warnings ?? []))
     }
 
-    private var clock: Double { ProcessInfo.processInfo.systemUptime }
+    private var clock: Double { mac.clock() }
 
     /// Once a second.
     func tick() {
@@ -87,8 +90,12 @@ final class Controller {
             finish("the disk could not be written")
         }
         jobs.watch()
-        guard let recorder, let id = recording?.id else { jobs.run(); return onChange() }
-        let s = recorder.snapshot
+        if let recorder, let id = recording?.id { examine(recorder.snapshot, id) } else { jobs.run() }
+        onChange()
+    }
+
+    /// Tells the user about anything wrong with the running recording, once each.
+    private func examine(_ s: Recorder.Snapshot, _ id: String) {
         if now() - s.updated > 20, told.insert("stuck").inserted {
             report("The recording is not responding. Quit Aforesaid and open it again.")
         }
@@ -111,12 +118,11 @@ final class Controller {
         if kind == .manual, !s.paused, s.remoteQuiet > 600, told.insert("stale").inserted {
             notify("Still recording", "Nobody else has been heard for ten minutes.", id)
         }
-        onChange()
     }
 
     /// Checks all call apps once and acts on it.
     private func look() {
-        let seen = CallDetector.look(at: settings.apps) { policy.inCall($0) }
+        let seen = mac.calls(settings.apps) { policy.inCall($0) }
         for action in policy.tick(seen: seen, at: clock, automatic: settings.automaticApps(at: Date()), recording: kind) {
             switch action {
             case .start(let app):
@@ -130,6 +136,7 @@ final class Controller {
     }
 
     private func report(_ text: String) {
+        Log.calls.error("A problem was reported to the user")
         problems.append(text)
         notify("Aforesaid", text, nil)
     }
@@ -137,16 +144,14 @@ final class Controller {
     // MARK: Recording
 
     private func begin(_ new: CallPolicy.Origin, only: String? = nil) throws {
-        let permission = AVCaptureDevice.authorizationStatus(for: .audio)
-        guard permission != .notDetermined else {
+        guard let allowed = mac.mayUseMicrophone() else {
             check { _ in }  // shows the questions, unless they are already on screen
             throw APIError("macOS is asking whether Aforesaid may record. Allow it, then try again.")
         }
-        guard permission == .authorized else {
+        guard allowed else {
             throw APIError("Aforesaid may not use the microphone. Allow it in System Settings > Privacy & Security > Microphone.")
         }
-        let free = try? store.root.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey]).volumeAvailableCapacityForImportantUsage
-        if let free, free < 1_000_000_000 { throw APIError("Less than 1 GB of disk space is free.") }
+        if let free = mac.freeSpace(store.root), free < 1_000_000_000 { throw APIError("Less than 1 GB of disk space is free.") }
 
         var app: CallApp?
         if case .call(let id) = new { app = settings.apps.first { $0.id == id } }
@@ -158,11 +163,12 @@ final class Controller {
         var m = try store.create(title: app.map { "\($0.name) call" } ?? "Recording", app: app?.id ?? "",
                                  startedBy: app == nil ? "you" : "call", at: Date())
         m.sources = sources.map(\.name)
-        try? store.save(m)
-        do { recorder = try Recorder(folder: store.folder(m.id), source: source) } catch {
+        attempt(Log.calls, "Noting what is recorded") { try store.save(m) }
+        do { recorder = try mac.record(store.folder(m.id), source) } catch {
             try? FileManager.default.removeItem(at: store.folder(m.id))
             throw error
         }
+        Log.calls.notice("Recording starts: \(app == nil ? "by hand" : "call", privacy: .public)")
         jobs.makeRoom()
         recording = m
         kind = new
@@ -173,7 +179,7 @@ final class Controller {
     }
 
     /// Lets go of the recorder at once, so the next recording can start, and completes the files in the background.
-    private func finish(_ why: String, discard: Bool = false, _ done: @escaping (Result<Recording, Error>) -> Void = { _ in }) {
+    private func finish(_ why: String, discard: Bool = false, _ done: @escaping @MainActor (Result<Recording, any Error>) -> Void = { _ in }) {
         guard let recorder, var m = recording else { return done(.failure(APIError("Nothing is being recorded."))) }
         self.recorder = nil
         recording = nil
@@ -181,8 +187,11 @@ final class Controller {
         closing.insert(m.id)
         m.endedAt = Date()
         m.stoppedBecause = why
-        if discard { m.state = .discarding; try? store.save(m) }
+        Log.calls.notice("Recording stops: \(why, privacy: .public)")
+        if discard { m.state = .discarding; attempt(Log.calls, "Noting a deletion") { try store.save(m) } }
+        let ended = m
         recorder.stop { [self] last in
+            var m = ended
             if !discard { m.state = .recorded }
             m.heardMic = last.heardMic
             m.heardRemote = last.heardRemote
@@ -254,13 +263,13 @@ final class Controller {
         guard recording.id == id else { throw APIError("\(id) is over. \(recording.id) is being recorded now and was not changed.") }
     }
 
-    func stop(_ id: String, discard: Bool = false, _ done: @escaping (Result<Recording, Error>) -> Void = { _ in }) {
+    func stop(_ id: String, discard: Bool = false, _ done: @escaping @MainActor (Result<Recording, any Error>) -> Void = { _ in }) {
         do { try expect(id) } catch { return done(.failure(error)) }
         policy.userStopped(kind)
         finish("you stopped it", discard: discard, done)
     }
 
-    func setPaused(_ id: String, _ paused: Bool, _ done: @escaping () -> Void = {}) throws {
+    func setPaused(_ id: String, _ paused: Bool, _ done: @escaping @MainActor () -> Void = {}) throws {
         try expect(id)
         recorder?.setPaused(paused) { [self] in done(); onChange() }
     }
@@ -318,27 +327,23 @@ final class Controller {
     func check(_ done: @escaping ([Check]) -> Void) {
         waiting.append(done)
         guard waiting.count == 1 else { return }
-        AVCaptureDevice.requestAccess(for: .audio) { granted in
-            let audio = testSystemAudio()
-            DispatchQueue.main.async { [self] in
-                let free = (try? store.root.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey])
-                    .volumeAvailableCapacityForImportantUsage) ?? 0
-                let seen = CallDetector.look(at: settings.apps) { policy.inCall($0) }
-                let unknown = settings.apps.filter { (seen[$0.id] ?? nil) == nil }.map(\.name)
-                let calls = settings.apps.filter { (seen[$0.id] ?? nil)?.isEmpty == false }.map(\.name)
-                let device = defaultDevice(input: true)
-                let result = [
-                    Check("Microphone", granted && device != nil, granted ? device.map { "Allowed. Using \(deviceName($0))." } ?? "Allowed, but this Mac has no microphone."
-                        : "Allow Aforesaid in System Settings > Privacy & Security > Microphone."),
-                    audio,
-                    Check("Disk space", free > 5_000_000_000, "\(free / 1_000_000_000) GB free."),
-                    Check("Call detection", unknown.isEmpty, !unknown.isEmpty ? "macOS did not answer for \(unknown.joined(separator: ", "))."
-                        : calls.isEmpty ? "No call right now." : "In a call: \(calls.joined(separator: ", "))."),
-                ]
-                let all = waiting
-                waiting = []
-                all.forEach { $0(result) }
-            }
+        mac.testSound { [self] granted, sound in
+            let free = mac.freeSpace(store.root) ?? 0
+            let seen = mac.calls(settings.apps) { policy.inCall($0) }
+            let unknown = settings.apps.filter { (seen[$0.id] ?? nil) == nil }.map(\.name)
+            let calls = settings.apps.filter { (seen[$0.id] ?? nil)?.isEmpty == false }.map(\.name)
+            let device = defaultDevice(input: true)
+            let result = [
+                Check("Microphone", granted && device != nil, granted ? device.map { "Allowed. Using \(deviceName($0))." } ?? "Allowed, but this Mac has no microphone."
+                    : "Allow Aforesaid in System Settings > Privacy & Security > Microphone."),
+                sound,
+                Check("Disk space", free > 5_000_000_000, "\(free / 1_000_000_000) GB free."),
+                Check("Call detection", unknown.isEmpty, !unknown.isEmpty ? "macOS did not answer for \(unknown.joined(separator: ", "))."
+                    : calls.isEmpty ? "No call right now." : "In a call: \(calls.joined(separator: ", "))."),
+            ]
+            let all = waiting
+            waiting = []
+            all.forEach { $0(result) }
         }
     }
 }

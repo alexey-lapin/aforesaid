@@ -12,12 +12,13 @@ let package = Package(
         // Rules and file formats. No audio, no interface, so everything here can be tested directly.
         .target(name: "AforesaidCore"),
         // The background app: detection, recording, local API and menu bar icon.
-        .executableTarget(name: "AforesaidAgent", dependencies: ["AforesaidCore"], swiftSettings: [.swiftLanguageMode(.v5)]),
+        .executableTarget(name: "AforesaidAgent", dependencies: ["AforesaidCore"]),
         // The command line tool.
         .executableTarget(name: "aforesaid", dependencies: [
             "AforesaidCore", .product(name: "ArgumentParser", package: "swift-argument-parser"),
         ]),
         .testTarget(name: "AforesaidCoreTests", dependencies: ["AforesaidCore"]),
+        .testTarget(name: "AforesaidAgentTests", dependencies: ["AforesaidAgent", "AforesaidCore"]),
     ],
     swiftLanguageModes: [.v6]
 )

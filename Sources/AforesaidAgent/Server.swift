@@ -3,11 +3,14 @@ import Foundation
 import Network
 
 /// The local API. Listens on 127.0.0.1 only and answers nothing without the secret from `agent.json`.
+@MainActor
 final class Server {
     private let controller: Controller
     private let listener: NWListener
     private let token: String
+    private var port: UInt16 = 0
     private var open = 0
+    @MainActor private final class Request { var isComplete = false }
 
     init(controller: Controller) throws {
         self.controller = controller
@@ -17,32 +20,45 @@ final class Server {
         let parameters = NWParameters.tcp
         parameters.requiredLocalEndpoint = .hostPort(host: "127.0.0.1", port: .any)
         listener = try NWListener(using: parameters)
-        listener.newConnectionHandler = { [weak self] c in
-            // A client that never finishes its request is dropped. Answers may take longer: a check waits for the user.
-            let limit = DispatchWorkItem { c.cancel() }
-            DispatchQueue.main.asyncAfter(deadline: .now() + 10, execute: limit)
-            guard let self, self.open < 32 else { return c.cancel() }
-            self.open += 1
-            c.stateUpdateHandler = { [weak self] state in
-                switch state {
-                case .cancelled, .failed: self?.open -= 1; c.stateUpdateHandler = nil; c.cancel()
-                default: break
-                }
-            }
-            c.start(queue: .main)
-            self.receive(c, Data(), limit)
+        // Everything here is started on the main queue, so Network calls back on it.
+        listener.newConnectionHandler = { @Sendable [weak self] c in MainActor.assumeIsolated { self?.accept(c) } }
+        listener.stateUpdateHandler = { @Sendable [weak self] state in MainActor.assumeIsolated { self?.changed(state) } }
+        listener.start(queue: .main)
+    }
+
+    private func changed(_ state: NWListener.State) {
+        switch state {
+        case .ready:
+            port = listener.port?.rawValue ?? 0
+            let info = AgentInfo(port: port, token: token, pid: getpid())
+            do { try controller.store.write(info, to: controller.store.agentFile) } catch { failed(error) }
+        case .failed(let error): failed(error)  // a recording must go on without it
+        default: break
         }
-        listener.stateUpdateHandler = { [weak self] state in
-            guard let self else { return }
+    }
+
+    private func failed(_ error: any Error) {
+        Log.server.error("The server does not work: \(Log.kind(error), privacy: .public)")
+        controller.reportServerFailure(error.localizedDescription)
+    }
+
+    private func accept(_ c: NWConnection) {
+        guard open < 32 else { return c.cancel() }
+        open += 1
+        c.stateUpdateHandler = { @Sendable [weak self] state in
             switch state {
-            case .ready:
-                let info = AgentInfo(port: self.listener.port!.rawValue, token: self.token, pid: getpid())
-                do { try controller.store.write(info, to: controller.store.agentFile) } catch { controller.reportServerFailure(error.localizedDescription) }
-            case .failed(let error): controller.reportServerFailure("\(error)")  // a recording must go on without it
+            case .cancelled, .failed:
+                c.stateUpdateHandler = nil
+                c.cancel()
+                MainActor.assumeIsolated { self?.open -= 1 }
             default: break
             }
         }
-        listener.start(queue: .main)
+        c.start(queue: .main)
+        // A client that never finishes its request is dropped. Answers may take longer: a check waits for the user.
+        let request = Request()
+        DispatchQueue.main.asyncAfter(deadline: .now() + 10) { if !request.isComplete { c.cancel() } }
+        receive(c, Data(), request)
     }
 
     func stop() {
@@ -50,26 +66,27 @@ final class Server {
         try? FileManager.default.removeItem(at: controller.store.agentFile)
     }
 
-    private func receive(_ c: NWConnection, _ before: Data, _ limit: DispatchWorkItem) {
-        c.receive(minimumIncompleteLength: 1, maximumLength: 65536) { [weak self] data, _, ended, error in
-            guard let self else { return }
-            let all = before + (data ?? Data())
-            switch HTTPRequest.parse(all) {
-            case .incomplete: if ended || error != nil { c.cancel() } else { self.receive(c, all, limit) }
-            case .invalid: self.send(c, 400, APIError("Bad request"))
-            case .request(let r):
-                limit.cancel()
-                guard r.isAllowed(port: self.listener.port!.rawValue, token: self.token) else {
-                    return self.send(c, 403, APIError("Not allowed"))
-                }
-                self.answer(r, c)
-            }
+    private func receive(_ c: NWConnection, _ before: Data, _ request: Request) {
+        c.receive(minimumIncompleteLength: 1, maximumLength: 65536) { @Sendable [weak self] data, _, ended, error in
+            let over = ended || error != nil
+            MainActor.assumeIsolated { self?.received(c, before + (data ?? Data()), over: over, request) }
+        }
+    }
+
+    private func received(_ c: NWConnection, _ all: Data, over: Bool, _ request: Request) {
+        switch HTTPRequest.parse(all) {
+        case .incomplete: if over { c.cancel() } else { receive(c, all, request) }
+        case .invalid: send(c, 400, APIError("Bad request"))
+        case .request(let r):
+            request.isComplete = true
+            guard r.isAllowed(port: port, token: token) else { return send(c, 403, APIError("Not allowed")) }
+            answer(r, c)
         }
     }
 
     private func answer(_ r: HTTPRequest, _ c: NWConnection) {
         let parts = r.path.split(separator: "/").map { $0.removingPercentEncoding ?? "" }
-        let finished: (Result<Recording, Error>) -> Void = { result in
+        let finished: @MainActor (Result<Recording, any Error>) -> Void = { result in
             switch result {
             case .success(let m): self.send(c, 200, m)
             case .failure(let e): self.send(c, 409, APIError(e.localizedDescription))
@@ -124,10 +141,13 @@ final class Server {
 
     private func recording(_ r: HTTPRequest) throws -> String { try JSON.decoder.decode(RecordingRequest.self, from: r.body).id }
 
-    private func send(_ c: NWConnection, _ code: Int, _ value: some Encodable, then: @escaping () -> Void = {}) {
+    private func send(_ c: NWConnection, _ code: Int, _ value: some Encodable, then: @escaping @MainActor @Sendable () -> Void = {}) {
         let body = (try? JSON.encoder.encode(value)) ?? Data()
         let head = "HTTP/1.1 \(code) \(code == 200 ? "OK" : "Error")\r\nContent-Type: application/json\r\nContent-Length: \(body.count)\r\n"
             + "Cache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\nConnection: close\r\n\r\n"
-        c.send(content: Data(head.utf8) + body, isComplete: true, completion: .contentProcessed { _ in c.cancel(); then() })
+        c.send(content: Data(head.utf8) + body, isComplete: true, completion: .contentProcessed { @Sendable _ in
+            c.cancel()
+            MainActor.assumeIsolated { then() }
+        })
     }
 }
