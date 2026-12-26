@@ -49,9 +49,15 @@ Everything is in `~/Library/Application Support/Aforesaid`, or in `AFORESAID_HOM
 
 ## Code
 
-- `Sources/AforesaidCore`: rules, storage and API types, without audio. This is what the unit tests cover.
-- `Sources/AforesaidAgent`: `Controller` decides, `Recorder` and `Track` record, `Server` is the local API, `MenuBar` the icon.
-- `Sources/aforesaid`: the command.
+Which part holds what, and the rules, are in [CLAUDE.md](../CLAUDE.md). How sound travels: the audio thread copies it into a
+`SampleRing` with room for half a minute; ten times a second `TrackWriter` moves it to disk and notes in `timing.jsonl` where it belongs;
+`Recorder` opens and closes devices and watches for silence; `Controller` only sees its snapshot.
+
+To see afterwards what the app did (no names or content are logged):
+
+```
+/usr/bin/log show --last 1d --info --predicate 'subsystem == "app.aforesaid"'
+```
 
 ## Not built yet
 

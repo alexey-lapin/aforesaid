@@ -5,6 +5,7 @@ Local, automatic recording and transcription of calls for macOS, with live text,
 Status, 26 December 2026: steps 1 and 2 are built and pass their tests with fake calls. Still open: real calls with the finished app
 (only the permission test recorded a real Teams call), a device switch during one, updates on a second Mac, and the one-hour load
 test.
+The code follows the rules in [CLAUDE.md](CLAUDE.md), checked by `./check.sh`.
 We have measured speech and speaker models on public recordings: [speech](bench/speech/results.md), [speakers](bench/speakers/results.md).
 
 This file says what we will build. The research behind it is in [docs](docs): [decisions](docs/decisions.md),

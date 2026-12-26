@@ -21,5 +21,8 @@ What was decided and why, so we do not argue it again without new facts. Dates a
 | iPhone and FaceTime calls are one entry, off at first | macOS runs both in one program and does not say which; they are often private | Guessing by the front window, as Hex does |
 | "Recording" for what is kept, "call" for what happens live | Also fits iPhone calls and conversations recorded by hand. See the [word list](../PLAN.md#words) | "Meeting", too narrow; "call" for both, ambiguous |
 | Accessibility never required | Reading the screen is more than a recorder should be allowed | Reading names from the Teams window |
+| Swift 6 mode everywhere, without switching off its thread checks | It finds races while building. The one exception is `SampleRing`, which has its own tests | Staying in Swift 5 mode |
+| The audio thread copies into memory set aside before, and the writer looks for it ten times a second | Memory allocation or waking a queue there can cause gaps | A block per buffer on a queue, as before; an actor for the audio callback |
+| One replaceable `Mac` for everything the controller takes from macOS | The real controller and queue can be tested in seconds | A protocol for every class, a dependency container |
 | No sync between Macs | Voices can be exported and imported | |
 | Summaries through a command you choose | Uses the agents already installed | A built-in local model, possibly later |
