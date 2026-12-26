@@ -1,7 +1,8 @@
 # Models
 
-Research from 2026-12-25. **We have not run any speech model yet.** All figures come from the publishers and used different test
-setups, so they do not rank models against each other. The choices are in [PLAN.md](../PLAN.md#models).
+Research from 2026-12-25, before our own tests. **Our measurements replace it where they differ:**
+[speech](../bench/speech/results.md) and [speakers](../bench/speakers/results.md). The figures below come from the publishers and used
+different test setups, so they do not rank models against each other. The choices are in [PLAN.md](../PLAN.md#models).
 
 ## Live text
 
@@ -23,8 +24,7 @@ setups, so they do not rank models against each other. The choices are in [PLAN.
 | Voz v0.4.0 (older) | 7.09% word errors in Russian, against 4.92% for Whisper large-v3 |
 | GigaAM Multilingual v2 | Russian call-centre audio: 6% word errors, against 21% for Parakeet Ultra and 26% for Whisper large-v3 (GigaAM's authors, quoted by Stenografista) |
 
-**GigaAM is not in the plan yet.** That result is on real calls, not read-aloud sentences, so add it to the step 0b comparison
-for Russian. It would need a runtime other than FluidAudio's Core ML models. Stenografista uses MLX, and Letopis says it has a
+**GigaAM v4 is now the choice for live and final text.** It needs a runtime other than FluidAudio's Core ML models. Stenografista uses MLX, and Letopis says it has a
 Core ML version.
 
 ## Speakers

@@ -1,0 +1,41 @@
+{
+  "originHash" : "1c8f1df50278edd13e5978db527ed3a3851de697b5d1d14daa36bff7e86e3afe",
+  "pins" : [
+    {
+      "identity" : "fluidaudio",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/FluidInference/FluidAudio",
+      "state" : {
+        "revision" : "7e73ea3099706a21cf06e478c4440d1e9cdd0830"
+      }
+    },
+    {
+      "identity" : "gigaam-swift",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/pantafive/gigaam-swift",
+      "state" : {
+        "revision" : "9b5e16ba3bc203b706b92767073b985367df8de7",
+        "version" : "0.4.1"
+      }
+    },
+    {
+      "identity" : "mlx-swift",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/ml-explore/mlx-swift",
+      "state" : {
+        "revision" : "4838dd67987ffb10bfa75005cdf5f8766171d3e8",
+        "version" : "0.33.1"
+      }
+    },
+    {
+      "identity" : "swift-numerics",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/apple/swift-numerics",
+      "state" : {
+        "revision" : "0c0290ff6b24942dadb83a929ffaaa1481df04a2",
+        "version" : "1.1.1"
+      }
+    }
+  ],
+  "version" : 3
+}

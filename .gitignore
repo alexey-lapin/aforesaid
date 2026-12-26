@@ -6,3 +6,4 @@ recordings/
 *.caf
 *.wav
 *.m4a
+bench/data/

@@ -6,8 +6,9 @@ What was decided and why, so we do not argue it again without new facts. Dates a
 |---|---|---|
 | Name: **Aforesaid** | "Said before" fits a transcript. We found no package, app or active project with this name. Trademarks not checked | Shadow (a competitor, and sounds like spying), Steno, Scribe, Quill, Quoth, Earshot (all used by speech apps), Ibid (runner-up), Russian words |
 | Build our own app | Chosen, knowing that similar apps exist | Contributing to Meeting Transcriber, which would have been less work |
-| Rust for the CLI, agent, server and storage; Swift for the models | The user prefers Rust. FluidAudio and Apple translation are Swift | All Swift; `fluidaudio-rs`, which lacks the live features |
-| Capture in Rust or Swift | **Open**, decide in step 0a. See [capture.md](capture.md#code-to-adapt) | |
+| Swift for everything (2026-12-26) | The chosen speech and speaker libraries are Swift, and the Swift capture test passed on a second Mac | Rust for the CLI, agent and storage with a Swift engine, the first plan; `fluidaudio-rs`, which lacks live features |
+| GigaAM v4 for live and final text (2026-12-26) | [Our measurements](../bench/speech/results.md) | Parakeet Ultra, Nemotron, Whisper |
+| Menu bar icon in the agent, full settings in the browser | Quick switches without opening a page, and no extra permission | No icon at all |
 | Hidden app bundle | A plain binary can record silence because of how macOS assigns permission | Plain binary, LaunchAgent |
 | Record only the call app | Privacy, and no music or notifications in the transcript | All system audio, even as a fallback |
 | CLI and browser first | Both use one local API. No app window or extra permission needed | Native Mac interface, until something needs it |

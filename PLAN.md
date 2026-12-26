@@ -2,8 +2,8 @@
 
 Local, automatic meeting transcription for macOS, with live text, speakers and translation.
 
-Status: step 0a has started with a [permission test app](probe/README.md). No speech model has been run yet.
-Model accuracy figures below come from the model publishers and are not our measurements.
+Status: step 0a has started with a [permission test app](probe/README.md). Step 0b has a model choice; the one-hour load test is still open.
+We have measured speech and speaker models on public recordings: [speech](bench/speech/results.md), [speakers](bench/speakers/results.md).
 
 This file says what we will build. The research behind it is in [docs](docs): [decisions](docs/decisions.md),
 [recording on macOS](docs/capture.md), [models](docs/models.md), [similar apps](docs/rivals.md) [lessons](docs/lessons.md) and the
@@ -21,28 +21,42 @@ This file says what we will build. The research behind it is in [docs](docs): [d
 - Never needs the Accessibility permission.
 - Shows a meeting as a chat in the browser, with the clock time and the time from the start. Clicking a sentence plays it.
 - Has a full command line, and a small skill that lets an agent find its way around it.
+- Has a menu bar icon with the main controls and switches.
 - Runs on Apple Silicon with macOS 26 or later, on several Macs that do not sync.
 
 ## Architecture
 
+Everything is written in Swift (decided 2026-12-26). The speech and speaker libraries are Swift, and the Swift capture code already
+works on a second Mac, so one language removes a helper program and the protocol to talk to it.
+
 ```
-aforesaid (CLI, Rust) ──socket──> Aforesaid agent (Rust, hidden app bundle)
-                                    detection · capture · storage · web page · summaries
-                                           │ audio in, events out
-                                           ▼
-                                  aforesaid-engine (Swift child process)
-                                    speech · speakers · voices · echo removal · translation
+aforesaid (CLI) ──────────┐
+browser page ─────────────┼── local API ──> Aforesaid agent (Swift, app bundle without a Dock icon)
+menu bar icon (in agent) ─┘                   detection · capture · storage · web server · summaries
+                                                     │ audio already on disk
+                                                     ▼
+                                              aforesaid-engine (separate process, same code base)
+                                                speech · speakers · voices · echo removal · translation
 ```
 
-- **Hidden bundle.** macOS gives audio permissions to the app responsible for the process. A program started from a
-  terminal borrows the terminal's identity and can record silence without any error. The agent is therefore a minimal
-  bundle with no window or Dock icon, started through LaunchServices. You still use the `aforesaid` command.
-- **Rust capture,** adapted from Hex (MIT, keep the notice): process tap, ring buffer, call detection, echo detection.
-- **Separate engine.** Audio is on disk before any model sees it. If the engine crashes, recording continues and the gap
-  is replayed.
-- Tinycast is AGPL: use its ideas, not its code.
-- **Open question: Rust or Swift capture.** Meeting Transcriber's Swift capture library (MIT) already contains fixes for many
-  of the device bugs in [lessons.md](docs/lessons.md). Hex's Rust code is smaller and lacks timestamps. Decide in step 0a.
+- **App bundle.** macOS gives audio permissions to the app responsible for the process. A program started from a terminal borrows the
+  terminal's identity and can record silence without any error. The agent is therefore a small bundle started through LaunchServices.
+  You still use the `aforesaid` command.
+- **Separate engine process.** Audio is on disk before any model sees it. If a model crashes or runs out of memory, recording continues
+  and the gap is replayed.
+- **One place for actions and settings.** The CLI, browser page, menu bar icon and any later native window use the same API and settings, so
+  a switch behaves the same everywhere.
+- Capture grows out of the [permission test app](probe/README.md). Tinycast is AGPL: use its ideas, not its code.
+
+## Menu bar icon
+
+Shows whether Aforesaid is waiting, recording, processing or has a problem. It needs no extra permission and can be hidden.
+
+- Start, stop, pause, and stop-and-delete
+- **Automatic recording on or off,** for good or until tomorrow. Off means no call is recorded unless you start it by hand.
+- Translation on or off for this meeting, and its default
+- Model choice, limited to models we have tested. A change takes effect with the next meeting.
+- Open the current meeting or the settings in the browser
 
 ## Recording rules
 
@@ -132,18 +146,23 @@ aforesaid commands --json                    every command, option and output fo
 
 ## Models
 
-All speech models run on Core ML through FluidAudio (Apache-2.0). Translation uses Apple's framework. No other runtime in v1.
+GigaAM (MIT) runs on MLX, on the graphics chip, through [gigaam-swift](https://github.com/pantafive/gigaam-swift). Speakers, voices and pause
+detection run on Core ML through FluidAudio (Apache-2.0). Translation uses Apple's framework.
 
 | Job | Start with | Compare against |
 |---|---|---|
-| Live text | Nemotron Unified 0.6B, fp16, `70_7_7` context (about 1.1 s), language `auto`, one stream per track | Nemotron 3.5 streaming; Parakeet Ultra with 1 s chunks |
-| Live speakers | Nemotron 3 Diarization, `fast` (about 1 s, up to 8 people), remote track only | `low` preset; LS-EEND |
-| Voices across meetings | CAM++ embeddings on clean single-speaker speech | WeSpeaker |
-| Final text | Parakeet Ultra | GigaAM Multilingual v2 for Russian; Nemotron Unified offline; Voz; Whisper large-v3 as reference |
-| Final speakers | Nemotron 3 `fast128` | offline VBx; Who |
+| Live text | GigaAM v4, re-reading the current sentence about every 0.8 s, one per track | done: every live mode lost speech at language changes |
+| Live speakers | Nemotron 3 Diarization, `fast` (about 1 s, up to 8 people), remote track only | done: `low` is no better, LS-EEND worse |
+| Voices across meetings | WeSpeaker embeddings on clean single-speaker speech | done: CAM++ named a stranger in 4 of 16 tries, WeSpeaker in none |
+| Final text | GigaAM v4 (470 MB) on the whole recording | done: GigaAM Multilingual v2 is about as good at three times the size; Parakeet Ultra is the fallback without MLX |
+| Final speakers | Nemotron 3 `fast128` | done: VBx is worse on people talking alone and on lines |
 | Echo removal | LocalVQE, only on speakers and only with a complete playback reference | off |
 | Translation | Apple TranslationSession, per finished sentence, redone on the final text | none |
 
+- **What to expect** on public recordings, final transcript: about 8 words wrong in 100 in English meetings, 6 in a Russian podcast, 5 when
+  sentences alternate between the languages. Switching inside a sentence is untested.
+- **Expect on speakers,** in meetings of 3 or 4: about 1 word in 100 under the wrong name while one person talks, and about 41 in 100 while
+  people talk over each other. With 8 or 9 people, some are merged. Your own voice is on its own track.
 - **Rejected for live text:** Parakeet Ultra with FluidAudio's stock streaming preset. It waits for 11 s of audio plus 2 s of
   lookahead, so nothing can appear before about 13 s.
 - **Desert Ant (Voz, Who):** comparison only. They are source-available, and production use needs a key and recurring online
@@ -153,6 +172,8 @@ All speech models run on Core ML through FluidAudio (Apache-2.0). Translation us
 ### Rules for live output
 
 - Show text at once, and add the speaker label when it is ready.
+- The sentence being spoken is provisional and changes on screen, so show it in a lighter style. It becomes fixed at the next pause.
+- Mark lines where people talk over each other as uncertain.
 - Read token timings, not FluidAudio's per-read word groups, which can split a word between two speakers. Hold the last word
   until the next one starts and the matching speaker data has arrived. Flush at stop.
 - The speaker model has eight slots and no signal for a ninth voice, which can be merged into someone else's slot. Show
@@ -190,9 +211,9 @@ sends text to a cloud provider needs a separate opt-in. A transcript that does n
 |---|---|---|
 | 0a | Permission probe: tiny signed bundle, installed through Homebrew on a second Mac | Both sides of a real Teams call are recorded; it survives mute, a device change, a Teams restart, back-to-back calls, AirPods, a Teams speaker that is not the system default, and an update without new prompts |
 | 0b | Model comparison on recorded files, at the same time | We have word error rates for English, Russian and both switch directions; speaker errors and speaker counts for the exact `fast` preset, including a labelled nine-person mix; and one hour of everything running beside Teams without a growing backlog |
-| 1 | Recorder, files, index, and the basic CLI with its skill | Several real meetings without gaps; a forced gap and a device switch keep both tracks aligned |
+| 1 | Recorder, files, index, the basic CLI with its skill, and a menu bar icon with status, start, stop and automatic recording on or off | Several real meetings without gaps; a forced gap and a device switch keep both tracks aligned |
 | 2 | Final transcript and speakers | Lower word error rate and lower speaker error than the live version on the same labelled files |
-| 3 | Browser page and `aforesaid tail` | 95% of spoken words are visible within 3 s, counting missed words as failures; no word split between speakers |
+| 3 | Browser page, menu bar switches and `aforesaid tail` | 95% of spoken words are visible within 3 s, counting missed words as failures; no word split between speakers |
 | 4 | People | The right name is suggested for a known person in a different meeting, and none for strangers, also when several people share a room; we decide on automatic names from that result; splitting and reassigning speakers works |
 | 5 | Summaries | A summary is made from the final transcript |
 | Later | Local summaries (apfel, Qwen, Gemma), calendar names, Teams names | Each passes its own test |
