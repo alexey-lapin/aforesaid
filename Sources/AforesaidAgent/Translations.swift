@@ -136,6 +136,7 @@ final class Translations {
         queue.removeAll { $0 == id }
         choices[id] = nil
         known[id] = nil
+        failures = failures.filter { $0.key.recording != id }
         ended.remove(id)
         if running?.work.recording == id { drop() }
     }
@@ -202,7 +203,10 @@ final class Translations {
     ) {
         lookingAt = nil
         defer { run() }
-        guard let (choice, revision, known, missing) = try? result.get(), let now = try? store.translationChoice(id) else { return }
+        guard let (choice, revision, known, missing) = try? result.get(), let now = try? store.translationChoice(id) else {
+            if choices[id] == nil { self.known[id] = nil }
+            return
+        }
         guard now.changes == choice.changes else { return queue.append(id) }  // changed while it was read
         self.known[id, default: [:]].merge(known) { a, _ in a }
         let work = missing.compactMap { work($0, choice, id, isLive: false) }
@@ -220,6 +224,8 @@ final class Translations {
     }
 
     private func start(_ work: Work) {
+        // The same words failed meanwhile, at another place.
+        if failures[.init(recording: work.recording, key: work.key), default: 0] >= Self.tries { return next(work.recording) }
         // The same words were said before.
         if let text = known[work.recording]?[work.key] { return arrived(text, work) }
         let job = UUID()

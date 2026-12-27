@@ -90,6 +90,16 @@ import Testing
         d.recorders.last!.finish()
         d.pass(2)
         #expect(try d.commands.isEmpty && d.store.summary(id)?.problem?.contains("changed") == true)
+        // An own command is only the one that was set then.
+        try d.controller.setPreferences(.init(summary: .init(tool: "command", command: "a")))
+        let next = try d.controller.start()
+        try d.controller.summaries.add(id)
+        try d.controller.setPreferences(.init(summary: .init(command: "b")))
+        try await d.wait("given up") { (try? d.store.summary(id))?.state == .failed }
+        #expect(try d.commands.isEmpty && d.store.summary(id)?.receiver?.contains("command ") == true)
+        d.controller.stop(next.id, discard: true)
+        d.recorders.last!.finish()
+        try d.controller.setPreferences(.init(summary: .init(tool: "codex")))
         // Asked for again, it goes there.
         try d.controller.summaries.add(id)
         try await d.wait("begun") { d.commands.count == 1 }

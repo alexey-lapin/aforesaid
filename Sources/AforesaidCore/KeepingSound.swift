@@ -227,7 +227,7 @@ extension Store {
         }
         guard m.transcript?.revision != nil, let recording = changed("recording.json") else { return false }
         guard let copy = changed("transcript.md") else { return true }
-        if let translated = changed("translation.json"), copy < translated { return true }
+        if ["translation.json", "translations.jsonl"].compactMap(changed).contains(where: { copy < $0 }) { return true }
         return copy < recording || changed("people.json").map { copy < max($0, peopleChanged) } ?? false
     }
 

@@ -64,7 +64,7 @@ final class Summaries {
         s.state = .queued
         s.problem = nil
         s.begun = nil
-        s.tool = settings().tool
+        s.receiver = settings().receiver
         s.automatic = automatic ? true : nil
         try store.save(s, for: id)
     }
@@ -141,7 +141,8 @@ final class Summaries {
     private func changed(_ wanted: Summary, _ then: SummarySettings) -> String? {
         let now = settings()
         if wanted.automatic == true, !now.automatic { return "Automatic summaries were switched off before it began." }
-        return wanted.tool == now.tool && then.command == now.command ? nil : "The program for summaries was changed before it began."
+        return wanted.receiver == now.receiver && then.receiver == now.receiver
+            ? nil : "The program for summaries was changed before it began."
     }
 
     private func start(

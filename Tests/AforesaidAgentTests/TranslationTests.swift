@@ -158,6 +158,15 @@ import Testing
         #expect(asked(d).count == 1)
     }
 
+    @Test func aFailingSentenceIsTriedTwiceHoweverOftenItWasSaid() async throws {
+        let d = try Desk(), id = try await transcribed(d, (1...9).map { line($0, "Yes, that is right.", Double($0)) })
+        d.translating.fails.withLock { $0 = true }
+        try d.controller.translate(id, to: "ru")
+        let t: Translations = d.controller.translations
+        try await d.wait("given up") { !t.isWorking(on: id) }
+        #expect(asked(d).count == 2)
+    }
+
     @Test func whatHangsIsGivenUpAndADeletedRecordingStaysDeleted() async throws {
         let d = try Desk(), id = try await transcribed(d, [line(1, "First of all.", 0), line(2, "Second of all.", 2)])
         let t: Translations = d.controller.translations

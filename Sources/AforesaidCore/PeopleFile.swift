@@ -51,6 +51,8 @@ extension Store {
         var result = PeopleImport(added: 0, known: 0), all = people()
         for entry in file.people {
             let id = UUID(uuidString: entry.id)!.uuidString.lowercased(), name = try Person.checked(entry.name)
+            // Forgetting them may have been interrupted here. What was said about them then does not count again.
+            if all[id] == nil { try removeNamings(of: id) }
             var person: Person
             if let known = all[id] {
                 person = known
@@ -66,8 +68,6 @@ extension Store {
             } else {
                 person = Person(name: name, at: now)
                 person.id = id
-                // Forgetting them may have been interrupted here. What was said about them then does not count again.
-                try removeNamings(of: id)
                 result.added += 1
             }
             person.voices = Person.newest(entry.voices + (person.voices ?? []))

@@ -22,6 +22,7 @@ actor SearchIndex {
     private var db: OpaquePointer?
     private var words = Words()
     private var isDamaged = false
+    private var generation = 0
     /// Which file is open. Somebody can delete it or put another one there.
     private var opened: FileID?
     private struct FileID: Equatable {
@@ -147,8 +148,9 @@ actor SearchIndex {
 
     // MARK: SQLite
 
-    /// False if everything has to be read in again.
-    func isIntact() -> Bool { db != nil && !isDamaged && opened == FileID(store.indexFile) }
+    /// Another number means that everything has to be read in again.
+    func current() -> Int? { isIntact() ? generation : nil }
+    private func isIntact() -> Bool { db != nil && !isDamaged && opened == FileID(store.indexFile) }
 
     private func open() throws {
         if db != nil, !isIntact() { return try reset() }
@@ -164,6 +166,7 @@ actor SearchIndex {
         sqlite3_close_v2(db)
         db = nil
         isDamaged = false
+        generation += 1
         for suffix in ["", "-journal", "-wal", "-shm"] {
             let file = URL(fileURLWithPath: store.indexFile.path + suffix)
             if FileManager.default.fileExists(atPath: file.path) { try FileManager.default.removeItem(at: file) }

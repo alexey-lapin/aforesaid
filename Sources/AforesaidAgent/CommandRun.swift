@@ -65,8 +65,12 @@ final class CommandRun: CommandRunning {
         process.terminationHandler = { @Sendable _ in
             DispatchQueue.main.async {
                 self.closed()
-                // Something it started can hold the output open. That is not waited for.
-                DispatchQueue.main.asyncAfter(deadline: .now() + 3) { self.finish() }
+                // Something it started can hold the output open. That is not waited for: the program itself says that it is done.
+                DispatchQueue.main.asyncAfter(deadline: .now() + 3) {
+                    guard self.open > 0 else { return }
+                    self.signal(SIGKILL)  // its group still exists, so the number belongs to nobody else
+                    self.finish()
+                }
             }
         }
         do { try process.run() } catch {
@@ -114,8 +118,7 @@ final class CommandRun: CommandRunning {
         DispatchQueue.main.asyncAfter(deadline: .now() + 3) { if self.process.isRunning { self.signal(SIGKILL) } }
     }
     private func signal(_ signal: Int32) {
-        let id = process.processIdentifier
-        if id > 1, getpgid(id) == id || !process.isRunning { Darwin.kill(-id, signal) } else { process.terminate() }
+        if process.processIdentifier > 1 { Darwin.kill(-process.processIdentifier, signal) }
     }
 
     private func closed() {
@@ -126,7 +129,6 @@ final class CommandRun: CommandRunning {
     private func finish() {
         guard !isFinished else { return }
         isFinished = true
-        signal(SIGTERM)  // what it left behind
         output.fileHandleForReading.readabilityHandler = nil
         errors.fileHandleForReading.readabilityHandler = nil
         try? FileManager.default.removeItem(at: folder)

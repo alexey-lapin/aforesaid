@@ -10,6 +10,8 @@ final class Search {
     private let mayWork: () -> Bool
     /// The state of the recordings that the index knows. Nil at first.
     private var seen: Int?
+    /// The index that this is about. It can be deleted and made again.
+    private var generation: Int?
     private var working: Task<Void, Never>?
     private var left = 0
     private var restUntil = -Double.infinity
@@ -32,9 +34,10 @@ final class Search {
     private func update() {
         let state = store.changes
         working = Task { [index, weak self] in
-            var isComplete = false, failed = 0
+            var isComplete = false, failed = 0, generation: Int?
             do {
                 let all = try await index.outdated()
+                generation = await index.current()
                 self?.left = all.count
                 for id in all {
                     guard let self, self.mayWork() else { break }
@@ -47,28 +50,31 @@ final class Search {
                         Log.server.error("A text was not added to the search: \(Log.kind(error), privacy: .public)")
                     }
                 }
-                isComplete = self?.left == 0
+                let now = await index.current()
+                isComplete = self?.left == 0 && now != nil && now == generation
             } catch { Log.server.error("The search was not brought up to date: \(Log.kind(error), privacy: .public)") }
-            if isComplete { self?.seen = state }
+            if isComplete {
+                self?.seen = state
+                self?.generation = generation
+            }
             if failed > 0, let self { restUntil = clock() + 60 }
             self?.working = nil
         }
     }
 
     /// At once, because the text is in there too.
-    func forget(_ id: String) async {
+    func forget(_ id: String) async throws {
         do { try await index.forget(id) } catch {
             // Then all of it goes. It is made again from the recordings that are left.
             seen = nil
-            do { try await index.reset() } catch {
-                Log.server.error("A deleted text is still in the search: \(Log.kind(error), privacy: .public)")
-            }
+            try await index.reset()
         }
     }
 
     func rebuild() async throws {
         guard mayWork() else { throw APIError("Not while something is being recorded.") }
         await working?.value
+        guard mayWork() else { throw APIError("Not while something is being recorded.") }
         try await index.reset()
         seen = nil
         restUntil = -Double.infinity
@@ -77,10 +83,16 @@ final class Search {
 
     func find(_ r: SearchRequest) async throws -> SearchResult {
         guard r.text.count <= 500 else { throw APIError("This is too long to search for.") }
-        if !(await index.isIntact()) { seen = nil }
+        let before = store.changes, result = try await look(r)
+        // Something was deleted, renamed or written again meanwhile.
+        return before == store.changes ? result : try await look(r)
+    }
+
+    private func look(_ r: SearchRequest) async throws -> SearchResult {
+        if await index.current() != generation { seen = nil }
         await catchUp()
         // Texts wait during a call, but whoever searches should know that some are missing.
-        if seen != store.changes, let missing = try? await index.outdated() { left = missing.count }
+        if seen != store.changes { left = (try? await index.outdated().count) ?? max(left, 1) }
         let limit = min(max(r.limit ?? 50, 1), 500), store = store
         let speakers = try await inBackground { try r.person.map { try voices(of: $0, store) } }
         var found: [SearchIndex.Found]

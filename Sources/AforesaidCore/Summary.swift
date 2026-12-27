@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 
 /// What was said, in short. Written by a program that the user chose, or by hand.
@@ -14,8 +15,8 @@ public struct Summary: Codable, Equatable, Sendable {
     public var problem: String?
     /// How often it was begun. The app can end in the middle, and must not try for ever.
     public var begun: Int?
-    /// Which program was to get the text when this was asked for. No other one gets it.
-    public var tool: String?
+    /// Who was to get the text when this was asked for. Nobody else gets it.
+    public var receiver: String?
     /// Nobody asked for this one by hand.
     public var automatic: Bool?
     public init(state: State) { self.state = state }
@@ -31,6 +32,12 @@ public struct SummarySettings: Codable, Equatable, Sendable {
     /// Added to the instructions.
     public var wishes: String?
     public init() {}
+
+    /// Who would get a text now. Of an own command only a digest, because it can hold a password.
+    public var receiver: String? {
+        guard tool == "command" else { return tool }
+        return "command " + SHA256.hash(data: Data((command ?? "").utf8)).map { String(format: "%02x", $0) }.joined()
+    }
 
     public mutating func apply(_ change: SummaryChange) throws {
         if let text = change.command { command = try Self.clean(text, "command") }

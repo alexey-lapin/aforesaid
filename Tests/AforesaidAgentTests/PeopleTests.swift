@@ -194,6 +194,15 @@ import Testing
         let next = try await recording(d, voices: ["s1": [1, 0, 0]])
         #expect(try d.store.speakers(next).transcript["s1"]?.name == "Eve")
 
+        // Forgetting was interrupted after the person, before the links. The ID comes back, first as another name for somebody here.
+        let naming = d.store.folder(next).appendingPathComponent("people.json")
+        try d.controller.name(next, .init(revision: 1, speaker: "s1", person: d.store.people().values.first { $0.name == "Eve" }!.id))
+        let links = try Data(contentsOf: naming)
+        try d.controller.forget(person: eve.id.lowercased())
+        try links.write(to: naming)
+        _ = try d.controller.importPeople(.init(people: [.init(id: UUID().uuidString, name: "Eve", voices: []), eve]))
+        #expect(try d.store.names(next, 1).isEmpty)
+
         // A merge keeps the voices.
         _ = try d.controller.importPeople(.init(people: [.init(id: UUID().uuidString, name: "Ann", voices: [])]))
         let ann = try #require(d.store.peopleList().first { $0.name == "Ann" })

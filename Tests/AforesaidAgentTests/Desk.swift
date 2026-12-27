@@ -27,10 +27,11 @@ final class Desk {
     final class Translating: Sendable {
         let languages = Mutex<Set<String>>(["en", "ru"])
         let asked = Mutex<[String]>([])
-        let isHeld = Mutex(false)
+        let isHeld = Mutex(false), fails = Mutex(false)
         func translate(_ text: String, _ from: String, _ to: String) async throws -> String {
             asked.withLock { $0.append("\(from)>\(to) \(text)") }
             guard languages.withLock({ $0 }).isSuperset(of: [from, to]) else { throw StorageError("Not installed.") }
+            if fails.withLock({ $0 }) { throw StorageError("Not today.") }
             while isHeld.withLock({ $0 }) { try await Task.sleep(for: .milliseconds(5)) }
             return "\(to): \(text)"
         }

@@ -98,7 +98,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
     }
 
     func applicationShouldTerminate(_: NSApplication) -> NSApplication.TerminateReply {
-        guard let controller, controller.isBusy else {
+        guard let controller, controller.hasToFinish else {
             controller?.finishBeforeQuitting {}
             server?.stop()
             return .terminateNow

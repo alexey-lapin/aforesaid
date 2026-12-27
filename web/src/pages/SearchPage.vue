@@ -16,7 +16,7 @@ const { data: result, error } = useSearch(text, () => person.value || undefined,
 const groups = computed(() => byRecording(result.value?.hits ?? []))
 
 const { data: people } = usePeople()
-const EVERYONE = 'everyone'
+const EVERYONE = ' ' // no name can be this
 const choices = computed(() => [
   { label: 'Said by anyone', value: EVERYONE }, { label: 'You', value: 'you' },
   ...(people.value ?? []).flatMap((p) => (p.name ? [{ label: p.name, value: p.name }] : []))

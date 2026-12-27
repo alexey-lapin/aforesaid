@@ -24,6 +24,9 @@ watch(asked, (now) => {
   if (now !== text.value.trim()) text.value = now
 }, { immediate: true })
 
+// Whoever goes elsewhere while typing does not want to be brought back.
+watch(() => route.path, () => { if (route.name !== 'search') text.value = '' })
+
 const input = useTemplateRef('input')
 defineShortcuts({ meta_k: () => input.value?.inputRef?.focus() })
 </script>
