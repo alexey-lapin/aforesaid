@@ -23,7 +23,7 @@ final class Controller {
     private var unsaved: [Recording] = []
     /// Set while the Mac goes to sleep and sleeps, so that nothing starts again just before it does.
     private var asleepSince: Double?
-    private let oldSound: OldSound
+    let oldSound: OldSound
     private(set) var jobs: Jobs!
     private(set) var live: Live!
     let playback: Playback
@@ -34,9 +34,9 @@ final class Controller {
     init(store: Store, mac: Mac = .real) throws {
         self.store = store
         self.mac = mac
-        playback = Playback(store: store, clock: mac.clock, mix: mac.mix)
+        playback = Playback(store: store, mac: mac)
         checks = Checks(mac: mac, folder: store.root)
-        oldSound = OldSound(store: store, mac: mac, inUse: playback.isInUse)
+        oldSound = OldSound(store: store, mac: mac, playback: playback)
         try store.prepare()
         settings = try store.loadSettings()
         // From now on, a missing file means that the user's choices were lost.
@@ -111,7 +111,7 @@ final class Controller {
             examine(recorder.snapshot, id)
         } else {
             jobs.run()
-            if !isBusy { oldSound.tick(days: settings.keepAudioDays) }
+            if !isBusy { oldSound.tick(settings.keeping) }
         }
         onChange()
     }
@@ -338,7 +338,7 @@ final class Controller {
         try new.apply(request)
         // First what macOS may refuse, so that a refused change changes nothing.
         if let on = request.openAtLogin, on != mac.opensAtLogin() { try mac.setOpensAtLogin(on) }
-        if request.keepAudioDays != nil { try oldSound.restart() }
+        if request.keeping != nil { try oldSound.restart() }
         try change { $0 = new }
         if !new.live { live.end() } else if let recording { live.begin(recording.id) }
     }
@@ -349,6 +349,25 @@ final class Controller {
     func removeApp(_ id: String) throws {
         if kind == .call(app: id) { throw APIError("A call of this app is being recorded.") }
         try change { try $0.removeApp(id) }
+    }
+
+    /// Its title, and whether its sound stays. The folder keeps its name, so that links and notes stay valid.
+    func change(_ id: String, _ change: RecordingChange) throws -> Recording {
+        guard !closing.contains(id), !unsaved.contains(where: { $0.id == id }) else {
+            throw APIError("\(id) is still being saved. Try again in a moment.")
+        }
+        let isNow = recording?.id == id
+        var m = isNow ? recording! : try store.find(id)
+        guard m.id == id else { throw APIError("This needs an exact recording ID.") }
+        try m.apply(change)
+        if change.keepOriginals != nil || change.keepMerged != nil { try oldSound.restart(id) }
+        try store.save(m)
+        if isNow { recording = m }
+        if change.title != nil, let revision = m.transcript?.revision {
+            attempt(Log.transcripts, "Writing the copy for reading") { try store.writeCopy(store.transcript(id, revision), of: m) }
+        }
+        onChange()
+        return m
     }
 
     func delete(_ id: String, _ done: @escaping (Result<Void, Error>) -> Void) {

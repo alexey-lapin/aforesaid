@@ -145,14 +145,13 @@ public struct Preferences: Codable, Equatable, Sendable {
     public var transcribe: Bool
     public var live: Bool
     public var notifications: Bool
-    /// 0 keeps the sound for good.
-    public var keepAudioDays: Int
+    public var keeping: Keeping
     public var openAtLogin: Bool
     public init(_ settings: Settings, openAtLogin: Bool) {
         transcribe = settings.transcribe
         live = settings.live
         notifications = settings.notifications
-        keepAudioDays = settings.keepAudioDays
+        keeping = settings.keeping
         self.openAtLogin = openAtLogin
     }
 }
@@ -162,24 +161,25 @@ public struct PreferencesRequest: Codable, Sendable {
     public var transcribe: Bool?
     public var live: Bool?
     public var notifications: Bool?
-    public var keepAudioDays: Int?
+    public var keeping: Keeping?
     /// What the user saw when choosing. If it is no longer so, the change is refused.
-    public var keepAudioDaysBefore: Int?
+    public var keepingBefore: Keeping?
     public var openAtLogin: Bool?
-    public init(transcribe: Bool? = nil, live: Bool? = nil, notifications: Bool? = nil, keepAudioDays: Int? = nil, openAtLogin: Bool? = nil)
-    {
+    public init(transcribe: Bool? = nil, live: Bool? = nil, notifications: Bool? = nil, keeping: Keeping? = nil, openAtLogin: Bool? = nil) {
         self.transcribe = transcribe
         self.live = live
         self.notifications = notifications
-        self.keepAudioDays = keepAudioDays
+        self.keeping = keeping
         self.openAtLogin = openAtLogin
     }
 }
 
 /// A folder to show in the Finder. Only these, never a path from outside.
 public struct ShowRequest: Codable, Sendable {
-    public enum Folder: String, Codable, Sendable { case models, recordings }
+    public enum Folder: String, Codable, Sendable { case models, recordings, recording }
     public var folder: Folder
+    /// Which one, for `recording`.
+    public var id: String?
 }
 
 /// An app on this Mac that could be added as a call app.

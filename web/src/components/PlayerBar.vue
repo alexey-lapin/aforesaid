@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import { computed } from 'vue'
 import { clock } from '../lib/time'
 import type { Turn } from '../lib/turns'
 import VoiceStrip from './VoiceStrip.vue'
@@ -7,8 +6,7 @@ import VoiceStrip from './VoiceStrip.vue'
 const { rate } = defineProps<{ turns: Turn[]; time: number; duration: number; playing: boolean; rate: number; ready: boolean; problem?: string }>()
 const emit = defineEmits<{ toggle: []; seek: [time: number]; rate: [rate: number] }>()
 
-const RATES = [1, 1.25, 1.5, 2]
-const nextRate = computed(() => RATES[(RATES.indexOf(rate) + 1) % RATES.length]!)
+const RATES = [0.75, 1, 1.25, 1.5, 1.75, 2].map((value) => ({ value, label: `${value}×` }))
 </script>
 
 <template>
@@ -22,9 +20,9 @@ const nextRate = computed(() => RATES[(RATES.indexOf(rate) + 1) % RATES.length]!
       <span class="w-14 text-right text-sm text-toned tabular-nums">{{ clock(time) }}</span>
       <VoiceStrip :turns="turns" :time="time" :duration="duration" :disabled="!ready" class="flex-1" @seek="emit('seek', $event)" />
       <span class="w-14 text-sm text-muted tabular-nums">{{ clock(duration) }}</span>
-      <UButton
-        :label="`${rate}×`" :aria-label="`Speed ${rate}, change to ${nextRate}`" color="neutral" variant="ghost" class="w-14 justify-center tabular-nums"
-        @click="emit('rate', nextRate)"
+      <USelect
+        :model-value="rate" :items="RATES" :content="{ side: 'top' }" aria-label="Speed" color="neutral" variant="ghost" class="w-20 tabular-nums"
+        @update:model-value="emit('rate', $event)"
       />
     </template>
   </section>

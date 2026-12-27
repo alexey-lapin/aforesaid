@@ -122,7 +122,7 @@ import Testing
         var m = try d.store.find(id)
         m.transcript = .init(state: .done)
         try d.store.save(m)
-        #expect(!d.store.soundIsDue(m, days: 1, at: Date().addingTimeInterval(1e8)))
+        #expect(d.store.dueSound(m, .init(originals: 1, merged: 1), at: Date().addingTimeInterval(1e8)) == nil)
     }
 
     @Test func onlySoManyCanFollow() throws {

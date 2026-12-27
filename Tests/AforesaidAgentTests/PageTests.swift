@@ -178,6 +178,9 @@ extension PageAccessTests {
         #expect(try await s.ask("POST", "/v1/recordings/latest/listen", key: secret).0.statusCode == 200)
         #expect(try await s.ask("GET", "/v1/recordings/\(id)/transcripts/1", key: secret).0.statusCode == 409)
         #expect(try await s.ask("POST", "/v1/recordings/\(id)/listen").0.statusCode == 403)
+        #expect(try await s.ask("GET", "/v1/recordings/\(id)/files", key: secret).0.statusCode == 200)
+        #expect(try await s.ask("GET", "/v1/recordings/../files", key: secret).0.statusCode != 200)
+        #expect(try await s.ask("GET", "/v1/recordings/\(id)/nothing", key: secret).0.statusCode == 404)
         #expect(try await s.ask("GET", "/audio/\(id)").0.statusCode == 404)
         let (_, data) = try await s.ask("POST", "/v1/recordings/\(id)/listen", key: secret)
         let url = try JSON.decoder.decode(PageLink.self, from: data).url
@@ -290,13 +293,25 @@ extension PageAccessTests {
         #expect(abs(Double(file.length) / file.processingFormat.sampleRate - 7) < 0.05)
         let b = AVAudioPCMBuffer(pcmFormat: file.processingFormat, frameCapacity: AVAudioFrameCount(file.length))!
         try file.read(into: b)
-        let samples = UnsafeBufferPointer(start: b.floatChannelData![0], count: Int(b.frameLength))
-        func loud(_ from: Double, _ to: Double) -> Float { samples[Int(from * 48000)..<Int(to * 48000)].map(abs).max()! }
+        func loud(_ from: Double, _ to: Double, side: Int? = nil) -> Float {
+            (side.map { [$0] } ?? [0, 1]).map { UnsafeBufferPointer(start: b.floatChannelData![$0], count: Int(b.frameLength)) }
+                .map { $0[Int(from * 48000)..<Int(to * 48000)].map(abs).max()! }.max()!
+        }
         for (from, to) in [(1.0, 2.0), (3, 4), (5, 6)] {
             #expect(loud(from + 0.02, to - 0.02) > 0.3)
+            // You are louder on the left, the others on the right, and each ear hears both.
+            let quiet = loud(from + 0.02, to - 0.02, side: from == 1 ? 1 : 0)
+            #expect(quiet > 0.12 && quiet < 0.2)
             #expect(loud(from - 0.9, from - 0.05) < 0.02)
             #expect(loud(to + 0.05, to + 0.9) < 0.02)
         }
+        try examineMerged(output, of: folder, heard: true)
+        try tone(folder.appendingPathComponent("short.caf"), rate: 48000, channels: 1, seconds: 5, level: 0.5)
+        try tone(folder.appendingPathComponent("silent.caf"), rate: 48000, channels: 1, seconds: 7, level: 0)
+        for bad in ["short.caf", "silent.caf", "missing.caf", "timing.jsonl"] {
+            #expect(throws: (any Error).self, "\(bad)") { try examineMerged(folder.appendingPathComponent(bad), of: folder, heard: true) }
+        }
+        try examineMerged(folder.appendingPathComponent("silent.caf"), of: folder, heard: false)
         try FileManager.default.removeItem(at: folder.appendingPathComponent("remote-1.caf"))
         #expect(soundProblems(folder) == ["remote-1.caf cannot be read."])
     }

@@ -30,14 +30,14 @@ function state(model: StorageUse['models'][number]): string {
         <UButton v-if="model.state !== 'installed' && !downloading" label="Download" :aria-label="`Download ${model.name}`" color="neutral" variant="outline" @click="download()" />
       </SettingRow>
       <SettingRow title="Folder of the models" :description="use.modelsFolder">
-        <UButton label="Show in Finder" aria-label="Show the models in Finder" color="neutral" variant="outline" @click="show('models')" />
+        <UButton label="Show in Finder" aria-label="Show the models in Finder" color="neutral" variant="outline" @click="show({ folder: 'models' })" />
       </SettingRow>
       <SettingRow
         :title="use.recordings === 1 ? '1 recording' : `${use.recordings} recordings`"
         :description="`Sound ${size(use.soundBytes)}, text ${size(use.textBytes)}`"
       />
       <SettingRow title="Folder of the recordings" :description="use.recordingsFolder">
-        <UButton label="Show in Finder" aria-label="Show the recordings in Finder" color="neutral" variant="outline" @click="show('recordings')" />
+        <UButton label="Show in Finder" aria-label="Show the recordings in Finder" color="neutral" variant="outline" @click="show({ folder: 'recordings' })" />
       </SettingRow>
     </template>
   </PageSection>

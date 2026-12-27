@@ -14,9 +14,8 @@ public struct Settings: Codable, Equatable, Sendable {
     /// Show the text while a call is being recorded.
     public var live = true
     public var notifications = true
-    /// Days until the sound of a transcribed recording is deleted. 0 keeps it for good.
-    public var keepAudioDays = 30
-    public static let keepAudioRange = 0...3650
+    /// How long the sound of transcribed recordings is kept.
+    public var keeping = Keeping(originals: 7, merged: 30)
 
     public init() {}
 
@@ -30,7 +29,28 @@ public struct Settings: Codable, Equatable, Sendable {
         transcribe = try c.decodeIfPresent(Bool.self, forKey: .transcribe) ?? transcribe
         live = try c.decodeIfPresent(Bool.self, forKey: .live) ?? live
         notifications = try c.decodeIfPresent(Bool.self, forKey: .notifications) ?? notifications
-        keepAudioDays = try c.decodeIfPresent(Int.self, forKey: .keepAudioDays) ?? keepAudioDays
+        if let new = try c.decodeIfPresent(Keeping.self, forKey: .keeping) {
+            keeping = new
+        } else if let days = try decoder.container(keyedBy: OldKeys.self).decodeIfPresent(Int.self, forKey: .keepAudioDays) {
+            // There was one period for all sound. The originals now go earlier, but the voices can be heard for as long as before.
+            keeping = Keeping(originals: min(days, keeping.originals), merged: days)
+        }
+    }
+
+    private enum OldKeys: String, CodingKey { case keepAudioDays }
+    private enum Keys: String, CodingKey { case keeping, keepAudioDays }
+    /// Whether the user's choice is in this file, now or in the way it was written before.
+    static func hasKeeping(_ data: Data) throws -> Bool {
+        struct Choice: Decodable {
+            var isThere: Bool
+            init(from decoder: any Decoder) throws {
+                let c = try decoder.container(keyedBy: Keys.self)
+                isThere =
+                    try c.decodeIfPresent(Keeping.self, forKey: .keeping) != nil
+                    || c.decodeIfPresent(Int.self, forKey: .keepAudioDays) != nil
+            }
+        }
+        return try JSON.decoder.decode(Choice.self, from: data).isThere
     }
 
     /// Built-in apps come first and cannot be replaced.
@@ -73,12 +93,12 @@ public struct Settings: Codable, Equatable, Sendable {
     }
 
     public mutating func apply(_ request: PreferencesRequest) throws {
-        if let days = request.keepAudioDays {
-            guard request.keepAudioDaysBefore == nil || request.keepAudioDaysBefore == keepAudioDays else {
+        if let new = request.keeping {
+            guard request.keepingBefore == nil || request.keepingBefore == keeping else {
                 throw StorageError("This was changed elsewhere in the meantime. Nothing was changed now.")
             }
-            guard Self.keepAudioRange.contains(days) else { throw StorageError("Sound can be kept for 1 to 3650 days, or 0 for good.") }
-            keepAudioDays = days
+            guard new.isValid else { throw StorageError("Sound can be kept for 1 to 3650 days, or 0 for good.") }
+            keeping = new
         }
         transcribe = request.transcribe ?? transcribe
         live = request.live ?? live

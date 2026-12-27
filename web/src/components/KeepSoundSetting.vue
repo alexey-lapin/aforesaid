@@ -1,10 +1,10 @@
 <script setup lang="ts">
 import { computed, shallowRef } from 'vue'
-import { keepingLabel, losingSound } from '../lib/keeping'
+import { keepingLabel, losingSound, type Sound } from '../lib/keeping'
 import { useRecordings } from '../queries/recordings'
 import SettingRow from './SettingRow.vue'
 
-const { days } = defineProps<{ days: number }>()
+const { sound, days } = defineProps<{ sound: Sound; days: number; title: string; description: string }>()
 const emit = defineEmits<{ change: [days: number] }>()
 const { data: recordings } = useRecordings()
 
@@ -16,7 +16,7 @@ const items = computed(() =>
 const wanted = shallowRef<number>()
 const losing = computed(() => {
   if (!recordings.value || wanted.value === undefined) return ''
-  const count = losingSound(recordings.value, wanted.value)
+  const count = losingSound(recordings.value, sound, wanted.value)
   return count === 0 ? 'No recording is that old now. ' : `Now that is the sound of ${count === 1 ? '1 recording' : `${count} recordings`}. `
 })
 
@@ -32,11 +32,11 @@ function confirm() {
 </script>
 
 <template>
-  <SettingRow title="Keep the sound" description="Then only the transcript stays. Sound without a complete transcript is never deleted.">
-    <USelect :model-value="days" :items="items" aria-label="Keep the sound" class="w-32" @update:model-value="choose" />
+  <SettingRow :title="title" :description="description">
+    <USelect :model-value="days" :items="items" :aria-label="title" class="w-32" @update:model-value="choose" />
   </SettingRow>
   <UModal
-    :open="wanted !== undefined" :title="`Keep the sound for only ${keepingLabel(wanted ?? 0)}?`"
+    :open="wanted !== undefined" :title="`${title} for only ${keepingLabel(wanted ?? 0)}?`"
     :description="`Older sound is then deleted for good, after about a day in which you can still change this. ${losing}Transcripts stay.`"
     @update:open="wanted = undefined"
   >

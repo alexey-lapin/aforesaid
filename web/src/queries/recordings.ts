@@ -1,6 +1,6 @@
 import { useQuery } from '@pinia/colada'
 import { toValue, type MaybeRefOrGetter } from 'vue'
-import type { LiveText, Recording, Status, Transcript } from '../api/types'
+import type { LiveText, Recording, RecordingChange, RecordingFiles, Status, Transcript } from '../api/types'
 import { useAccessStore } from '../stores/access'
 import { useChange } from './change'
 import { keys } from './keys'
@@ -50,6 +50,15 @@ export function useSound(id: MaybeRefOrGetter<string>, ready: MaybeRefOrGetter<b
   })
 }
 
+export function useFiles(id: MaybeRefOrGetter<string>) {
+  const access = useAccessStore()
+  return useQuery({
+    key: () => [...keys.files, toValue(id)],
+    query: ({ signal }) => access.ask<RecordingFiles>('GET', `${path(toValue(id))}/files`, undefined, signal),
+    staleTime: 0
+  })
+}
+
 export const useStart = () => useChange((access) => access.ask('POST', 'start', {}))
 export const useAutomatic = () => useChange<boolean>((access, on) => access.ask('POST', 'automatic', { on }))
 /** Names the recording, so that a late click never changes the next one. */
@@ -57,4 +66,6 @@ export const useControl = () =>
   useChange<{ action: 'stop' | 'pause' | 'resume'; id: string }>((access, { action, id }) => access.ask('POST', action, { id }))
 export const useTranscribe = () => useChange<string>((access, id) => access.ask('POST', `${path(id)}/transcribe`))
 export const useCancelTranscript = () => useChange<string>((access, id) => access.ask('POST', `${path(id)}/cancel`))
+export const useChangeRecording = () =>
+  useChange<{ id: string; change: RecordingChange }>((access, { id, change }) => access.ask('POST', path(id), change), keys.files)
 export const useDelete = () => useChange<string>((access, id) => access.ask('DELETE', path(id)))

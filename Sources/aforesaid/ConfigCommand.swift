@@ -10,24 +10,38 @@ struct Config: AsyncParsableCommand {
     @Option(help: "Make a transcript after every recording.") var transcribe: Switch?
     @Option(help: "Show the text while a call is being recorded.") var live: Switch?
     @Option(help: "Show notifications.") var notifications: Switch?
-    @Option(help: "Days to keep the sound of transcribed recordings, 1 to 3650, or `forever`. Transcripts always stay.") var keepAudio:
-        String?
+    @Option(help: "Days to keep the original sound of transcribed recordings, 1 to 3650, or `forever`. The merged sound stays longer.")
+    var keepOriginals: Period?
+    @Option(help: "Days to keep the merged sound, 1 to 3650, or `forever`. Never shorter than the originals. Transcripts always stay.")
+    var keepMerged: Period?
     @Option(help: "Open Aforesaid when you log in.") var login: Switch?
     @OptionGroup var output: Output
 
-    private var days: Int? { keepAudio.flatMap { $0 == "forever" ? 0 : Int($0) } }
-    func validate() throws {
-        guard keepAudio == nil || keepAudio == "forever" || (days.map { (1...3650).contains($0) } ?? false) else {
-            throw ValidationError("--keep-audio needs 1 to 3650 days, or forever.")
+    struct Period: ExpressibleByArgument {
+        var days: Int
+        init?(argument: String) {
+            guard let days = argument == "forever" ? 0 : Int(argument), argument == "forever" || days > 0, Keeping.range.contains(days)
+            else {
+                return nil
+            }
+            self.days = days
         }
     }
     func run() async throws {
         try await Client.run {
-            let request = PreferencesRequest(
+            var keeping: Keeping?, before: Keeping?
+            if keepOriginals != nil || keepMerged != nil {
+                let now: Preferences = try await Client.call("GET", "settings")
+                before = now.keeping
+                keeping = Keeping(
+                    originals: keepOriginals?.days ?? now.keeping.originals, merged: keepMerged?.days ?? now.keeping.merged)
+            }
+            var request = PreferencesRequest(
                 transcribe: transcribe.map { $0 == .on }, live: live.map { $0 == .on }, notifications: notifications.map { $0 == .on },
-                keepAudioDays: days,
+                keeping: keeping,
                 openAtLogin: login.map { $0 == .on })
-            let changes = transcribe != nil || live != nil || notifications != nil || keepAudio != nil || login != nil
+            request.keepingBefore = before
+            let changes = transcribe != nil || live != nil || notifications != nil || keeping != nil || login != nil
             let p: Preferences =
                 changes ? try await Client.call("POST", "settings", body: request) : try await Client.call("GET", "settings")
             if output.json { return try printJSON(p) }
@@ -35,7 +49,9 @@ struct Config: AsyncParsableCommand {
             print("transcribe     \(word(p.transcribe))")
             print("live           \(word(p.live))")
             print("notifications  \(word(p.notifications))")
-            print("keep-audio     \(p.keepAudioDays == 0 ? "forever" : "\(p.keepAudioDays) days, then only the transcript stays")")
+            func period(_ days: Int) -> String { days == 0 ? "forever" : days == 1 ? "1 day" : "\(days) days" }
+            print("keep-originals \(period(p.keeping.originals))")
+            print("keep-merged    \(period(p.keeping.merged))\(p.keeping.merged == 0 ? "" : ", then only the transcript stays")")
             print("login          \(word(p.openAtLogin))")
         }
     }

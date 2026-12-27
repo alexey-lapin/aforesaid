@@ -78,8 +78,13 @@ extension Server {
                     DispatchQueue.main.async { self.send(c, 200, use) }
                 }
             case ("POST", ["v1", "show"]):
-                let folder = try JSON.decoder.decode(ShowRequest.self, from: r.body).folder
-                let url = folder == .models ? controller.store.models : controller.store.recordings
+                let wanted = try JSON.decoder.decode(ShowRequest.self, from: r.body), store = controller.store
+                let url =
+                    switch wanted.folder {
+                    case .models: store.models
+                    case .recordings: store.recordings
+                    case .recording: store.folder(try store.find(wanted.id ?? "").id)
+                    }
                 guard FileManager.default.fileExists(atPath: url.path) else { throw APIError("This folder does not exist yet.") }
                 NSWorkspace.shared.open(url)
                 send(c, 200, [String: String]())
@@ -89,53 +94,74 @@ extension Server {
                     DispatchQueue.main.async { self.send(c, 200, programs) }
                 }
             case ("GET", ["v1", "recordings"]): send(c, 200, try controller.store.list())
-            case ("GET", _) where parts.count == 3 && parts[0] == "v1" && parts[1] == "recordings":
-                send(c, 200, try controller.store.find(parts[2]))
-            case ("GET", _) where parts.count == 4 && parts[0] == "v1" && parts[1] == "recordings" && parts[3] == "live":
-                send(c, 200, controller.live.text(of: try controller.store.find(parts[2]).id))
-            case ("GET", _) where parts.count == 5 && parts[0] == "v1" && parts[1] == "recordings" && parts[3...] == ["live", "events"]:
-                try follow(try controller.store.find(parts[2]).id, c, request)
-            case ("DELETE", _) where parts.count == 3 && parts[0] == "v1" && parts[1] == "recordings":
-                controller.delete(parts[2]) { result in
-                    switch result {
-                    case .success:
-                        self.access.forget(parts[2])
-                        self.send(c, 200, [String: String]())
-                    case .failure(let e): self.send(c, 409, APIError(e.localizedDescription))
-                    }
-                }
-            case ("GET", _) where parts.count == 5 && parts[0] == "v1" && parts[1] == "recordings" && parts[3] == "transcripts":
-                let store = controller.store, id = try store.find(parts[2]).id
-                guard let revision = Int(parts[4]), store.transcripts(id).contains(revision) else {
-                    throw APIError("\(id) has no transcript \(parts[4]).")
-                }
-                send(c, 200, try store.transcript(id, revision))
-            case ("POST", _) where parts.count == 4 && parts[0] == "v1" && parts[1] == "recordings" && parts[3] == "listen":
-                let id = try controller.store.find(parts[2]).id
-                controller.playback.file(id) { [self] result in
-                    do {
-                        let sound = try result.get()
-                        send(c, 200, SoundLink(url: "/audio/" + (try access.link(to: id, for: key)), problems: sound.problems))
-                    } catch { send(c, 409, APIError(error.localizedDescription)) }
-                }
             case ("POST", ["v1", "page"]):
                 send(c, 200, PageLink(url: try pageLink().absoluteString))
-            case ("POST", _) where parts.count == 4 && parts[0] == "v1" && parts[1] == "recordings" && parts[3] == "transcribe":
-                try controller.jobs.add(parts[2])
-                send(c, 200, controller.status)
-            case ("POST", _) where parts.count == 4 && parts[0] == "v1" && parts[1] == "recordings" && parts[3] == "cancel":
-                controller.jobs.cancel(parts[2]) { result in
-                    switch result {
-                    case .success: self.send(c, 200, self.controller.status)
-                    case .failure(let e): self.send(c, 409, APIError(e.localizedDescription))
-                    }
-                }
             case ("POST", ["v1", "models", "download"]):
                 try controller.downloadModels()
                 send(c, 200, controller.status)
+            case (_, _) where parts.count > 2 && parts.starts(with: ["v1", "recordings"]):
+                try answerRecording(parts[2], Array(parts[3...]), r, c, key: key, request)
             default: send(c, 404, APIError("There is no \(r.method) \(r.path)"))
             }
         } catch { send(c, 409, APIError(error.localizedDescription)) }
+    }
+
+    /// Everything about one recording. `rest` is the path after its ID.
+    private func answerRecording(_ id: String, _ rest: [String], _ r: HTTPRequest, _ c: NWConnection, key: String, _ request: Request)
+        throws
+    {
+        switch (r.method, rest) {
+        case ("GET", []):
+            send(c, 200, try controller.store.find(id))
+        case ("POST", []):
+            send(c, 200, try controller.change(id, JSON.decoder.decode(RecordingChange.self, from: r.body)))
+        case ("GET", ["files"]):
+            DispatchQueue.global(qos: .userInitiated).async {
+                @Sendable [store = controller.store, keeping = controller.settings.keeping] in
+                let files = Result { try store.files(id, keeping) }
+                DispatchQueue.main.async {
+                    do { self.send(c, 200, try files.get()) } catch { self.send(c, 409, APIError(error.localizedDescription)) }
+                }
+            }
+        case ("GET", ["live"]):
+            send(c, 200, controller.live.text(of: try controller.store.find(id).id))
+        case ("GET", ["live", "events"]):
+            try follow(try controller.store.find(id).id, c, request)
+        case ("DELETE", []):
+            controller.delete(id) { result in
+                switch result {
+                case .success:
+                    self.access.forget(id)
+                    self.send(c, 200, [String: String]())
+                case .failure(let e): self.send(c, 409, APIError(e.localizedDescription))
+                }
+            }
+        case ("GET", _) where rest.count == 2 && rest[0] == "transcripts":
+            let store = controller.store, id = try store.find(id).id
+            guard let revision = Int(rest[1]), store.transcripts(id).contains(revision) else {
+                throw APIError("\(id) has no transcript \(rest[1]).")
+            }
+            send(c, 200, try store.transcript(id, revision))
+        case ("POST", ["listen"]):
+            let id = try controller.store.find(id).id
+            controller.playback.file(id) { [self] result in
+                do {
+                    let sound = try result.get()
+                    send(c, 200, SoundLink(url: "/audio/" + (try access.link(to: id, for: key)), problems: sound.problems))
+                } catch { send(c, 409, APIError(error.localizedDescription)) }
+            }
+        case ("POST", ["transcribe"]):
+            try controller.jobs.add(id)
+            send(c, 200, controller.status)
+        case ("POST", ["cancel"]):
+            controller.jobs.cancel(id) { result in
+                switch result {
+                case .success: self.send(c, 200, self.controller.status)
+                case .failure(let e): self.send(c, 409, APIError(e.localizedDescription))
+                }
+            }
+        default: send(c, 404, APIError("There is no \(r.method) \(r.path)"))
+        }
     }
 
     /// Live text as it is spoken, until the recording is over.

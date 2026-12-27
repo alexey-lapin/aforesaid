@@ -41,9 +41,13 @@ struct Show: AsyncParsableCommand {
             if let t = m.transcript {
                 print("Transcript: \(t.state.text)\(t.problem.map { ". \($0)" } ?? "")")
             }
-            if let gone = m.audioDeletedAt {
-                print("The sound was deleted on \(gone.formatted(date: .long, time: .omitted)). No new transcript can be made.")
+            if let gone = m.originalsGone {
+                print(
+                    "The \(m.audioDeletedAt == nil ? "original sound" : "sound") was deleted on \(gone.formatted(date: .long, time: .omitted)). No new transcript can be made."
+                )
             }
+            let kept = [m.keepOriginals == true ? "original" : nil, m.keepMerged == true ? "merged" : nil].compactMap(\.self)
+            if !kept.isEmpty, m.audioDeletedAt == nil { print("The \(kept.joined(separator: " and ")) sound is kept for good.") }
             print(Client.store.folder(m.id).path)
         }
     }
@@ -129,6 +133,43 @@ struct Web: AsyncParsableCommand {
             NSWorkspace.shared.open(URL(string: link.url)!)
         }
     }
+}
+
+struct Rename: AsyncParsableCommand {
+    static let configuration = CommandConfiguration(abstract: "Give a recording another title.")
+    @Argument var recording: String
+    @Argument var title: String
+    func run() async throws {
+        try await Client.run {
+            let m = try await changeRecording(recording, RecordingChange(title: title))
+            print("\(m.id) is now called \(m.title)")
+        }
+    }
+}
+
+struct Keep: AsyncParsableCommand {
+    static let configuration = CommandConfiguration(
+        abstract: "Keep a recording's sound for good, or no longer.",
+        discussion: "Sound that is older than the period in `aforesaid config` goes about a day after you turn this off.")
+    @Argument var recording: String
+    @Option(help: "Keep the original tracks.") var originals: Config.Switch?
+    @Option(help: "Keep the merged sound.") var merged: Config.Switch?
+    func validate() throws {
+        if originals == nil, merged == nil { throw ValidationError("Say what to keep: --originals on, --merged on, or both.") }
+    }
+    func run() async throws {
+        try await Client.run {
+            let m = try await changeRecording(
+                recording, RecordingChange(keepOriginals: originals.map { $0 == .on }, keepMerged: merged.map { $0 == .on }))
+            func word(_ on: Bool?) -> String { on == true ? "kept for good" : "deleted when old" }
+            print("originals  \(word(m.keepOriginals))\nmerged     \(word(m.keepMerged))")
+        }
+    }
+}
+
+private func changeRecording(_ name: String, _ change: RecordingChange) async throws -> Recording {
+    let id = try Client.store.find(name).id
+    return try await Client.call("POST", "recordings/\(id.addingPercentEncoding(withAllowedCharacters: .alphanumerics)!)", body: change)
 }
 
 struct Open: AsyncParsableCommand {

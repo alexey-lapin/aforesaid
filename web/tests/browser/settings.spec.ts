@@ -21,7 +21,7 @@ test('changes only the setting that was touched', async ({ page, app }) => {
 
 test('asks before sound is kept for a shorter time, also without the list, and says what the user saw', async ({ page, app }) => {
   await page.getByRole('link', { name: 'Settings' }).click()
-  const keep = page.getByRole('combobox', { name: 'Keep the sound' })
+  const keep = page.getByRole('combobox', { name: 'Keep the merged sound' })
   const choose = async (name: string) => {
     await keep.click()
     await page.getByRole('option', { name, exact: true }).click()
@@ -31,7 +31,7 @@ test('asks before sound is kept for a shorter time, also without the list, and s
   await choose('7 days')
   await expect(page.getByRole('dialog')).toContainText('the sound of 1 recording')
   await page.getByRole('button', { name: 'Leave as it is' }).click()
-  expect(app.preferences.keepAudioDays).toBe(0)
+  expect(app.preferences.keeping).toEqual({ originals: 7, merged: 0 })
 
   app.recordings = []
   app.status = { ...app.status, changes: 2 }
@@ -39,7 +39,7 @@ test('asks before sound is kept for a shorter time, also without the list, and s
   await choose('7 days')
   await page.getByRole('button', { name: 'Keep only 7 days' }).click()
   await expect(keep).toHaveText('7 days')
-  expect(app.sent).toEqual({ keepAudioDays: 7, keepAudioDaysBefore: 0 })
+  expect(app.sent).toEqual({ keeping: { originals: 7, merged: 7 }, keepingBefore: { originals: 7, merged: 0 } })
 })
 
 test('adds a call app that is not in the list yet', async ({ page, app }) => {

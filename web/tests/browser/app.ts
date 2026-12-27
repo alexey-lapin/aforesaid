@@ -43,7 +43,7 @@ export class FakeApp {
   ]
   status: Status = { state: 'waiting', automatic: true, apps: [{ id: 'teams', name: 'Teams', automatic: true, inCall: false, custom: false }], work: { models: 'ready', queued: [] }, problems: [], changes: 1, live: 'off' }
   transcript: Transcript = { recording: 'long', revision: 1, duration: 3600, partial: false, warnings: [], lines: talk() }
-  preferences: Preferences = { transcribe: true, live: true, notifications: true, keepAudioDays: 90, openAtLogin: false }
+  preferences: Preferences = { transcribe: true, live: true, notifications: true, keeping: { originals: 7, merged: 90 }, openAtLogin: false }
   live: LiveSegment[] = []
   /** The last words still take a moment after the recording. */
   finishing = false
@@ -137,6 +137,21 @@ export class FakeApp {
         this.status = { ...this.status, state: 'waiting', live: this.finishing ? 'running' : 'off', liveRecording: this.finishing ? 'now' : undefined, recording: undefined }
         this.recordings = this.recordings.map((r) => (r.state === 'recording' ? { ...r, state: 'recorded', endedAt: new Date().toISOString(), transcript: { state: 'queued' } } : r))
         return json(200, this.status)
+      case 'POST recordings/now':
+      case 'POST recordings/long':
+        this.recordings = this.recordings.map((r) => (what.endsWith(r.id) ? { ...r, ...(this.sent as object) } : r))
+        return json(200, {})
+      case 'GET recordings/long/files': {
+        const r = this.recordings.find((r) => r.id === 'long')!
+        return json(200, {
+          folder: '/Users/x/Library/Application Support/Aforesaid/recordings/long', hasGoodTranscript: true,
+          files: [
+            { name: 'merged.m4a', kind: 'merged', bytes: 43_200_000 }, { name: 'mic-01.caf', kind: 'original', bytes: 345_600_000 },
+            { name: 'recording.json', kind: 'text', bytes: 640 }, { name: 'remote-01.caf', kind: 'original', bytes: 345_600_000 }
+          ],
+          originalsGoAt: r.keepOriginals ? undefined : '2026-03-09T10:00:00Z', mergedGoesAt: r.keepOriginals || r.keepMerged ? undefined : '2126-04-01T10:00:00Z'
+        })
+      }
       case 'DELETE recordings/none':
         this.recordings = this.recordings.filter((r) => r.id !== 'none')
         return json(200, {})

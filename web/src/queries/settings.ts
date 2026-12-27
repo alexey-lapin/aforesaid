@@ -26,7 +26,8 @@ export function useStorage() {
   const access = useAccessStore()
   return useQuery({ key: keys.storage, staleTime: 0, query: ({ signal }) => access.ask<StorageUse>('GET', 'storage', undefined, signal) })
 }
-export const useShowFolder = () => useChange<'models' | 'recordings'>((access, folder) => access.ask('POST', 'show', { folder }))
+type Folder = { folder: 'models' | 'recordings' } | { folder: 'recording'; id: string }
+export const useShowFolder = () => useChange<Folder>((access, folder) => access.ask('POST', 'show', folder))
 
 export const useDownloadModels = () => useChange((access) => access.ask('POST', 'models/download'))
 /** Plays a silent sound and may make macOS ask for a permission, so it only runs when the user wants it. */

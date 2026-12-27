@@ -3,22 +3,28 @@ import type { DropdownMenuItem } from '@nuxt/ui'
 import { computed, shallowRef } from 'vue'
 import type { Recording } from '../api/types'
 import { useCancelTranscript, useTranscribe } from '../queries/recordings'
+import { useShowFolder } from '../queries/settings'
 
 const { recording, busy } = defineProps<{ recording: Recording; busy: boolean }>()
-const emit = defineEmits<{ delete: [] }>()
+const emit = defineEmits<{ delete: []; rename: [] }>()
 
 const asking = shallowRef(false)
 const { mutate: transcribe } = useTranscribe()
 const { mutate: cancel } = useCancelTranscript()
+const { mutate: show } = useShowFolder()
 
 const items = computed<DropdownMenuItem[][]>(() => [
-  // A transcript is made from the sound.
-  recording.audioDeletedAt ? [] : [
+  [
+    { label: 'Rename', icon: 'i-lucide-pencil', onSelect: () => emit('rename') },
+    { label: 'Show in Finder', icon: 'i-lucide-folder', onSelect: () => show({ folder: 'recording', id: recording.id }) }
+  ],
+  // A transcript is made from the original tracks.
+  recording.state === 'recording' || recording.audioDeletedAt || recording.originalsDeletedAt ? [] : [
     busy
       ? { label: 'Cancel transcript', icon: 'i-lucide-x', onSelect: () => cancel(recording.id) }
       : { label: recording.transcript?.revision ? 'Make transcript again' : 'Make transcript', icon: 'i-lucide-text', onSelect: () => transcribe(recording.id) }
   ],
-  [{ label: 'Delete…', icon: 'i-lucide-trash-2', color: 'error', onSelect: () => { asking.value = true } }]
+  recording.state === 'recording' ? [] : [{ label: 'Delete…', icon: 'i-lucide-trash-2', color: 'error', onSelect: () => { asking.value = true } }]
 ])
 
 function confirm() {

@@ -46,14 +46,21 @@ Everything is in `~/Library/Application Support/Aforesaid`, or in `AFORESAID_HOM
 - `recording.json`: title, times, state and problems. It is written before any audio.
 - `mic-01.caf`, `remote-01.caf`: you and the others, 16-bit, one channel. Every device change or pause starts a new number.
 - `timing.jsonl`: where each file belongs in time (`anchor`), what is missing (`gap`), and device changes and warnings.
-- `playback.m4a`: both sides in one file for listening. It can be made again, see [web.md](web.md#sound).
+- `merged.m4a`: both sides in one file for listening. It can be made again while the originals are there, see [web.md](web.md#sound).
+  Before 2026-12-27 it was `playback.m4a` with one channel, which is replaced when the new one is made.
 
-Sound is deleted 30 days after the recording, or as set with `aforesaid config --keep-audio`. This cannot be undone, so `OldSound` is careful:
+## Deleting old sound
 
+The two original tracks go after 7 days and the merged file after 30, or as set with `aforesaid config --keep-originals` and `--keep-merged`.
+`aforesaid keep` and the Info tab exclude one recording. This cannot be undone, so `OldSound` is careful:
+
+- **The merged file never goes before the originals.** They go only after it was read from start to end, is as long as the recording and is
+  not silent, and only if every original could be read. The originals of an interrupted recording therefore stay as long as the merged file.
 - It must find the sound due at 24 hourly looks in a row, while the Mac is awake and nothing is being recorded. A wrong date or a mistaken
-  setting can be put right in that time. Every new choice of the period starts the count again.
+  choice can be put right in that time. Every new choice starts the count again.
 - Only with a transcript that can be read, is complete and has words. Not within 12 hours of someone listening.
-- Only files named in `timing.jsonl`, and `playback.m4a`. Sound you put back later stays. `audioDeletedAt` is noted first, so that an interrupted deletion is finished later.
+- Only files named in `timing.jsonl`, and the merged file. Sound you put back later stays. `originalsDeletedAt` or `audioDeletedAt` is noted
+  first, so that an interrupted deletion is finished later.
 - If `settings.json` is lost or has no valid period although there are recordings, also while the app runs, all sound is kept until you choose again.
 
 ## Code

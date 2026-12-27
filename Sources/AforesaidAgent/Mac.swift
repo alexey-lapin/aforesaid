@@ -22,6 +22,8 @@ struct Mac {
     var testSound: (_ done: @escaping @MainActor @Sendable (Bool, Check) -> Void) -> Void
     /// Makes the file for listening. Slow, and not called on the main thread.
     var mix: @Sendable (_ folder: URL, _ output: URL) throws -> Void
+    /// Listens to the merged file from start to end. Throws unless it is as long as the recording and not silent. As slow as `mix`.
+    var examineMerged: @Sendable (_ file: URL, _ folder: URL, _ heard: Bool) throws -> Void
     var opensAtLogin: () -> Bool
     var setOpensAtLogin: (Bool) throws -> Void
     /// Nil in a build without the transcription program.
@@ -48,6 +50,7 @@ struct Mac {
                 }
             },
             mix: { try AforesaidAgent.mix($0, to: $1) },
+            examineMerged: { try AforesaidAgent.examineMerged($0, of: $1, heard: $2) },
             opensAtLogin: { SMAppService.mainApp.status == .enabled },
             setOpensAtLogin: { $0 ? try SMAppService.mainApp.register() : try SMAppService.mainApp.unregister() },
             engine: EngineProcess.launcher)

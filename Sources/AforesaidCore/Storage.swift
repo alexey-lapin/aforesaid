@@ -1,69 +1,6 @@
 import Foundation
 import Synchronization
 
-/// One recorded call or conversation, with its audio and transcripts.
-public struct Recording: Codable, Equatable, Sendable {
-    public enum State: String, Codable, Sendable {
-        case recording, recorded
-        /// The app stopped before the recording was closed. The audio up to that point is kept.
-        case interrupted
-        /// The user wants it gone. A crash before that is done must not bring it back.
-        case discarding
-    }
-
-    /// How far the transcript is.
-    public struct Processing: Codable, Equatable, Sendable {
-        public enum State: String, Codable, Sendable {
-            case queued, running, done, failed, cancelled
-            public var text: String {
-                switch self {
-                case .queued: "waiting"
-                case .running: "being made"
-                case .done: "ready"
-                case .failed: "failed"
-                case .cancelled: "cancelled"
-                }
-            }
-        }
-        public var state: State
-        /// The newest finished transcript. It stays readable while another one is being made.
-        public var revision: Int?
-        public var job: String?
-        public var problem: String?
-        public var failures: Int?
-        public init(state: State, revision: Int? = nil) {
-            self.state = state
-            self.revision = revision
-        }
-    }
-
-    public var version = 1
-    public var id: String
-    public var title: String
-    public var app: String
-    public var startedAt: Date
-    public var endedAt: Date?
-    public var timeZone: String
-    public var state: State
-    public var startedBy: String
-    public var stoppedBecause: String?
-    /// True once real sound was recorded on that track.
-    public var heardMic = false
-    public var heardRemote = false
-    public var warnings: [String] = []
-    /// Recording stopped or lost sound because of an error, so something is missing.
-    public var incomplete: Bool?
-    /// The names of the apps that were recorded besides the microphone.
-    public var sources: [String]?
-    public var transcript: Processing?
-    /// Set before the sound is deleted. The transcript stays.
-    public var audioDeletedAt: Date?
-    /// True until all of its files are gone.
-    public var deletingAudio: Bool?
-
-    public var seconds: Double? { endedAt.map { $0.timeIntervalSince(startedAt) } }
-}
-
 public struct StorageError: Error, LocalizedError, Equatable, Sendable {
     public let message: String
     public init(_ message: String) { self.message = message }
@@ -160,15 +97,14 @@ public struct Store: Sendable {
         let isNew = ((try? FileManager.default.contentsOfDirectory(atPath: recordings.path)) ?? []).allSatisfy { $0.hasPrefix(".") }
         var settings = Settings()
         guard FileManager.default.fileExists(atPath: settingsFile.path) else {
-            if !isNew { settings.keepAudioDays = 0 }
+            if !isNew { settings.keeping = .forGood }
             return settings
         }
         do {
-            struct Choice: Decodable { var keepAudioDays: Int? }
             let data = try Data(contentsOf: settingsFile)
             settings = try JSON.decoder.decode(Settings.self, from: data)
-            let choice = try JSON.decoder.decode(Choice.self, from: data).keepAudioDays
-            if choice.map({ !Settings.keepAudioRange.contains($0) }) ?? !isNew { settings.keepAudioDays = 0 }
+            if try !Settings.hasKeeping(data), !isNew { settings.keeping = .forGood }
+            if !settings.keeping.isValid { settings.keeping = .forGood }
             return settings
         } catch {
             throw StorageError("\(settingsFile.path) cannot be read. Fix or remove it.")
@@ -272,57 +208,6 @@ public struct Store: Sendable {
         }
         changed()
         try FileManager.default.removeItem(at: gone)
-    }
-
-    // MARK: Sound
-
-    /// The files the recorder wrote, by its own log, and the copy for listening. Anything else in the folder belongs to the user.
-    private func soundFiles(_ id: String) throws -> [URL] {
-        struct Entry: Decodable {
-            var type: String
-            var file: String?
-        }
-        let log = try Data(contentsOf: folder(id).appendingPathComponent("timing.jsonl"))
-        let names = log.split(separator: 0x0A).compactMap { try? JSON.decoder.decode(Entry.self, from: $0) }
-            .filter { $0.type == "file" }.compactMap(\.file).filter { $0.wholeMatch(of: /(mic|remote)-[0-9]{2,}\.caf/) != nil }
-        return try FileManager.default.contentsOfDirectory(at: folder(id), includingPropertiesForKeys: [.isRegularFileKey]).filter {
-            guard $0.lastPathComponent == "playback.m4a" || names.contains($0.lastPathComponent) else { return false }
-            return try $0.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile == true
-        }
-    }
-
-    /// The sound may only go if this very transcript can be read, is complete and has words. Otherwise the sound is all there is.
-    private func hasGoodTranscript(_ m: Recording) -> Bool {
-        guard m.state == .recorded || m.state == .interrupted, m.transcript?.state == .done, let revision = m.transcript?.revision,
-            let t = try? transcript(m.id, revision)
-        else { return false }
-        return !t.partial && !t.lines.isEmpty
-    }
-
-    /// Whether the sound is old enough to go. One look is not enough to delete it, see `OldSound`.
-    public func soundIsDue(_ m: Recording, days: Int, at now: Date) -> Bool {
-        guard days > 0, m.audioDeletedAt == nil, let end = m.endedAt, end >= m.startedAt,
-            now.timeIntervalSince(end) >= Double(days) * 86400
-        else { return false }
-        return hasGoodTranscript(m)
-    }
-
-    /// Whether a deletion was begun but not finished. Sound that the user put back later is not that.
-    public func isDeletingSound(_ m: Recording) -> Bool { m.deletingAudio == true && hasGoodTranscript(m) }
-
-    /// Notes it first, so that the rest is finished later if this is interrupted.
-    public func deleteSound(_ id: String, at now: Date) throws {
-        var m = try find(id)
-        guard hasGoodTranscript(m) else { throw StorageError("The sound of \(id) is kept, because its transcript is not good enough.") }
-        let files = try soundFiles(m.id)
-        if m.audioDeletedAt == nil {
-            m.audioDeletedAt = now
-            m.deletingAudio = true
-            try save(m)
-        }
-        for file in files { try FileManager.default.removeItem(at: file) }
-        m.deletingAudio = nil
-        try save(m)
     }
 
     // MARK: Transcripts

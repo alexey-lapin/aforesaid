@@ -11,9 +11,27 @@ export interface Recording {
   state: 'recording' | 'recorded' | 'interrupted' | 'discarding'
   warnings: string[]
   incomplete?: boolean
-  /** The sound is gone, the transcript stays. */
+  /** The user wants this sound to stay, however old it is. */
+  keepOriginals?: boolean
+  keepMerged?: boolean
+  /** The two original tracks are gone. The merged sound can still be heard. */
+  originalsDeletedAt?: string
+  /** All sound is gone, the transcript stays. */
   audioDeletedAt?: string
   transcript?: { state: TranscriptState; revision?: number; problem?: string }
+}
+
+/** Changes only what is named. */
+export type RecordingChange = Partial<Pick<Recording, 'title' | 'keepOriginals' | 'keepMerged'>>
+
+export interface RecordingFiles {
+  folder: string
+  files: { name: string; kind: 'original' | 'merged' | 'text' | 'other'; bytes: number }[]
+  /** When the sound may go. Nothing if it stays. */
+  originalsGoAt?: string
+  mergedGoesAt?: string
+  /** Sound is only deleted once there is a complete transcript with words. */
+  hasGoodTranscript: boolean
 }
 
 export interface Line {
@@ -63,17 +81,21 @@ export interface Status {
   liveRecording?: string
 }
 
+/** Days until sound is deleted. 0 keeps it for good. */
+export interface Keeping {
+  originals: number
+  merged: number
+}
 export interface Preferences {
   transcribe: boolean
   /** Show the text while a call is being recorded. */
   live: boolean
   notifications: boolean
-  /** 0 keeps the sound for good. */
-  keepAudioDays: number
+  keeping: Keeping
   openAtLogin: boolean
 }
-/** `keepAudioDaysBefore` is what the user saw. The app refuses the change if that is out of date. */
-export type PreferencesChange = Partial<Preferences> & { keepAudioDaysBefore?: number }
+/** `keepingBefore` is what the user saw. The app refuses the change if that is out of date. */
+export type PreferencesChange = Partial<Preferences> & { keepingBefore?: Keeping }
 
 export interface Program {
   id: string

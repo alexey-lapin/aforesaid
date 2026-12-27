@@ -23,7 +23,7 @@ test('shows the text as it is spoken, and keeps it after the call', async ({ pag
   await expect(page.getByText('Give me a min')).toHaveClass(/italic/)
   await expect(page.getByText('Others', { exact: true })).toBeVisible()
   app.live = [app.live[0]!, segment(2, 'Give me a minute.', 'done', 's1')]
-  await expect(page.getByText('Speaker 1')).toBeVisible()
+  await expect(page.getByRole('article').getByText('Speaker 1')).toBeVisible()
   await expect(page.getByText('Give me a minute.')).not.toHaveClass(/italic/)
   await page.screenshot({ path: 'test-results/live.png' })
   await page.getByRole('button', { name: 'Stop' }).click()
@@ -51,9 +51,9 @@ test('offers both texts once the transcript is there', async ({ page, app }) => 
   app.live = [segment(1, 'Quick and rough.', 'done', 's1')]
   await page.getByRole('link', { name: /Teams call/ }).click()
   await expect(page.getByText('Good morning, can everybody hear me?').first()).toBeVisible()
-  await page.getByRole('button', { name: 'Live text' }).click()
+  await page.getByRole('tab', { name: 'Live text' }).click()
   await expect(page.getByText('Quick and rough.')).toBeVisible()
-  await page.getByRole('button', { name: 'Transcript', exact: true }).click()
+  await page.getByRole('tab', { name: 'Transcript', exact: true }).click()
   await expect(page.getByText('Good morning, can everybody hear me?').first()).toBeVisible()
 })
 

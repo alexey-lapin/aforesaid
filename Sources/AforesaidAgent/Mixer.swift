@@ -10,16 +10,20 @@ private func timeline(_ folder: URL) throws -> Timeline {
 /// What cannot be heard although it was recorded.
 func soundProblems(_ folder: URL) -> [String] { (try? timeline(folder).problems) ?? ["timing.jsonl cannot be read."] }
 
+/// How much of the other side each ear hears. You are louder on the left and the others on the right. So a listener can tell them
+/// apart, and the two voices can still be calculated from the file after the originals are gone.
+private let otherSide: Float = 0.5
+
 /// Makes one file with everybody's voice that every browser can play. Its time is the recording's time, holes included, so a
 /// line of the transcript is found at its own second. The original tracks are only read.
 func mix(_ folder: URL, to output: URL) throws {
     let timeline = try timeline(folder)
     guard !timeline.spans.isEmpty else { throw StorageError("There is no audio to play.") }
-    let format = AVAudioFormat(standardFormatWithSampleRate: TrackReader.rate, channels: 1)!
+    let format = AVAudioFormat(standardFormatWithSampleRate: TrackReader.rate, channels: 2)!
     let file = try AVAudioFile(
         forWriting: output,
         settings: [
-            AVFormatIDKey: kAudioFormatMPEG4AAC, AVSampleRateKey: TrackReader.rate, AVNumberOfChannelsKey: 1, AVEncoderBitRateKey: 64000
+            AVFormatIDKey: kAudioFormatMPEG4AAC, AVSampleRateKey: TrackReader.rate, AVNumberOfChannelsKey: 2, AVEncoderBitRateKey: 96000
         ])
     defer { file.close() }
     let readers = ["mic", "remote"].map { TrackReader(timeline.stretches($0), folder) }
@@ -28,13 +32,41 @@ func mix(_ folder: URL, to output: URL) throws {
         try autoreleasepool {
             let count = min(block, total - from), buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(count))!
             buffer.frameLength = AVAudioFrameCount(count)
-            let samples = UnsafeMutableBufferPointer(start: buffer.floatChannelData![0], count: count)
-            samples.update(repeating: 0)
-            for reader in readers { try reader.add(to: samples, from: from) }
-            for i in 0..<count { samples[i] = min(max(samples[i], -1), 1) }
+            let sides = (0...1).map { UnsafeMutableBufferPointer(start: buffer.floatChannelData![$0], count: count) }
+            for (side, reader) in zip(sides, readers) {
+                side.update(repeating: 0)
+                try reader.add(to: side, from: from)
+            }
+            let loudest = 1 + otherSide  // so that two loud voices still fit
+            for i in 0..<count {
+                let you = sides[0][i], others = sides[1][i]
+                sides[0][i] = min(max((you + otherSide * others) / loudest, -1), 1)
+                sides[1][i] = min(max((others + otherSide * you) / loudest, -1), 1)
+            }
             try file.write(from: buffer)
         }
     }
+}
+
+/// Before the originals are deleted. The file is all that will be left to listen to, so it is read completely.
+func examineMerged(_ file: URL, of folder: URL, heard: Bool) throws {
+    let sound = try AVAudioFile(forReading: file), format = sound.processingFormat
+    var frames = 0, peak: Float = 0
+    while true {
+        let more = try autoreleasepool {
+            let b = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 1 << 16)!
+            guard sound.framePosition < sound.length else { return false }
+            try sound.read(into: b)
+            frames += Int(b.frameLength)
+            for i in 0..<Int(b.frameLength) { peak = max(peak, abs(b.floatChannelData![0][i])) }
+            return b.frameLength > 0
+        }
+        if !more { break }
+    }
+    guard Double(frames) / format.sampleRate >= (try timeline(folder)).end - 0.5 else {
+        throw StorageError("The merged sound is too short.")
+    }
+    guard peak > 0 || !heard else { throw StorageError("The merged sound is silent.") }
 }
 
 /// Reads one track from start to end at 48 kHz, whatever its files were recorded at.

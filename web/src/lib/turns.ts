@@ -48,6 +48,16 @@ export function lineAt(lines: Line[], time: number): Line | undefined {
   return lines[low - 1]
 }
 
+/** Who spoke for how long, in the order of speaking. An echo of the others is not counted as yours. */
+export function talkTimes(lines: Line[]): { speaker?: string; seconds: number }[] {
+  const seconds = new Map<string | undefined, number>()
+  for (const line of lines) {
+    if (line.flags?.includes('echo')) continue
+    seconds.set(line.speaker, (seconds.get(line.speaker) ?? 0) + line.end - line.start)
+  }
+  return [...seconds].map(([speaker, time]) => ({ speaker, seconds: time }))
+}
+
 export function speakerName(speaker?: string): string {
   if (!speaker) return 'Unknown'
   return speaker === 'you' ? 'You' : `Speaker ${speaker.slice(1)}`

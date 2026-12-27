@@ -1,5 +1,6 @@
 import AforesaidCore
 import Foundation
+import Synchronization
 import Testing
 
 @testable import AforesaidAgent
@@ -13,6 +14,9 @@ final class Desk {
     var date = Date()
     var opensAtLogin = false
     var loginFails = false
+    /// Read on the queue that examines merged sound.
+    final class Flag: Sendable { let value = Mutex(true) }
+    let mergedIsGood = Flag()
     private let mixGate = DispatchSemaphore(value: 1)
     /// Apps that are in a call.
     var calls: Set<String> = []
@@ -69,6 +73,9 @@ final class Desk {
                     mixGate.wait()
                     mixGate.signal()
                     try Data("sound".utf8).write(to: output)
+                },
+                examineMerged: { [mergedIsGood] _, _, _ in
+                    if !mergedIsGood.value.withLock({ $0 }) { throw StorageError("too short") }
                 },
                 opensAtLogin: { [unowned self] in opensAtLogin },
                 setOpensAtLogin: { [unowned self] in

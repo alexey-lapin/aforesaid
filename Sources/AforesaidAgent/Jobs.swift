@@ -88,7 +88,7 @@ final class Jobs {
         var m = try exact(id)
         guard running?.recording != id else { throw APIError("\(id) is being transcribed right now.") }
         guard m.state != .recording else { throw APIError("\(id) is still being recorded.") }
-        guard m.audioDeletedAt == nil else { throw APIError("The sound of \(id) was deleted, so no new transcript can be made.") }
+        guard m.originalsGone == nil else { throw APIError("The original sound of \(id) was deleted, so no new transcript can be made.") }
         m.transcript = .init(state: .queued, revision: m.transcript?.revision)
         try store.save(m)
         queued(m)

@@ -21,9 +21,12 @@ the app's own files.
 
 ## Sound
 
-Browsers cannot play our CAF files together, and Chrome not at all. So `playback.m4a` is made after each recording: both tracks mixed, about
-30 MB an hour. **Its time is the recording's time**, holes and pauses included, so a sentence needs no conversion. It can be deleted and is made
-again when needed. The server sends parts of a file (`Range`), because without that a player cannot jump, and Safari does not play at all.
+Browsers cannot play our CAF files together, and Chrome not at all. So `merged.m4a` is made after each recording, about
+45 MB an hour. **Its time is the recording's time**, holes and pauses included, so a sentence needs no conversion. You are louder on the left
+and the others on the right, but each ear hears both. Therefore the voices can be separated again after the originals are gone: with two
+people talking all the time, a transcript of a separated voice differed in 8 of 531 words. Nothing uses that yet.
+
+The server sends parts of a file (`Range`), because without that a player cannot jump, and Safari does not play at all.
 
 ## Code
 

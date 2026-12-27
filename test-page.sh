@@ -9,7 +9,7 @@ now = datetime.datetime.now(datetime.timezone.utc)
 at = lambda seconds, days=0: (now - datetime.timedelta(days=days, hours=1, seconds=-seconds)).strftime("%Y-%m-%dT%H:%M:%SZ")
 home = sys.argv[1]; id = "2026-01-02_100000_test"; f = f"{home}/recordings/{id}"
 os.makedirs(f"{f}/transcripts")
-json.dump({"automatic": False, "keepAudioDays": 30}, open(f"{home}/settings.json", "w"))
+json.dump({"automatic": False, "keeping": {"originals": 7, "merged": 30}}, open(f"{home}/settings.json", "w"))
 with open(f"{f}/timing.jsonl", "w") as log:
     for track, tone in (("mic", 330), ("remote", 440)):
         with wave.open(f"{home}/t.wav", "wb") as w:
@@ -37,4 +37,9 @@ page="$($a web --print)" || exit 1
 sleep 1
 [[ "$(cd "$AFORESAID_HOME/recordings" && echo */*.caf old/transcripts/*)" == "2026-01-02_100000_test/mic-01.caf 2026-01-02_100000_test/remote-01.caf old/mic-01.caf old/remote-01.caf old/transcripts/1.json" ]] \
   || { echo "FAIL  sound was deleted right after starting"; exit 1; }
+$a rename old "Another  title" >/dev/null && $a keep old --merged on >/dev/null && $a config --keep-originals 14 >/dev/null
+[[ "$($a show old --json)" == *'"keepMerged" : true'*'"title" : "Another title"'* && "$($a config)" == *"keep-originals 14 days"*"keep-merged    30 days"* ]] \
+  || { echo "FAIL  the commands for title and sound"; $a show old; $a config; exit 1; }
+$a keep old >/dev/null 2>&1 && { echo "FAIL  keep must say what"; exit 1; }
+$a config --keep-merged 0 >/dev/null 2>&1 && { echo "FAIL  0 days must be refused"; exit 1; }
 cd web && AFORESAID_PAGE="$page" npx playwright test --project real --reporter=line && echo PASS

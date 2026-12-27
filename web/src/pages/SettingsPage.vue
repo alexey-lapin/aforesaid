@@ -28,7 +28,16 @@ const { mutate: set } = useSetPreferences()
             <SettingRow title="Make a transcript" description="On this Mac. Nothing is sent anywhere.">
               <USwitch :model-value="preferences.transcribe" aria-label="Make a transcript" @update:model-value="set({ transcribe: $event })" />
             </SettingRow>
-            <KeepSoundSetting :days="preferences.keepAudioDays" @change="set({ keepAudioDays: $event, keepAudioDaysBefore: preferences.keepAudioDays })" />
+            <KeepSoundSetting
+              sound="originals" :days="preferences.keeping.originals" title="Keep the original tracks"
+              description="Needed to make a transcript again. Sound without a complete transcript is never deleted."
+              @change="set({ keeping: { ...preferences.keeping, originals: $event }, keepingBefore: preferences.keeping })"
+            />
+            <KeepSoundSetting
+              sound="merged" :days="preferences.keeping.merged" title="Keep the merged sound"
+              description="For listening, and over ten times smaller. Never goes before the originals. Transcripts always stay."
+              @change="set({ keeping: { ...preferences.keeping, merged: $event }, keepingBefore: preferences.keeping })"
+            />
           </PageSection>
           <PageSection title="This Mac">
             <SettingRow title="Show notifications" description="When a recording starts, is saved, or has a problem.">

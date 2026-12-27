@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import type { Line, Recording } from '../src/api/types'
-import { keepingLabel, losingSound } from '../src/lib/keeping'
+import { keepingLabel, keepingText, losingSound } from '../src/lib/keeping'
 import { size } from '../src/lib/size'
 import { clock, day, duration, timeOfDay } from '../src/lib/time'
-import { lineAt, speakerName, turns, voiceColor } from '../src/lib/turns'
+import { lineAt, speakerName, talkTimes, turns, voiceColor } from '../src/lib/turns'
 
 const line = (id: number, speaker: string | undefined, start: number, end: number, more: Partial<Line> = {}): Line => ({
   id, speaker, start, end, track: speaker === 'you' ? 'mic' : 'remote', text: `line ${id}`, ...more
@@ -46,8 +46,32 @@ describe('keeping sound', () => {
     const now = Date.parse('2026-03-31T00:00:00Z')
     const all = [recording('done', '2026-03-01T00:00:00Z'), recording('failed', '2026-01-01T00:00:00Z'),
       recording('done', '2026-01-01T00:00:00Z', '2026-02-01T00:00:00Z'), recording('done', '2026-03-30T00:00:00Z')]
-    expect([1, 7, 30, 31, 0].map((days) => losingSound(all, days, now))).toEqual([2, 1, 1, 0, 0])
+    expect([1, 7, 30, 31, 0].map((days) => losingSound(all, 'merged', days, now))).toEqual([2, 1, 1, 0, 0])
+    const kept = [{ ...all[0]!, keepOriginals: true }, { ...all[0]!, originalsDeletedAt: '2026-03-09T00:00:00Z' }]
+    expect(losingSound(kept, 'originals', 7, now)).toBe(0)
+    expect(losingSound(kept, 'merged', 7, now)).toBe(2)
     expect([0, 1, 30, 365].map(keepingLabel)).toEqual(['For good', '1 day', '30 days', '1 year'])
+  })
+})
+
+describe('what happens to sound', () => {
+  const now = Date.parse('2026-03-31T12:00:00Z'), r = {} as Recording
+  it('is said in words', () => {
+    const gone = { originalsDeletedAt: '2026-03-09T12:00:00Z' } as Recording
+    expect(keepingText('originals', gone, undefined, true, now)).toBe('Deleted on 9 March 2026')
+    expect(keepingText('merged', gone, '2026-04-02T12:00:00Z', true, now)).toBe('Deleted after 2 April 2026')
+    expect(keepingText('originals', r, '2026-03-30T12:00:00Z', true, now)).toBe('Old enough to go. Deleted in about a day')
+    expect(keepingText('originals', r, '2026-03-30T12:00:00Z', false, now)).toBe('Stays until there is a complete transcript')
+    expect(keepingText('merged', { keepOriginals: true } as Recording, undefined, true, now)).toBe('Stays as long as the originals')
+    expect(keepingText('merged', { keepOriginals: true, keepMerged: true } as Recording, undefined, true, now)).toBe('Kept for good')
+  })
+})
+
+describe('highlights', () => {
+  it('count how long everybody spoke, without your echo of the others', () => {
+    const line = (speaker: string | undefined, start: number, end: number, flags?: 'echo'[]) => ({ speaker, start, end, flags }) as Line
+    expect(talkTimes([line('s1', 0, 4), line('you', 4, 5), line('you', 1, 4, ['echo']), line('s1', 6, 7), line(undefined, 7, 8)]))
+      .toEqual([{ speaker: 's1', seconds: 5 }, { speaker: 'you', seconds: 1 }, { speaker: undefined, seconds: 1 }])
   })
 })
 
