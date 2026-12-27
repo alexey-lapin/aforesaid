@@ -31,6 +31,8 @@ struct Mac {
     var canTranslate: @Sendable (_ from: String, _ to: String) async -> Bool
     var summarize: CommandLaunch
     var approve: Approval.Question
+    /// Lets the user choose a folder with models. Nil if they did not.
+    var chooseModelFolder: (_ answer: @escaping @MainActor (URL?) -> Void) -> Void
     /// Nil in a build without the transcription program.
     var engine: EngineLaunch?
 
@@ -62,6 +64,7 @@ struct Mac {
             canTranslate: { await AppleTranslation.isInstalled(from: $0, to: $1) },
             summarize: { try CommandRun.launch($0, $1, $2) },
             approve: { Approval.window($0, $1) },
+            chooseModelFolder: { Windows.chooseModelFolder($0) },
             engine: EngineProcess.launcher)
     }
 }

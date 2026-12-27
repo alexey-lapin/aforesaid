@@ -163,6 +163,7 @@ name: Claude Code, Codex and OpenCode are only examples to copy (`SummaryExample
 aforesaid tail                   follow the text during a call
 aforesaid models download        once, 905 MB; run it again to check and repair the files
 aforesaid models download parakeet   the optional model, 632 MB; `models remove parakeet` deletes it
+aforesaid models import FOLDER   copy them from a folder instead, see below
 aforesaid models                 which are installed, how large and in which folder; also in `doctor` and in Settings
 aforesaid transcript [ID]        read it, or --json
 aforesaid search WORDS           find what was said, also in other forms of the words
@@ -174,6 +175,11 @@ aforesaid translate [ID ru]      translate it, or list the languages; `config --
 ```
 
 A firewall app such as LuLu holds back the first download until you allow `aforesaid-engine`. The download shows an error that says so.
+
+**Without access to Hugging Face,** copy the models folder of another computer with Aforesaid (Settings, Models, Show in Finder) and choose it
+under "Add from a Folder" or give it to `aforesaid models import`. Or download the files by hand, from exactly the versions in
+`Sources/AforesaidCore/Models.swift`. They are found by size and checksum, so their names and subfolders do not matter. Only models
+that are complete are copied, and nothing is downloaded then. macOS may ask whether Aforesaid may read that folder or USB stick.
 
 ## Measured on 26 December 2026, on an M4 Pro
 

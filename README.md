@@ -19,7 +19,7 @@ Needs Xcode and Node.js.
 scripts/build.sh              # makes build/Aforesaid.app and the command build/aforesaid
 build/aforesaid launch        # starts it in the menu bar
 build/aforesaid doctor        # asks for the permissions and tests them
-build/aforesaid models download
+build/aforesaid models download      # or: models import FOLDER, without access to Hugging Face
 build/aforesaid web           # opens the browser page
 ```
 

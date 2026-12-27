@@ -290,7 +290,8 @@ func modelState(_ m: StorageUse.Model) -> String {
 
 struct Models: AsyncParsableCommand {
     static let configuration = CommandConfiguration(
-        abstract: "Show or get the speech models.", subcommands: [State.self, Download.self, Remove.self], defaultSubcommand: State.self)
+        abstract: "Show or get the speech models.", subcommands: [State.self, Download.self, Import.self, Remove.self],
+        defaultSubcommand: State.self)
     struct State: AsyncParsableCommand {
         static let configuration = CommandConfiguration(
             commandName: "status", abstract: "Show which models are installed, how large they are and where.")
@@ -301,7 +302,9 @@ struct Models: AsyncParsableCommand {
                 if output.json { return try printJSON(use) }
                 for m in use.models { print("\(m.name) (\(m.purpose.prefix(1).lowercased() + m.purpose.dropFirst())): \(modelState(m))") }
                 print("Folder: \(use.modelsFolder)")
-                if !Client.store.hasModels { print("Get them with: aforesaid models download") }
+                if !Client.store.hasModels {
+                    print("Get them with: aforesaid models download, or from a folder: aforesaid models import FOLDER")
+                }
             }
         }
     }
@@ -313,23 +316,42 @@ struct Models: AsyncParsableCommand {
         var model: String?
         func run() async throws {
             try await Client.run {
-                var s: AgentStatus = try await Client.call("POST", "models/download", body: DownloadRequest(model: model))
-                var shown = -1
-                let sets = Set(
-                    model.map { [$0] } ?? ModelSet.all.filter { !$0.isOptional || s.work.hasParakeet }.map(\.id))
-                while !sets.isDisjoint(with: s.work.downloading + s.work.toDownload) {
-                    let now = Int((s.work.progress ?? 0) * 100)
-                    if now != shown, !sets.isDisjoint(with: s.work.downloading) {
-                        note("\(now)%")
-                        shown = now
-                    }
-                    try await Task.sleep(for: .seconds(1))
-                    s = try await Client.call("GET", "status")
-                }
-                if let problem = sets.compactMap({ s.work.downloadProblems[$0] }).first { throw APIError(problem) }
-                print("Installed and checked")
+                let s: AgentStatus = try await Client.call("POST", "models/download", body: DownloadRequest(model: model))
+                try await Models.wait(
+                    for: Set(model.map { [$0] } ?? ModelSet.all.filter { !$0.isOptional || s.work.hasParakeet }.map(\.id)), s)
             }
         }
+    }
+    struct Import: AsyncParsableCommand {
+        static let configuration = CommandConfiguration(
+            abstract: "Copy the models from a folder, for a computer that cannot reach Hugging Face.",
+            discussion:
+                "For example the models folder of another computer with Aforesaid, on a USB stick. The names of the files do not matter. "
+                + "Each one is checked, and models that are not complete are left out.")
+        @Argument(completion: .directory) var folder: String
+        func run() async throws {
+            try await Client.run {
+                let path = URL(fileURLWithPath: (folder as NSString).expandingTildeInPath).path
+                let s: AgentStatus = try await Client.call("POST", "models/import", body: ImportRequest(folder: path), timeout: 300)
+                try await Models.wait(for: Set(s.work.downloading + s.work.toDownload), s)
+            }
+        }
+    }
+    /// Until these sets are installed, or could not be.
+    private static func wait(for sets: Set<String>, _ first: AgentStatus) async throws {
+        var s = first, shown = -1
+        while !sets.isDisjoint(with: s.work.downloading + s.work.toDownload) {
+            let now = Int((s.work.progress ?? 0) * 100)
+            if now != shown, !sets.isDisjoint(with: s.work.downloading) {
+                note("\(now)%")
+                shown = now
+            }
+            try await Task.sleep(for: .seconds(1))
+            s = try await Client.call("GET", "status")
+        }
+        if let problem = sets.compactMap({ s.work.downloadProblems[$0] }).first { throw APIError(problem) }
+        let names = ModelSet.all.filter { sets.contains($0.id) }.map(\.name)
+        print("Installed and checked: \(names.joined(separator: ", "))")
     }
     struct Remove: AsyncParsableCommand {
         static let configuration = CommandConfiguration(abstract: "Delete an optional model.")

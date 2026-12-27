@@ -39,6 +39,8 @@ final class Jobs {
     var onTranscript: (_ recording: String) -> Void = { _ in }
     /// The model sets to check or download next.
     private var wanted: Set<String> = []
+    /// The folders to copy them from. Without one, they are downloaded.
+    private var folders: [String: URL] = [:]
     var choice: () -> SpeechChoice = { .automatic }
     var liveLines: (_ recording: String) -> [Transcript.Line] = { _ in [] }
     private var quitting = false
@@ -174,9 +176,12 @@ final class Jobs {
     }
 
     /// Also checks and repairs models that are already there.
-    func download(_ sets: [String]) throws {
+    func download(_ sets: [String], from folder: URL? = nil) throws {
         guard launchEngine != nil else { throw APIError("This build of Aforesaid cannot make transcripts.") }
-        for id in sets { problems[id] = nil }
+        for id in sets {
+            problems[id] = nil
+            folders[id] = folder
+        }
         wanted.formUnion(Set(sets).subtracting(running?.sets ?? []))
         run()
         onChange()
@@ -208,9 +213,11 @@ final class Jobs {
         guard running == nil, !quitting, let launchEngine else { return }
         if !wanted.isEmpty {
             // An optional one alone, because live text does not have to wait for it.
-            let standard = wanted.intersection(ModelSet.standard.map(\.id)), sets = (standard.isEmpty ? wanted : standard).sorted()
+            let standard = wanted.intersection(ModelSet.standard.map(\.id)), next = (standard.isEmpty ? wanted : standard).sorted()
+            let folder = folders[next[0]], sets = next.filter { folders[$0] == folder }
             wanted.subtract(sets)
-            return launch(launchEngine, nil, EngineRequest(work: .download, models: store.models, sets: sets), UUID().uuidString, nil)
+            return launch(
+                launchEngine, nil, EngineRequest(work: .download, models: store.models, sets: sets, folder: folder), UUID().uuidString, nil)
         }
         guard mayRun(), !queue.isEmpty, store.hasModels else { return }
         let id = queue.removeFirst(), job = UUID().uuidString, output = store.work.appendingPathComponent(job + ".json")

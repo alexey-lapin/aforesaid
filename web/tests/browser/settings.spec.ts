@@ -117,7 +117,7 @@ test('shows which model does what, and gets the optional one', async ({ page, ap
   await page.keyboard.press('Escape')
   const get = page.getByRole('button', { name: 'Download Parakeet Ultra' })
   await get.press('Enter')
-  await expect(page.getByRole('status').filter({ hasText: 'Checking and downloading' })).toBeVisible()
+  await expect(page.getByRole('status').filter({ hasText: 'Getting and checking' })).toBeVisible()
   await expect(page.getByText('40%')).toBeVisible()
   await expect(get).toBeFocused()  // and asking twice does nothing
   await expect(get).toHaveAttribute('aria-disabled', 'true')
@@ -164,4 +164,15 @@ test('says which version this is', async ({ page }) => {
   await page.getByRole('button', { name: /^Aforesaid \d+\.\d+/ }).click()
   await expect(page.getByRole('dialog', { name: 'About Aforesaid' })).toContainText(/Version \d+\.\d+/)
   await page.screenshot({ path: 'test-results/about.png' })
+})
+
+test('takes the models from a folder that the app asks for', async ({ page, app }) => {
+  await page.getByRole('link', { name: 'Settings' }).click()
+  const add = page.getByRole('button', { name: 'Add from a Folder…' })
+  await add.click()
+  await expect(page.getByText('There are no models for Aforesaid in this folder.', { exact: true })).toBeVisible()
+  app.modelFolder = ['gigaam', 'speakers']
+  await add.click()
+  await expect(page.getByRole('status').filter({ hasText: 'Getting and checking' })).toBeVisible()
+  await expect(add).toHaveAttribute('aria-disabled', 'true')
 })

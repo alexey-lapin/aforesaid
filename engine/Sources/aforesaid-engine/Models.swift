@@ -7,23 +7,27 @@ import GigaAM
 struct Models {
     let folder: URL
 
-    /// Checks every file and gets the missing or damaged ones. A file appears in its place only after it was checked.
-    func download(_ sets: [ModelSet], _ progress: @escaping @Sendable (Double) -> Void) async throws {
+    /// Checks every file and gets the missing or damaged ones, from `source` if there is one. A file appears in its place only after it was checked.
+    func download(_ sets: [ModelSet], from source: ModelFolder?, _ progress: @escaping @Sendable (Double) -> Void) async throws {
         let total = Double(sets.reduce(0) { $0 + $1.bytes })
         var done = 0.0
         for (set, file) in sets.flatMap({ set in set.files.map { (set, $0) } }) {
             if (try? set.check(file, in: folder)) == nil {
                 let before = done, target = set.place(file, in: folder)
-                let temporary = try await fetch(set.source(file)) { progress((before + Double($0)) / total) }
-                defer { try? FileManager.default.removeItem(at: temporary) }
-                guard try ModelFile.hash(temporary) == file.sha256 else {
-                    throw StorageError("The download of \(set.name) is damaged. Try again.")
-                }
                 try FileManager.default.createDirectory(at: target.deletingLastPathComponent(), withIntermediateDirectories: true)
                 // Next to its place first, so that replacing it is one step.
                 let staged = target.appendingPathExtension("new")
                 try? FileManager.default.removeItem(at: staged)
-                try FileManager.default.moveItem(at: temporary, to: staged)
+                if let source {
+                    try copy(file, of: set, from: source, to: staged)
+                } else {
+                    let temporary = try await fetch(set.source(file)) { progress((before + Double($0)) / total) }
+                    defer { try? FileManager.default.removeItem(at: temporary) }
+                    guard try ModelFile.hash(temporary) == file.sha256 else {
+                        throw StorageError("The download of \(set.name) is damaged. Try again.")
+                    }
+                    try FileManager.default.moveItem(at: temporary, to: staged)
+                }
                 guard rename(staged.path, target.path) == 0 else {
                     throw StorageError("\(target.lastPathComponent) could not be replaced: \(String(cString: strerror(errno)))")
                 }
@@ -31,6 +35,16 @@ struct Models {
             done += Double(file.bytes)
             progress(done / total)
         }
+    }
+
+    /// Several files can have the same size. The copy is checked, not the original, because copying can go wrong too.
+    private func copy(_ file: ModelFile, of set: ModelSet, from source: ModelFolder, to staged: URL) throws {
+        for candidate in source.candidates(for: file) {
+            try FileManager.default.copyItem(at: candidate, to: staged)
+            if try ModelFile.hash(staged) == file.sha256 { return }
+            try FileManager.default.removeItem(at: staged)
+        }
+        throw StorageError("\(set.name): \(file.path) is missing in the folder, damaged, or of another version.")
     }
 
     private func fetch(_ url: URL, _ progress: @escaping @Sendable (Int64) -> Void) async throws -> URL {
@@ -48,7 +62,7 @@ struct Models {
         let temporary: URL, response: URLResponse
         do { (temporary, response) = try await session.download(from: url, delegate: Watcher(progress)) } catch {
             throw StorageError(
-                "The download from huggingface.co failed: \(error.localizedDescription) If this Mac has a firewall app such as LuLu, allow aforesaid-engine there and try again."
+                "The download from huggingface.co failed: \(error.localizedDescription) If this Mac has a firewall app such as LuLu, allow aforesaid-engine there and try again. Without access, add the models from a folder."
             )
         }
         guard (response as? HTTPURLResponse)?.statusCode == 200 else {

@@ -4,8 +4,6 @@ import AppKit
 /// Asks the user in a window of the app before a command from the browser page is kept. The page cannot answer it.
 @MainActor
 final class Approval {
-    /// Shorter than the server waits, so that the page still hears of it.
-    static let patience = 240.0
     typealias Question = @MainActor (_ command: String, _ answer: @escaping @MainActor (Bool) -> Void) -> Void
 
     private let show: Question
@@ -25,9 +23,8 @@ final class Approval {
         }
     }
 
-    /// From a run loop step of its own. A window inside a main queue block would hold up everything else, recordings included.
     static func window(_ command: String, _ answer: @escaping @MainActor (Bool) -> Void) {
-        RunLoop.main.perform { MainActor.assumeIsolated { answer(isAllowed(command)) } }
+        Windows.show({ isAllowed(command) }, answer)
     }
 
     private static func isAllowed(_ command: String) -> Bool {
@@ -49,10 +46,6 @@ final class Approval {
             text.font = .monospacedSystemFont(ofSize: NSFont.smallSystemFontSize, weight: .regular)
         }
         alert.accessoryView = scroll
-        let timer = Timer(timeInterval: patience, repeats: false) { @Sendable _ in MainActor.assumeIsolated { NSApp.abortModal() } }
-        RunLoop.main.add(timer, forMode: .modalPanel)
-        defer { timer.invalidate() }
-        NSApp.activate()
         return alert.runModal() == .alertSecondButtonReturn
     }
 }

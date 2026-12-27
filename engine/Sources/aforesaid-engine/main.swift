@@ -166,7 +166,7 @@ do {
     GPU.metallib = graphics
     switch request.work {
     case .download:
-        try await Models(folder: request.models).download(sets) { say(.init(progress: $0)) }
+        try await Models(folder: request.models).download(sets, from: request.folder.map(ModelFolder.init)) { say(.init(progress: $0)) }
     case .transcribe: try await transcribe(request)
     case .live: try await live(request)
     }

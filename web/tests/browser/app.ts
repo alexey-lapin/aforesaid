@@ -37,6 +37,8 @@ function silence(seconds: number): Buffer {
 }
 
 export class FakeApp {
+  /** What is in the folder that the user chooses in the app. */
+  modelFolder?: string[]
   recordings: Recording[] = [
     { id: 'long', title: 'Teams call', app: 'teams', startedAt: '2026-03-02T09:00:00Z', endedAt: '2026-03-02T10:00:00Z', timeZone: 'Europe/Berlin', state: 'recorded', warnings: [], transcript: { state: 'done', revision: 1 } },
     { id: 'none', title: 'FaceTime call', app: 'facetime', startedAt: '2026-03-01T15:00:00Z', endedAt: '2026-03-01T15:05:00Z', timeZone: 'Europe/Berlin', state: 'recorded', warnings: [], transcript: { state: 'failed', problem: 'The speech models are missing.' } }
@@ -184,6 +186,11 @@ export class FakeApp {
       case 'POST check': return json(200, [{ name: 'Microphone', ok: true, detail: 'Allowed.' }, { name: 'Disk space', ok: false, detail: '1 GB free.' }])
       case 'POST models/download':
         this.status = { ...this.status, work: { ...this.status.work, downloading: ['parakeet'], progress: 0.4 } }
+        return json(200, this.status)
+      case 'POST models/import':
+        // Nothing is asked here, because the window belongs to the app.
+        if (!this.modelFolder) return json(409, { error: 'There are no models for Aforesaid in this folder.' })
+        this.status = { ...this.status, work: { ...this.status.work, downloading: this.modelFolder, progress: 0.2 } }
         return json(200, this.status)
       case 'DELETE models/parakeet':
         this.status = { ...this.status, work: { ...this.status.work, hasParakeet: false } }

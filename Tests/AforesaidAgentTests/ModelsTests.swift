@@ -226,3 +226,63 @@ import Testing
         #expect(!d.controller.status.work.hasParakeet)
     }
 }
+
+@MainActor @Suite struct ModelFolderTests {
+    /// A folder as it comes from another computer, or by hand from the internet.
+    private func folder(_ d: Desk) throws -> URL {
+        let url = d.store.root.appendingPathComponent("stick")
+        try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+        return url
+    }
+    private func add(_ d: Desk, _ folder: URL) async throws {
+        try await withCheckedThrowingContinuation { done in d.controller.importModels(from: folder) { done.resume(with: $0) } }
+    }
+
+    @Test func onlyCompleteModelsAreCopiedAndNothingIsDownloaded() async throws {
+        let d = try Desk(models: false), stick = try folder(d)
+        for set in ModelSet.needed { try d.install(set, in: stick) }
+        // One with a missing part.
+        try d.install(.parakeet, in: stick)
+        try FileManager.default.removeItem(at: ModelSet.parakeet.place(ModelSet.parakeet.files[0], in: stick))
+        try await add(d, stick)
+        let request = d.engines[0].request
+        #expect(request.work == .download && request.folder == stick)
+        #expect(Set(request.sets ?? []) == Set(ModelSet.needed.map(\.id)))
+    }
+
+    @Test func aDownloadThatWaitsKeepsItsOwnSource() async throws {
+        let d = try Desk(models: false), stick = try folder(d)
+        try d.install(.gigaam, in: stick)
+        try d.controller.downloadModels("parakeet")
+        try await add(d, stick)
+        try d.controller.downloadModels()  // the later wish counts, also for the one from the folder
+        d.engines[0].say(.init(done: true))
+        d.engines[0].end(0)
+        #expect(d.engines[0].request.folder == nil && d.engines[1].request.folder == nil)
+        #expect(Set(d.engines[1].request.sets ?? []) == Set(ModelSet.standard.map(\.id)))
+    }
+
+    @Test func namesDoNotMatterButSomethingMustBeThere() async throws {
+        let d = try Desk(models: false), stick = try folder(d)
+        await #expect(throws: (any Error).self) { try await add(d, stick) }
+        await #expect(throws: (any Error).self) { try await add(d, stick.appendingPathComponent("gone")) }
+        for (n, file) in ModelSet.gigaam.files.enumerated() {
+            let url = stick.appendingPathComponent("download (\(n))")
+            #expect(FileManager.default.createFile(atPath: url.path, contents: nil) && truncate(url.path, off_t(file.bytes)) == 0)
+        }
+        #expect(d.engines.isEmpty)
+        try await add(d, stick)
+        #expect(d.engines[0].request.sets == ["gigaam"])
+    }
+
+    @Test func liveTextIsNotInterrupted() async throws {
+        let d = try Desk(live: true), stick = try folder(d)
+        for set in ModelSet.standard {
+            try d.install(set)
+            try d.install(set, in: stick)
+        }
+        _ = try d.controller.start()
+        await #expect(throws: APIError.self) { try await add(d, stick) }
+        #expect(d.engines.count == 1 && !d.engines[0].killed)
+    }
+}

@@ -1,7 +1,7 @@
 """Transcribes a made-up meeting built from the public test recordings and checks text, times and speakers.
 
 The others are five minutes of an AMI meeting. The track changes its format halfway, and ten seconds are missing.
-You are a few Russian podcast clips. Usage: python3 -I check.py MODELS_DIR [--live | --parakeet]   (needs bench/data, ffmpeg and engine/build.sh)
+You are a few Russian podcast clips. Usage: python3 -I check.py MODELS_DIR [--live | --parakeet | --import]   (needs bench/data, ffmpeg and engine/build.sh)
 """
 import fcntl, itertools, json, os, re, shutil, subprocess, sys, tempfile, time, zipfile
 import xml.etree.ElementTree as ET
@@ -26,8 +26,39 @@ def ref_words():
     return sorted(out)
 
 
+def check_import(engine, models):
+    """The files under other names in one folder, among others of the same size, as somebody could have downloaded them."""
+    with tempfile.TemporaryDirectory() as home:
+        os.makedirs(f"{home}/stick"); os.makedirs(f"{home}/models")
+        n = 0
+        for folder, _, names in os.walk(models):
+            for name in names:
+                if name.startswith("."): continue
+                n += 1
+                subprocess.run(["cp", "-c", f"{folder}/{name}", f"{home}/stick/{n}.bin"], check=True)
+                size = os.path.getsize(f"{folder}/{name}")
+                if size < 1e6: open(f"{home}/stick/0{n}.bin", "wb").write(b"x" * size)
+        sets = ["gigaam", "speakers", "live-speakers", "voices"]
+        request = {"work": "download", "models": f"file://{home}/models", "folder": f"file://{home}/stick", "sets": sets}
+        def run():
+            p = subprocess.Popen([engine], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+            p.stdin.write(json.dumps(request) + "\n"); p.stdin.flush()  # stays open, or the engine ends
+            return json.loads(p.stdout.readlines()[-1])
+        ok = run().get("done") is True
+        wrong = [f for f in (os.path.relpath(f"{d}/{x}", f"{home}/models") for d, _, xs in os.walk(f"{home}/models") for x in xs if not x.startswith("."))
+                 if subprocess.run(["cmp", "-s", f"{home}/models/{f}", f"{models}/{f}"]).returncode]
+        print("ok  " if ok and not wrong else "FAIL", "models are recognized in a folder under other names", wrong)
+        big = next(p for f in os.listdir(f"{home}/stick") if os.path.getsize(p := f"{home}/stick/{f}") == 486273806)  # GigaAM
+        with open(big, "r+b") as f: f.write(b"damaged")
+        subprocess.run(["rm", "-r", f"{home}/models/gigaam"], check=True)
+        error = run().get("error", "")
+        print("ok  " if "damaged" in error else "FAIL", "a damaged one is refused:", error)
+        sys.exit(0 if ok and not wrong and "damaged" in error else 1)
+
+
 def main():
     models = os.path.abspath(sys.argv[1])
+    if "--import" in sys.argv: check_import(f"{here}/out/aforesaid-engine", models)
     with tempfile.TemporaryDirectory() as d:
         def cut(src, at, length, rate, name):
             subprocess.run(["ffmpeg", "-v", "error", "-ss", str(at), "-t", str(length), "-i", src, "-ac", "1", "-ar", str(rate),

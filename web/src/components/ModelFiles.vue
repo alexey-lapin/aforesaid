@@ -2,7 +2,7 @@
 import { computed } from 'vue'
 import type { Status, StorageUse } from '../api/types'
 import { size } from '../lib/size'
-import { useDownloadModels, useRemoveModel, useShowFolder } from '../queries/settings'
+import { useDownloadModels, useImportModels, useRemoveModel, useShowFolder } from '../queries/settings'
 import SettingGroup from './SettingGroup.vue'
 import SettingRow from './SettingRow.vue'
 
@@ -10,13 +10,14 @@ type Model = StorageUse['models'][number]
 const { use, work } = defineProps<{ use: StorageUse; work: Status['work'] }>()
 const { mutate: show } = useShowFolder()
 const { mutate: download } = useDownloadModels()
+const { mutate: add, isLoading: isAdding } = useImportModels()
 const { mutate: remove, isLoading: isRemoving } = useRemoveModel()
 
 const percent = computed(() => Math.round((work.progress ?? 0) * 100))
 const left = computed(() => use.models.filter((m) => !m.isOptional).reduce((sum, m) => sum + m.fullBytes - m.bytes, 0))
 /** All that are fetched together share one number. */
 const progress = computed(() => {
-  if (work.downloading.length) return 'Checking and downloading'
+  if (work.downloading.length) return 'Getting and checking'
   return work.toDownload.length ? 'Waiting for the work before it' : ''
 })
 const isBusy = (m: Model) => work.downloading.includes(m.id) || work.toDownload.includes(m.id)
@@ -60,6 +61,15 @@ function get(isWorking: boolean, id?: string) {
           @click="remove(m.id)"
         />
       </div>
+    </SettingRow>
+    <SettingRow
+      title="Without Hugging Face" stacks
+      description="Copy the models folder from another computer and choose it here, or any folder with the files. Each file is checked."
+    >
+      <UButton
+        label="Add from a Folder…" color="neutral" variant="outline" :aria-disabled="isAdding || !!progress || undefined" class="aria-disabled:opacity-50"
+        @click="isAdding || progress || add()"
+      />
     </SettingRow>
     <SettingRow title="Folder" :description="use.modelsFolder" stacks>
       <UButton label="Show in Finder" aria-label="Show the models in Finder" color="neutral" variant="outline" @click="show({ folder: 'models' })" />

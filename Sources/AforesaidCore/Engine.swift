@@ -8,8 +8,9 @@ public struct EngineRequest: Codable, Sendable {
     public var models: URL
     /// What `download` gets, by the ID of the model set.
     public var sets: [String]?
-    /// The rest is for `transcribe` and `live`.
+    /// The recording. For `download`, a folder to copy the models from instead.
     public var folder: URL?
+    /// The rest is for `transcribe` and `live`.
     public var output: URL?
     /// Where `transcribe` puts how the speakers sound.
     public var voices: URL?

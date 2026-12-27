@@ -216,6 +216,12 @@ public struct DownloadRequest: Codable, Sendable {
     public init(model: String?) { self.model = model }
 }
 
+public struct ImportRequest: Codable, Sendable {
+    /// Where copies of the models are. Nil lets the user choose in a window of the app.
+    public var folder: String?
+    public init(folder: String?) { self.folder = folder }
+}
+
 public struct TranscribeRequest: Codable, Sendable {
     /// Only for this time. Nil is what the settings say.
     public var speech: SpeechChoice?
