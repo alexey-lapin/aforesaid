@@ -36,3 +36,7 @@ build/aforesaid web           # opens the browser page
 | `docs/` | How it works and why |
 
 The rules for changing the code are in [CLAUDE.md](CLAUDE.md).
+
+## Licence
+
+[MIT](LICENSE).
