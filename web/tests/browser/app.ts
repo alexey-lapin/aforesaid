@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { extname, join } from 'node:path'
 import { test as base, type Page } from '@playwright/test'
-import type { Line, LiveSegment, Person, Preferences, Recording, RecordingSpeakers, SpeakerChange, Status, Transcript } from '../../src/api/types'
+import type { Line, LiveSegment, Person, Preferences, Recording, RecordingSpeakers, RecordingTranslations, SpeakerChange, Status, Transcript } from '../../src/api/types'
 
 export const origin = 'http://127.0.0.1:4999'
 const dist = join(import.meta.dirname, '../../dist')
@@ -46,6 +46,9 @@ export class FakeApp {
   preferences: Preferences = { transcribe: true, live: true, notifications: true, keeping: { originals: 7, merged: 90 }, openAtLogin: false }
   live: LiveSegment[] = []
   speakers: RecordingSpeakers = { revision: 1, live: {}, transcript: { s2: { person: 'ann', name: 'Ann', source: 'suggested' } } }
+  translations: RecordingTranslations = { revision: 1, live: {}, transcript: {}, left: 0, isWorking: false }
+  /** Comes with the live text. */
+  spokenTranslations: RecordingTranslations['live'] = {}
   people: Person[] = [
     { id: 'ann', name: 'Ann', recordings: [{ id: 'none', title: 'FaceTime call', startedAt: '2026-03-01T15:00:00Z' }], sample: { recording: 'long', start: 4, end: 5 } },
     { id: 'x', recordings: [{ id: 'long', title: 'Teams call', startedAt: '2026-03-02T09:00:00Z' }] }
@@ -86,7 +89,7 @@ export class FakeApp {
         // An answer of this fake cannot stay open. Each one ends at once, so the page has to come back for more.
         if (what === 'GET recordings/now/live/events') {
           this.followed++
-          return route.fulfill({ contentType: 'text/event-stream', body: `event: all\ndata: ${JSON.stringify({ segments: this.live })}\n\nevent: end\ndata: {}\n\n` })
+          return route.fulfill({ contentType: 'text/event-stream', body: `event: all\ndata: ${JSON.stringify({ segments: this.live })}\n\nevent: translated\ndata: ${JSON.stringify(this.spokenTranslations)}\n\nevent: end\ndata: {}\n\n` })
         }
         return this.answer(what, json)
       }
@@ -135,6 +138,14 @@ export class FakeApp {
       case 'POST recordings/now/speakers':
       case 'POST recordings/long/speakers':
         this.name(this.sent as SpeakerChange)
+        return json(200, {})
+      case 'GET languages': return json(200, [{ id: 'de', name: 'German', installed: false }, { id: 'en', name: 'English', installed: true }, { id: 'ru', name: 'Russian', installed: true }])
+      case 'GET recordings/long/translations':
+      case 'GET recordings/none/translations':
+      case 'GET recordings/now/translations': return json(200, this.translations)
+      case 'POST recordings/now/translations':
+      case 'POST recordings/long/translations':
+        this.translations = { ...this.translations, to: (this.sent as { to: string }).to || undefined }
         return json(200, {})
       case 'GET people': return json(200, this.people)
       case 'POST people/ann': {

@@ -125,8 +125,8 @@ extension Store {
         let file = voiceFile(id, revision)
         try FileManager.default.createDirectory(
             at: file.deletingLastPathComponent(), withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
-        try write(v, to: file)
-        // Looked up only now: somebody may have been forgotten a moment ago.
+        try write(try withoutForgotten(v, id), to: file)
+        // Somebody may have been forgotten in this moment.
         try removeForgottenVoices(id)
     }
 
@@ -173,22 +173,35 @@ extension Store {
         let forgotten = try forgottenSpeech(id), folder = folder(id).appendingPathComponent("voices")
         guard !forgotten.isEmpty, FileManager.default.fileExists(atPath: folder.path) else { return }
         for file in try FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil) {
-            guard let revision = Int(file.deletingPathExtension().lastPathComponent), var all = voices(id, revision),
-                let lines = try? transcript(id, revision).lines
+            guard let revision = Int(file.deletingPathExtension().lastPathComponent), let all = voices(id, revision),
+                let kept = try? withoutForgotten(all, id)
             else {
                 try FileManager.default.removeItem(at: file)
                 continue
             }
-            func isTheirs(_ speaker: String, _ voice: Voices.Voice) -> Bool {
-                let spoken = WhoIsWho.alone(lines).filter { $0.speaker == speaker }.map { ($0.start, $0.end) }
-                return ([(voice.start, voice.end)] + spoken).contains { start, end in
-                    forgotten.contains { min(end, $0.end) - max(start, $0.start) >= min(1, (end - start) / 2) }
-                }
-            }
-            let kept = all.voices.filter { !isTheirs($0.key, $0.value) }
-            if kept.count == all.voices.count { continue }
-            all.voices = kept
-            try write(all, to: file)
+            if kept.voices.count != all.voices.count { try write(kept, to: file) }
         }
+    }
+
+    private func withoutForgotten(_ all: Voices, _ id: String) throws -> Voices {
+        let forgotten = try forgottenSpeech(id)
+        if forgotten.isEmpty { return all }
+        let lines = WhoIsWho.alone(try transcript(id, all.revision).lines)
+        /// Many short pieces count together, and those that lie over each other only once.
+        func shared(_ start: Double, _ end: Double) -> Double {
+            var sum = 0.0, reached = start
+            for f in forgotten.sorted(by: { $0.start < $1.start }) {
+                sum += max(0, min(end, f.end) - max(reached, f.start))
+                reached = max(reached, min(end, f.end))
+            }
+            return sum
+        }
+        var kept = all
+        kept.voices = all.voices.filter { speaker, voice in
+            // In the sample itself, hardly more than the uncertainty of where a sentence ends.
+            shared(voice.start, voice.end) < 0.3
+                && !lines.contains { $0.speaker == speaker && shared($0.start, $0.end) >= max(0.01, min(1, ($0.end - $0.start) / 2)) }
+        }
+        return kept
     }
 }

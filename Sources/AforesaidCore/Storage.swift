@@ -256,7 +256,8 @@ public struct Store: Sendable {
     /// `transcript.md` is only for reading. It can always be made again, so failing to write it never spoils a transcript.
     func writeCopy(_ t: Transcript, of m: Recording) throws -> URL {
         let url = folder(m.id).appendingPathComponent("transcript.md")
-        try Data(t.markdown(m, (try? names(m.id, t.revision)) ?? [:]).utf8).write(to: url, options: .atomic)
+        let text = t.markdown(m, (try? names(m.id, t.revision)) ?? [:], (try? translations(m.id, t)) ?? [:])
+        try Data(text.utf8).write(to: url, options: .atomic)
         chmod(url.path, 0o600)
         return url
     }

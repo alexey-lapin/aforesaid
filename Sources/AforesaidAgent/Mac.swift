@@ -26,6 +26,9 @@ struct Mac {
     var compareMerged: @Sendable (_ file: URL, _ folder: URL) throws -> Void
     var opensAtLogin: () -> Bool
     var setOpensAtLogin: (Bool) throws -> Void
+    /// `from` and `to` are languages like "en". Throws if macOS lacks them.
+    var translate: @Sendable (_ text: String, _ from: String, _ to: String) async throws -> String
+    var canTranslate: @Sendable (_ from: String, _ to: String) async -> Bool
     /// Nil in a build without the transcription program.
     var engine: EngineLaunch?
 
@@ -53,6 +56,8 @@ struct Mac {
             compareMerged: { try AforesaidAgent.compareMerged($0, with: $1) },
             opensAtLogin: { SMAppService.mainApp.status == .enabled },
             setOpensAtLogin: { $0 ? try SMAppService.mainApp.register() : try SMAppService.mainApp.unregister() },
+            translate: { try await AppleTranslation.translate($0, from: $1, to: $2) },
+            canTranslate: { await AppleTranslation.isInstalled(from: $0, to: $1) },
             engine: EngineProcess.launcher)
     }
 }

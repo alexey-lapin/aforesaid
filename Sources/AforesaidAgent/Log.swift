@@ -7,6 +7,7 @@ enum Log {
     static let calls = Logger(subsystem: "app.aforesaid", category: "calls")
     static let sound = Logger(subsystem: "app.aforesaid", category: "sound")
     static let transcripts = Logger(subsystem: "app.aforesaid", category: "transcripts")
+    static let translation = Logger(subsystem: "app.aforesaid", category: "translation")
     static let server = Logger(subsystem: "app.aforesaid", category: "server")
 
     /// Error texts can contain file names, so only the kind of error is logged.

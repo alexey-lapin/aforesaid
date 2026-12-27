@@ -113,7 +113,9 @@ recordings/2026-12-25_1430_weekly-sync/
   mic.* remote.*     audio, one file per track
   timing.jsonl       clock anchors, gaps and device changes
   live.jsonl         live events, only ever appended
-  transcripts/<n>.json   final sentences: id, speaker, language, start, end, text, translation. Never overwritten
+  transcripts/<n>.json   final sentences: id, speaker, language, start, end, text. Never overwritten
+  translation.json        the language and since when
+  translations.jsonl      finished translations by their exact words
   people.json        who the speakers are, as you said it
   voices/<n>.json    how each speaker of a transcript sounds, for suggesting names
   edits.jsonl        your corrections, tied to a track and time range, so a new pass never destroys them
@@ -221,7 +223,7 @@ detection run on Core ML through FluidAudio (Apache-2.0). Translation uses Apple
 - The speaker model has eight slots and no signal for a ninth voice, which can be merged into someone else's slot. Show
   "unknown" for unassigned or unclear speech, and warn once all eight slots are in use.
 - You can split a speaker or move a line to someone else, during or after the call.
-- Translation never delays text. A long sentence without punctuation is translated after a time limit.
+- Translation never delays text. A sentence is translated once it is finished and its speaker is known.
 
 ### Rules for voices
 

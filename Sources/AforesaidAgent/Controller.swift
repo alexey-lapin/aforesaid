@@ -26,6 +26,9 @@ final class Controller {
     let oldSound: OldSound
     private(set) var jobs: Jobs!
     private(set) var live: Live!
+    private(set) var translations: Translations!
+    /// When the current recording began, by `clock`.
+    private var begunAt = 0.0
     let playback: Playback
     var onChange: () -> Void = {}
     /// `recording` is set when the notification is about the current recording.
@@ -46,6 +49,13 @@ final class Controller {
             self.map { !$0.isBusy && !$0.quitting && !$0.live.isBusy } ?? false
         }
         live = Live(store: store, engine: mac.engine, clock: mac.clock) { [weak self] in self?.jobs.status.models == .ready }
+        translations = Translations(store: store, mac: mac) { [weak self] in self.map { !$0.isBusy && !$0.quitting } ?? false }
+        live.onSegment = { [weak self] in self?.translations.said($1, in: $0) }
+        live.onEnd = { [weak self] in self?.translations.spokenEnd($0) }
+        live.translations = { [weak self] in self?.translations.live($1, of: $0) ?? [:] }
+        translations.onLive = { [weak self] in self?.live.translated($0, $1, $2, $3) }
+        translations.onComplete = { [weak self] in self?.jobs.refreshCopy($0) }
+        jobs.onTranscript = { [weak self] in self?.translations.look(at: $0) }
         jobs.onChange = { [weak self] in self?.onChange() }
         jobs.notify = { [weak self] in self?.notify($0, $1, nil) }
         for m in try store.list() where store.hasUnfinishedDeletion(m.id) {
@@ -55,6 +65,7 @@ final class Controller {
         }
         let interrupted = try store.recover(transcribe: settings.transcribe)
         try jobs.recover()
+        try translations.recover()
         if FileManager.default.fileExists(atPath: store.work.path) {
             problems.append("Remains of deleted recordings could not be removed. They are in \(store.work.path).")
         }
@@ -112,6 +123,7 @@ final class Controller {
         }
         jobs.watch()
         live.tick()
+        translations.tick()
         if let recorder, let id = recording?.id {
             examine(recorder.snapshot, id)
         } else {
@@ -196,6 +208,7 @@ final class Controller {
             startedBy: app == nil ? "you" : "call", at: Date())
         m.sources = sources.map(\.name)
         attempt(Log.calls, "Noting what is recorded") { try store.save(m) }
+        begunAt = clock
         do { recorder = try mac.record(store.folder(m.id), source) } catch {
             attempt(Log.calls, "Removing an empty recording") { try FileManager.default.removeItem(at: store.folder(m.id)) }
             throw error
@@ -203,6 +216,7 @@ final class Controller {
         Log.calls.notice("Recording starts: \(app == nil ? "by hand" : "call", privacy: .public)")
         jobs.makeRoom()
         recording = m
+        translations.begin(m.id, to: settings.translateTo)
         kind = new
         told = []
         problems = []
@@ -225,6 +239,7 @@ final class Controller {
         Log.calls.notice("Recording stops: \(why, privacy: .public)")
         if discard {
             live.forget(recording: m.id)
+            translations.forget(m.id)
             m.state = .discarding
             attempt(Log.calls, "Noting a deletion") { try store.save(m) }
         }
@@ -244,6 +259,7 @@ final class Controller {
                     try store.remove(m.id)
                 } else {
                     live.recordingIsOver(m.id)
+                    if live.recording != m.id { translations.spokenEnd(m.id) }
                     try store.save(m)
                     jobs.queued(m)
                     // So that it is ready when someone wants to listen. Not while the next call is being recorded.
@@ -379,6 +395,16 @@ final class Controller {
         return m
     }
 
+    // MARK: Translation
+
+    /// Empty is no translation. During a recording it counts from the next sentence on, afterwards for all of it.
+    func translate(_ id: String, to language: String) throws {
+        let m = try store.find(id)
+        try translations.choose(try Translating.checked(language), for: m.id, at: recording?.id == m.id ? clock - begunAt : nil)
+        if m.transcript?.revision != nil { jobs.refreshCopy(m.id) }
+        onChange()
+    }
+
     // MARK: People
 
     func name(_ id: String, _ change: SpeakerChange) throws {
@@ -388,7 +414,7 @@ final class Controller {
     }
     func rename(person id: String, _ name: String) throws { try changePeople { try store.setName(of: id, name) } }
     func merge(person id: String, into other: String) throws { try changePeople { try store.merge(id, into: other) } }
-    func forget(person id: String) throws { try changePeople { try store.forget(id) } }
+    func forget(person id: String) throws { try changePeople { try store.forget(id) { live.text(of: $0) } } }
 
     /// The copies for reading show names too, so those that would now say something else are written again.
     private func changePeople(in recording: String? = nil, _ work: () throws -> Void) throws {
@@ -415,6 +441,7 @@ final class Controller {
                     Result {
                         try checkDelete(id)
                         live.forget(recording: id)
+                        translations.forget(id)
                         try store.delete(id)
                     }
                 })

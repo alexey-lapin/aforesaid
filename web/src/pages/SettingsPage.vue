@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import CallAppsSetting from '../components/CallAppsSetting.vue'
 import KeepSoundSetting from '../components/KeepSoundSetting.vue'
+import LanguageSelect from '../components/LanguageSelect.vue'
 import PageSection from '../components/PageSection.vue'
 import SettingRow from '../components/SettingRow.vue'
 import { useStatus } from '../queries/recordings'
@@ -22,6 +23,11 @@ const { mutate: set } = useSetPreferences()
           <PageSection title="During a recording">
             <SettingRow title="Live text" description="Shows what is being said. Uses some battery during calls.">
               <USwitch :model-value="preferences.live" aria-label="Live text" @update:model-value="set({ live: $event })" />
+            </SettingRow>
+          </PageSection>
+          <PageSection title="Translation">
+            <SettingRow title="Translate new recordings" description="On this Mac, below each sentence. What is said in this language already stays as it is. You can choose another one for each recording.">
+              <LanguageSelect :language="preferences.translateTo" label="Translate new recordings" @change="set({ translateTo: $event })" />
             </SettingRow>
           </PageSection>
           <PageSection title="After a recording">

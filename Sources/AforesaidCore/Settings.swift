@@ -14,6 +14,8 @@ public struct Settings: Codable, Equatable, Sendable {
     /// Show the text while a call is being recorded.
     public var live = true
     public var notifications = true
+    /// The language into which new recordings are translated. Nil is none.
+    public var translateTo: String?
     /// How long the sound of transcribed recordings is kept.
     public var keeping = Keeping(originals: 7, merged: 30)
 
@@ -29,6 +31,7 @@ public struct Settings: Codable, Equatable, Sendable {
         transcribe = try c.decodeIfPresent(Bool.self, forKey: .transcribe) ?? transcribe
         live = try c.decodeIfPresent(Bool.self, forKey: .live) ?? live
         notifications = try c.decodeIfPresent(Bool.self, forKey: .notifications) ?? notifications
+        translateTo = try c.decodeIfPresent(String.self, forKey: .translateTo)
         if let new = try c.decodeIfPresent(Keeping.self, forKey: .keeping) {
             keeping = new
         } else if let days = try decoder.container(keyedBy: OldKeys.self).decodeIfPresent(Int.self, forKey: .keepAudioDays) {
@@ -100,6 +103,7 @@ public struct Settings: Codable, Equatable, Sendable {
             guard new.isValid else { throw StorageError("Sound can be kept for 1 to 3650 days, or 0 for good.") }
             keeping = new
         }
+        if let to = request.translateTo { translateTo = try Translating.checked(to) }
         transcribe = request.transcribe ?? transcribe
         live = request.live ?? live
         notifications = request.notifications ?? notifications

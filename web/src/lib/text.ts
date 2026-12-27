@@ -1,6 +1,7 @@
 import { computed, shallowRef, toValue, watch, type MaybeRefOrGetter } from 'vue'
 import type { Recording, Status } from '../api/types'
 import { useSavedLive, useTranscript } from '../queries/recordings'
+import { useTranslations } from '../queries/translations'
 import { liveLines, useLive } from './live'
 
 export type Tab = 'transcript' | 'live' | 'info'
@@ -12,7 +13,7 @@ export function useText(id: MaybeRefOrGetter<string>, recording: MaybeRefOrGette
   /** Goes on for a moment after the recording, until the last words are there. */
   const follows = computed(() => toValue(status)?.liveRecording === toValue(id))
   const isLive = computed(() => toValue(recording)?.state === 'recording' || follows.value)
-  const { lines: spoken } = useLive(id, follows)
+  const { lines: spoken, translations: spokenTranslations } = useLive(id, follows)
   const { data: saved } = useSavedLive(id, () => toValue(recording) !== undefined && !isLive.value)
   const savedLines = computed(() => liveLines(saved.value?.segments ?? []))
 
@@ -35,5 +36,13 @@ export function useText(id: MaybeRefOrGetter<string>, recording: MaybeRefOrGette
     if (tab.value === 'live') return savedLines.value
     return transcript.value?.lines ?? savedLines.value
   })
-  return { transcript, error, isLoading, isLive, tabs, tab, lines }
+
+  const { data: translated } = useTranslations(id, isLive)
+  /** A translation waits for its own text, like a name. */
+  const translations = computed(() => {
+    if (isLive.value) return { ...translated.value?.live, ...spokenTranslations.value }
+    if (tab.value === 'live' || !transcript.value) return translated.value?.live ?? {}
+    return (translated.value?.revision === transcript.value.revision && translated.value.transcript) || {}
+  })
+  return { translated, translations, transcript, error, isLoading, isLive, tabs, tab, lines }
 }

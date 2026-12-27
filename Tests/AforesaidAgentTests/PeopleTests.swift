@@ -116,6 +116,39 @@ import Testing
         #expect(d.store.voices(first, 2)?.voices.keys.sorted() == ["s3"])
     }
 
+    /// The name is given during a call, and nothing of the text is on the disk yet.
+    @Test func forgettingDuringACallCountsForTheTranscript() async throws {
+        let d = try Desk(live: true), id = try d.controller.start().id
+        d.engines.last!.say(.init(live: .init(track: "remote", from: 0, end: 10, state: .done, lines: lines("s1", 0, 10))))
+        try FileManager.default.removeItem(at: d.store.liveFile(id))
+        try d.controller.name(id, .init(revision: nil, speaker: "s1", name: "Tom"))
+        try d.controller.forget(person: d.store.peopleList()[0].id)
+        d.controller.stop(id)
+        d.recorders.last!.finish()
+        d.engines.last!.end(0)
+        d.pass(2)
+        try #require(d.engines.last).succeed(lines: lines("s1", 0, 10), voices: ["s1": .init([1, 0, 0], 2, 8)])
+        try await d.wait("published") { d.state(id) == .done }
+        #expect(d.store.voices(id, 1)?.voices.isEmpty == true)
+    }
+
+    /// Also a short piece, and one in which somebody else spoke too.
+    @Test(arguments: [0.7, 10]) func littleOfAForgottenVoiceIsTooMuch(_ seconds: Double) async throws {
+        let d = try Desk(), id = try d.record()
+        var theirs = lines("s1", 0, seconds)
+        if seconds > 1 { theirs[0].flags = [.overlap] }
+        try d.engines.last!.succeed(lines: theirs)
+        try await d.wait("published") { d.state(id) == .done }
+        try d.controller.name(id, .init(revision: 1, speaker: "s1", name: "Tom"))
+        try d.controller.forget(person: d.store.peopleList()[0].id)
+        try d.controller.jobs.add(id)
+        try #require(d.engines.last).succeed(
+            lines: lines("s1", 0, 10) + lines("s2", 20, 30),
+            voices: ["s1": .init([1, 0, 0], 0, 10), "s2": .init([0, 1, 0], 20, 30)])
+        try await d.wait("published again") { (try? d.store.find(id).transcript?.revision) == 2 && d.state(id) == .done }
+        #expect(d.store.voices(id, 2)?.voices.keys.sorted() == ["s2"])
+    }
+
     @Test func voicesThatCannotBeReadAreForgottenToo() async throws {
         let d = try Desk(), id = try await recording(d, voices: ["s1": [1, 0, 0]])
         try d.controller.name(id, .init(revision: 1, speaker: "s1", name: "Tom"))

@@ -61,10 +61,10 @@ Texts never change, so names are kept beside them (`People.swift`):
 | `recordings/<id>/people.json` | What the user said, in this order: speaker 2 of transcript 1 is this person, or is not |
 | `recordings/<id>/voices/<n>.json` | How each speaker of transcript n sounds, also those without a name |
 
-- **A guess is never saved.** `WhoIsWho` works out names for the other texts of a recording each time they are read. A name is carried over if
-  two speakers talk at the same times: at least 5 seconds, 90% of the time that both texts know, and half of everything either of them
-  said. Less than that, or a second person named in any text for part of the same speech, only asks the user. So a correction counts everywhere at once, and one
-  guess is never the reason for the next.
+- **A guess is never saved.** `WhoIsWho` works out names for the other texts of a recording each time they are read. A name is carried over
+  if two speakers talk at the same times: at least 5 seconds, 90% of the time that both texts know, and half of everything either of them
+  said. Less than that, or a second person named in any text for part of the same speech, only asks the user. So a correction counts
+  everywhere at once, and one guess is never the reason for the next.
 - The newest word of the user counts, by its place in the file and not by the clock. What was said about this very text counts most. "Not Tom"
   holds for every part of that speech until the user says Tom again.
 - Changing a person needs their present ID. An ID from before a merge is only good for reading.
@@ -77,17 +77,45 @@ After a transcript the engine takes up to ten seconds of each of the others, onl
 WeSpeaker turns them into 256 numbers. The microphone is never measured. The transcript is already complete then (`written`), so a crash, a hang
 or a new call at this point costs only the suggestions.
 
-- A voice **only ever asks**: "Tom?". It needs a likeness of 0.50 and must be 0.05 better than the next person (`VoiceMatch`). The newest three
-  recordings of each named person are compared. A suggestion that nobody confirmed is never among them.
+- A voice **only ever asks**: "Tom?". It needs a likeness of 0.50 and must be 0.05 better than the next person (`VoiceMatch`). The newest
+  three recordings of each named person are compared. A suggestion that nobody confirmed is never among them.
 - Measured with `engine/voices.py`: 16 AMI meetings of four groups, ten minutes each, with our own speaker detection. All 59 voices got the
   right name when the person was known from one other meeting, and none got a name when their own person was taken out. That is 16 people
-  tried again and again, not 59. The same person had 0.59 or more, others at most 0.43. These are
-  headset recordings in English. Teams sound, Russian, and one person with two microphones are not measured.
-- Forgetting a person deletes their voice from the recordings in which they had the name. `people.json` keeps the times at which they spoke,
-  without saying who, so that a later transcript does not bring the voice back. A voice file that cannot be read is deleted whole. Voices of speakers whom nobody named stay with
-  their recording, and go when it is deleted.
+  tried again and again, not 59. The same person had 0.59 or more, others at most 0.43. These are headset recordings in English. Teams
+  sound, Russian, and one person with two microphones are not measured.
+- Forgetting a person deletes their voice from the recordings in which they had the name. `people.json` keeps the times at which they
+  spoke, without saying who. A later transcript is compared with these times before its voices are saved, so the voice does not come back.
+  A voice file that cannot be read is deleted whole. Voices of speakers whom nobody named stay with their recording, and go when it is
+  deleted.
 - Transcripts from before this feature have no voices. A new transcript adds them, as long as the originals exist.
 - The two model files (15 MB) come from pyannote's Community-1, with WeSpeaker, by way of Fluid Inference, CC BY 4.0.
+
+## Translation
+
+macOS translates, on this Mac, one sentence at a time (`Translations`, in the app and not in the engine). Recording, live text and
+transcripts never wait for it.
+
+| File in the recording | Holds |
+|---|---|
+| `translation.json` | The language and from which second on, one entry for each change. `complete` is the transcript that is done |
+| `translations.jsonl` | Finished translations: the exact words, the language, the result. Only ever added to |
+
+- **A translation belongs to words, not to a line number.** So the final text reuses what was translated live, a new transcript needs only
+  its new sentences, and a result can never stand beside other words. What is missing is worked out from the text and the choice, so
+  nothing has to be remembered over a restart.
+- A sentence follows the choice from the moment it began. The setting is copied into a recording when it starts; changing it later changes
+  only new recordings. Choosing a language for a finished recording counts for all of it.
+- Left alone: what is in that language already, single words ("Угу" became "Wow"), and echoes. A mixed sentence is translated whole, with
+  the other language as its source. That works in both directions. English and Russian are told apart by their letters, so
+  `Translating.sources` has to grow with the speech model.
+- Live sentences wait until it is known who said them, because until then they can still be divided. They go before finished transcripts,
+  which also wait while something is being recorded.
+- macOS has two kinds of translation models with separate downloads: those of Apple Intelligence and the small ones of the Translate app.
+  An app that also runs on macOS 26.0 silently gets the small ones, unlike a test program built for the newest macOS. We ask for the first
+  kind and fall back to the second (`AppleTranslation`). The second kind is not tested, because its languages are not on this Mac.
+- macOS must have the language. Only a window can ask for the download, so Aforesaid says where to get it, looks again every minute, and
+  goes on by itself. A sentence that fails twice is left out; after three failures in a row it rests for a minute.
+- About 0.25 s for a sentence on an M4 Pro, 1.1 s for the first one. A session for each sentence is no slower than one for all.
 
 ## Commands
 
@@ -97,6 +125,7 @@ aforesaid models download        once, 890 MB; run it again to check and repair 
 aforesaid models                 which are installed, how large and in which folder; also in `doctor` and on the Status page
 aforesaid transcript [ID]        read it, or --json
 aforesaid transcribe [ID]        make a new one; --cancel stops it
+aforesaid translate [ID ru]      translate it, or list the languages; `config --translate ru` is for new recordings
 ```
 
 A firewall app such as LuLu holds back the first download until you allow `aforesaid-engine`. The download shows an error that says so.

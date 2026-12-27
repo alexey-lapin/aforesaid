@@ -54,5 +54,11 @@ $a people unname Thomas >/dev/null && [[ "$($a people)" == *"no name  1 recordin
 $a name old 1 "Tom" >/dev/null && [[ "$($a people)" == *"Tom  1 recording" ]] || { echo "FAIL  another person came"; $a people; exit 1; }
 $a people forget Tom --yes >/dev/null && [[ "$($a people)" == "Nobody is named"* && "$($a transcript old)" == *"**Speaker 1**"* ]] \
   || { echo "FAIL  forget"; $a people; exit 1; }
+$a config --translate Russian >/dev/null && [[ "$($a config)" == *"translate      ru"* && "$($a translate latest)" == *"off"* ]] \
+  || { echo "FAIL  a setting is only for new recordings"; $a config; $a translate latest; exit 1; }
+$a translate latest ru >/dev/null
+for _ in {1..40}; do [[ "$($a translate latest)" == "translate  ru" ]] && break; sleep 0.25; done
+[[ "$($a transcript latest)" =~ \>\ .*[а-я] ]] || { echo "FAIL  translation (is Russian downloaded?)"; $a translate latest; $a transcript latest; exit 1; }
+$a translate latest off >/dev/null && [[ ! "$($a transcript latest)" =~ [а-я] ]] || { echo "FAIL  translation stays"; exit 1; }
 $a name old 7 "Tom" >/dev/null 2>&1 && { echo "FAIL  there is no speaker 7"; exit 1; }
 cd web && AFORESAID_PAGE="$page" npx playwright test --project real --reporter=line && echo PASS

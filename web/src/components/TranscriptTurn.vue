@@ -1,14 +1,17 @@
 <script setup lang="ts">
 import { computed } from 'vue'
+import type { Translations } from '../api/types'
 import { clock, timeOfDay } from '../lib/time'
 import { speakerName, suggestedName, type Speakers } from '../lib/people'
 import { voiceColor, type Turn } from '../lib/turns'
 
-const { turn, startedAt, timeZone, live, speakers } = defineProps<{
-  turn: Turn; current?: number; startedAt: string; timeZone: string; playable: boolean; live?: boolean; speakers: Speakers
+const { turn, startedAt, timeZone, live, speakers, translations } = defineProps<{
+  turn: Turn; current?: number; startedAt: string; timeZone: string; playable: boolean; live?: boolean; speakers: Speakers; translations: Translations
 }>()
 const emit = defineEmits<{ play: [time: number]; name: [speaker: string] }>()
 
+/** Only the sentences that were translated. The others are in this language already. */
+const translation = computed(() => turn.lines.flatMap((line) => translations[line.id] ?? []))
 const color = computed(() => voiceColor(turn.speaker))
 /** During a call, who said it is known a moment after the words. */
 const name = computed(() => (live && !turn.speaker ? 'Others' : speakerName(turn.speaker, speakers)) + (turn.unsure ? '?' : ''))
@@ -37,7 +40,8 @@ function play(start: number) {
       <time class="text-muted tabular-nums">{{ wall }}</time>
       <span class="text-dimmed tabular-nums">+{{ clock(turn.start) }}</span>
     </header>
-    <p class="mt-1 max-w-[34rem] rounded-lg px-3 py-2 leading-relaxed text-default" :class="turn.mine ? 'bg-primary/10' : 'bg-elevated'">
+    <div class="mt-1 max-w-[34rem] rounded-lg px-3 py-2 leading-relaxed text-default" :class="turn.mine ? 'bg-primary/10' : 'bg-elevated'">
+      <p>
       <template v-if="!playable">
         <span v-for="line in turn.lines" :key="line.id" :class="{ 'text-muted italic': line.speaking }">{{ line.text }}{{ ' ' }}</span>
       </template>
@@ -48,7 +52,9 @@ function play(start: number) {
           @keyup.space="emit('play', line.start)"
         >{{ line.text }}</span>{{ ' ' }}
       </template>
-    </p>
+      </p>
+      <p v-if="translation.length" class="mt-1 text-toned" :lang="translation[0]!.to" aria-label="Translation">{{ translation.map((t) => t.text).join(' ') }}</p>
+    </div>
   </article>
 </template>
 

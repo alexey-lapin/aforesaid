@@ -34,6 +34,7 @@ final class Jobs {
     /// Waiting recordings, oldest first. Kept here so that nothing has to search the disk every second.
     private var queue: [String] = []
     private(set) var downloadProblem: String?
+    var onTranscript: (_ recording: String) -> Void = { _ in }
     private var wantsDownload = false
     private var quitting = false
     private let background = DispatchQueue(label: "aforesaid.jobs", qos: .utility)
@@ -269,6 +270,7 @@ final class Jobs {
         case .success(let t):
             note(id) { $0 = .init(state: .done, revision: t.revision) }
             refreshCopy(id)
+            onTranscript(id)
             notify("Transcript ready", (try? store.find(id))?.title ?? id)
             end()
         case .failure(let e):

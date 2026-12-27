@@ -59,6 +59,30 @@ export interface LiveText {
   segments: LiveSegment[]
 }
 
+export interface LineTranslation {
+  to: string
+  text: string
+}
+/** By line. */
+export type Translations = Record<number, LineTranslation>
+export interface RecordingTranslations {
+  /** The transcript that `transcript` is about. */
+  revision?: number
+  to?: string
+  live: Translations
+  transcript: Translations
+  /** Sentences that should have a translation and have none. */
+  left: number
+  isWorking: boolean
+  problem?: string
+}
+export interface Language {
+  id: string
+  name: string
+  /** False if macOS has to download it first. */
+  installed: boolean
+}
+
 export interface Transcript {
   recording: string
   revision: number
@@ -122,6 +146,8 @@ export interface Preferences {
   /** Show the text while a call is being recorded. */
   live: boolean
   notifications: boolean
+  /** The language for new recordings. Empty when it is changed to none. */
+  translateTo?: string
   keeping: Keeping
   openAtLogin: boolean
 }

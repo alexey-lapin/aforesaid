@@ -74,18 +74,25 @@ public struct Transcript: Codable, Equatable, Sendable {
     }
 
     /// The lines grouped as people read them: one block per turn, with the time of day and the time from the start.
-    public func markdown(_ m: Recording, _ names: [String: String] = [:]) -> String {
+    /// `translations` are shown below each block, by line.
+    public func markdown(_ m: Recording, _ names: [String: String] = [:], _ translations: [Int: String] = [:]) -> String {
         let day = Date.FormatStyle(date: .complete, time: .shortened, timeZone: TimeZone(identifier: m.timeZone) ?? .current)
         let time = Date.FormatStyle(date: .omitted, time: .standard, timeZone: TimeZone(identifier: m.timeZone) ?? .current)
         var out = "# \(m.title)\n\n\(m.startedAt.formatted(day)), \(Self.clock(duration))\n"
         if partial { out += "\n> **This transcript is not complete.** Some sound is missing.\n" }
         for w in warnings + (partial ? m.warnings : []) { out += "\n> \(w)\n" }
         if lines.isEmpty { out += "\nNo speech was found.\n" }
-        var last: Line?
+        var last: Line?, block: [Int] = []
+        func translation() -> String {
+            let parts = block.compactMap { translations[$0] }
+            return parts.isEmpty ? "" : "\n\n> " + parts.joined(separator: " ")
+        }
         for l in lines {
             if let last, last.track == l.track, last.speaker == l.speaker, last.flags == l.flags, l.start - last.end < 30 {
                 out += " " + l.text
             } else {
+                out += translation()
+                block = []
                 // A question mark is enough: people talk over each other all the time.
                 let note = l.flags?.contains(.echo) == true ? " (possibly an echo)" : l.flags?.contains(.overlap) == true ? "?" : ""
                 out +=
@@ -93,8 +100,9 @@ public struct Transcript: Codable, Equatable, Sendable {
                     + "\n**\(Self.name(l.speaker, names))**\(note) · \(m.startedAt.addingTimeInterval(l.start).formatted(time)) · \(Self.clock(l.start))\n\n\(l.text)"
             }
             last = l
+            block.append(l.id)
         }
-        return out + "\n"
+        return out + translation() + "\n"
     }
 }
 

@@ -145,12 +145,14 @@ public struct Preferences: Codable, Equatable, Sendable {
     public var transcribe: Bool
     public var live: Bool
     public var notifications: Bool
+    public var translateTo: String?
     public var keeping: Keeping
     public var openAtLogin: Bool
     public init(_ settings: Settings, openAtLogin: Bool) {
         transcribe = settings.transcribe
         live = settings.live
         notifications = settings.notifications
+        translateTo = settings.translateTo
         keeping = settings.keeping
         self.openAtLogin = openAtLogin
     }
@@ -161,14 +163,20 @@ public struct PreferencesRequest: Codable, Sendable {
     public var transcribe: Bool?
     public var live: Bool?
     public var notifications: Bool?
+    /// Empty for none.
+    public var translateTo: String?
     public var keeping: Keeping?
     /// What the user saw when choosing. If it is no longer so, the change is refused.
     public var keepingBefore: Keeping?
     public var openAtLogin: Bool?
-    public init(transcribe: Bool? = nil, live: Bool? = nil, notifications: Bool? = nil, keeping: Keeping? = nil, openAtLogin: Bool? = nil) {
+    public init(
+        transcribe: Bool? = nil, live: Bool? = nil, notifications: Bool? = nil, translateTo: String? = nil, keeping: Keeping? = nil,
+        openAtLogin: Bool? = nil
+    ) {
         self.transcribe = transcribe
         self.live = live
         self.notifications = notifications
+        self.translateTo = translateTo
         self.keeping = keeping
         self.openAtLogin = openAtLogin
     }

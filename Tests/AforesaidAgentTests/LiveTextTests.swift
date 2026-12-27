@@ -23,7 +23,7 @@ import Testing
                 switch $0 {
                 case .all(let t): events.append("all \(t.segments.count)")
                 case .segment(let s): events.append("\(s.state) \(s.lines.first?.text ?? "-")")
-                case .quiet: break
+                case .quiet, .translated: break
                 case .end: events.append("end")
                 }
             })

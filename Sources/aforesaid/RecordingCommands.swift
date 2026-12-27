@@ -63,7 +63,7 @@ struct Tail: AsyncParsableCommand {
             let status: AgentStatus = try await Client.call("GET", "status")
             guard let m = status.recording else { throw APIError("Nothing is being recorded.") }
             if status.live == .missing { throw APIError("The speech models are missing. Get them with: aforesaid models download") }
-            var last: Transcript.Line?
+            var last: Transcript.Line?, printed: Set<Int> = []
             func show(_ part: LiveSegment) {
                 guard part.state == .done else { return }
                 for l in part.lines {
@@ -87,6 +87,13 @@ struct Tail: AsyncParsableCommand {
                     where (part.lines.first?.start ?? 0) > (last?.start ?? -1) {
                         show(part)
                     }
+                } else if name == "translated" {
+                    // It comes a moment after its sentence, which may no longer be the last one. The mark tells them apart.
+                    for (line, t) in try JSON.decoder.decode([Int: LineTranslation].self, from: data).sorted(by: { $0.key < $1.key })
+                    where printed.insert(line).inserted {
+                        print("  > \(t.text)")
+                    }
+                    fflush(stdout)
                 } else if name == "segment" {
                     show(try JSON.decoder.decode(LiveSegment.self, from: data))
                 }
@@ -106,25 +113,27 @@ struct Read: AsyncParsableCommand {
                 throw APIError("\(m.id) has no transcript yet (\(m.transcript?.state.text ?? "not requested")).")
             }
             let t = try Client.store.transcript(m.id, revision)
-            let names = try Client.store.names(m.id, revision)
+            let names = try Client.store.names(m.id, revision), translations = try Client.store.translations(m.id, t)
             if output.json {
-                try printJSON(NamedTranscript(transcript: t, names: names))
+                try printJSON(NamedTranscript(transcript: t, names: names, translations: translations))
             } else {
-                print(t.markdown(m, names), terminator: "")
+                print(t.markdown(m, names, translations), terminator: "")
             }
         }
     }
 }
 
-/// The transcript as it is stored, and who its speakers are.
+/// The transcript as it is stored, who its speakers are, and its translation by line.
 private struct NamedTranscript: Encodable {
     var transcript: Transcript
     var names: [String: String]
-    enum Keys: CodingKey { case names }
+    var translations: [Int: String]
+    enum Keys: CodingKey { case names, translations }
     func encode(to encoder: any Encoder) throws {
         try transcript.encode(to: encoder)
         var c = encoder.container(keyedBy: Keys.self)
         try c.encode(names, forKey: .names)
+        if !translations.isEmpty { try c.encode(translations, forKey: .translations) }
     }
 }
 

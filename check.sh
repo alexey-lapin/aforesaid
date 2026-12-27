@@ -17,7 +17,7 @@ allow() { # folder, allowed imports
 }
 allow Sources/AforesaidCore 'CryptoKit|Foundation|Synchronization'
 allow Sources/aforesaid 'AforesaidCore|AppKit|ArgumentParser|Foundation'
-allow Sources/AforesaidAgent 'AforesaidCore|AppKit|AVFoundation|CoreAudio|Foundation|IOKit.pwr_mgt|Network|OSLog|ServiceManagement|Synchronization|UniformTypeIdentifiers|UserNotifications'
+allow Sources/AforesaidAgent 'AforesaidCore|AppKit|AVFoundation|CoreAudio|Foundation|IOKit.pwr_mgt|Network|OSLog|ServiceManagement|Synchronization|Translation|UniformTypeIdentifiers|UserNotifications'
 allow engine/Sources 'AforesaidCore|AVFoundation|FluidAudio|Foundation|GigaAM|MLX|CoreML'
 
 # A file this long does too much. Split it by what it is about; raising the limit is not the way out.
@@ -52,6 +52,8 @@ for part in typecheck lint test; do
   [[ -f "$logs/$part" && ! -f "$logs/$part.failed" ]] || bad "browser page $part" "$(tail -30 "$logs/$part")"
 done
 rm -r "$logs"
+# SwiftPM does not notice a new file in a package next door.
+[[ Sources/AforesaidCore -nt engine/Package.swift ]] && touch engine/Package.swift
 # The engine is a package of its own. The same command as in engine/build.sh, so that nothing is built twice.
 out="$(cd engine && swift build -c release --arch arm64 --build-system native --force-resolved-versions 2>&1)" \
   || bad "engine build" "$(echo "$out" | grep 'error:' | sort -u | head -20)"

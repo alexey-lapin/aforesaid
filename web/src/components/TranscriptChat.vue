@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { useEventListener } from '@vueuse/core'
 import { computed, nextTick, shallowRef, useTemplateRef, watch } from 'vue'
-import type { Line } from '../api/types'
+import type { Line, Translations } from '../api/types'
 import type { Speakers } from '../lib/people'
 import { lineAt, type Turn } from '../lib/turns'
 import TranscriptTurn from './TranscriptTurn.vue'
@@ -12,6 +12,7 @@ const { turns, lines, time, playing, live } = defineProps<{
   time: number
   playing: boolean
   speakers: Speakers
+  translations: Translations
   startedAt: string
   timeZone: string
   /** False once the sound is deleted. The text can then only be read. */
@@ -63,7 +64,7 @@ const virtualize = { estimateSize: 96, paddingStart: 24, paddingEnd: 24, getItem
     <UScrollArea ref="area" v-slot="{ item, index }" :items="turns" :virtualize="virtualize" class="h-full" tabindex="0" aria-label="Transcript">
       <TranscriptTurn
         :turn="item" :current="currentTurn === index ? current : undefined" :started-at="startedAt"
-        :time-zone="timeZone" :playable="playable" :live="live" :speakers="speakers" @play="emit('play', $event)" @name="emit('name', $event)"
+        :time-zone="timeZone" :playable="playable" :live="live" :speakers="speakers" :translations="translations" @play="emit('play', $event)" @name="emit('name', $event)"
       />
     </UScrollArea>
     <UButton

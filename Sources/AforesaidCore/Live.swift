@@ -65,6 +65,9 @@ public struct LiveText: Codable, Equatable, Sendable {
         Dictionary(segments.map { ($0.track, $0.heard ?? $0.end) }, uniquingKeysWith: max)
     }
 
+    /// Whose words and numbers stay as they are. Until the speakers are known, a sentence can still be divided.
+    public var doneLines: [Transcript.Line] { segments.filter { $0.state == .done }.flatMap(\.lines) }
+
     /// How many speakers of the others have a number.
     public var speakers: Int { segments.flatMap(\.lines).compactMap { $0.speaker.flatMap(Transcript.number) }.max() ?? 0 }
 

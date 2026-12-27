@@ -88,6 +88,8 @@ extension Server {
                 guard FileManager.default.fileExists(atPath: url.path) else { throw APIError("This folder does not exist yet.") }
                 NSWorkspace.shared.open(url)
                 send(c, 200, [String: String]())
+            case ("GET", ["v1", "languages"]):
+                Task { self.send(c, 200, await AppleTranslation.languages()) }
             case ("GET", ["v1", "programs"]):
                 DispatchQueue.global(qos: .userInitiated).async { @Sendable in
                     let programs = installedPrograms()
@@ -151,6 +153,24 @@ extension Server {
         case ("POST", ["speakers"]):
             try controller.name(id, JSON.decoder.decode(SpeakerChange.self, from: r.body))
             send(c, 200, [String: String]())
+        case ("GET", ["translations"]):
+            // Reads whole transcripts.
+            let id = try controller.store.find(id).id, live = controller.live.text(of: id)
+            DispatchQueue.global(qos: .userInitiated).async { @Sendable [store = controller.store] in
+                let all = Result { try store.translations(id, live: live) }
+                DispatchQueue.main.async {
+                    do {
+                        var all = try all.get()
+                        all.isWorking = self.controller.translations.isWorking(on: id)
+                        all.problem = self.controller.translations.problem(for: id, all)
+                        self.send(c, 200, all)
+                    } catch { self.send(c, 409, APIError(error.localizedDescription)) }
+                }
+            }
+        case ("POST", ["translations"]):
+            let to = try JSON.decoder.decode(TranslationRequest.self, from: r.body).to
+            try controller.translate(id, to: to)
+            send(c, 200, [String: String]())
         case ("GET", ["live"]):
             send(c, 200, controller.live.text(of: try controller.store.find(id).id))
         case ("GET", ["live", "events"]):
@@ -208,6 +228,7 @@ extension Server {
             switch event {
             case .all(let text): stream?.send("all", text)
             case .segment(let part): stream?.send("segment", part)
+            case .translated(let lines): if !lines.isEmpty { stream?.send("translated", lines) }
             case .quiet: stream?.beat()
             case .end: stream?.end()
             }

@@ -416,13 +416,15 @@ extension Store {
     }
 
     /// The recordings lose the link too. Without the person, a link that is still there after a crash leads nowhere.
-    public func forget(_ id: String) throws {
+    /// `live` gives the live text, which can be newer than the file.
+    public func forget(_ id: String, live: (_ recording: String) -> LiveText? = { _ in nil }) throws {
         let gone = try person(id).id, ids = Set(people().filter { $0.value.id == gone }.keys)
         let theirs = try list().map(\.id).filter { try namings($0).contains { ids.contains($0.person) } }
         // Voices first, because without the names nobody knows whose they are. If this stops halfway, it can be done again.
         for each in theirs {
             var file = try namingData(each)
-            file.forgotten = (file.forgotten ?? []) + (try speech(of: gone, in: each)).filter { file.forgotten?.contains($0) != true }
+            file.forgotten =
+                (file.forgotten ?? []) + (try speech(of: gone, in: each, live(each))).filter { file.forgotten?.contains($0) != true }
             try write(file, to: namingFile(each))
             try removeForgottenVoices(each)
         }
@@ -444,12 +446,13 @@ extension Store {
         }
     }
 
-    /// When somebody speaks, as far as the user's words tell for any text of the recording.
-    private func speech(of person: String, in id: String) throws -> [Speech] {
-        try ([nil] + transcripts(id).map(Optional.init)).flatMap { revision -> [Speech] in
-            let lines = try revision.map { try transcript(id, $0).lines } ?? liveText(id).segments.flatMap(\.lines)
-            let who = try identities(id, revision).filter { $0.value.person == person && $0.value.source != .suggested }
-            return WhoIsWho.alone(lines).filter { who[$0.speaker!] != nil }.map { .init(start: $0.start, end: $0.end) }
+    /// When somebody speaks, as far as the user's words tell for any text of the recording. Also while others speak.
+    private func speech(of person: String, in id: String, _ live: LiveText?) throws -> [Speech] {
+        let live = live ?? liveText(id)
+        return try ([nil] + transcripts(id).map(Optional.init)).flatMap { revision -> [Speech] in
+            let lines = try revision.map { try transcript(id, $0).lines } ?? live.segments.flatMap(\.lines)
+            let who = try identities(id, revision, live: live).filter { $0.value.person == person && $0.value.source != .suggested }
+            return lines.filter { $0.speaker.map { who[$0] != nil } ?? false }.map { .init(start: $0.start, end: $0.end) }
         }
     }
 

@@ -9,6 +9,8 @@ final class Live {
         /// Everything so far. Replaces what was sent before.
         case all(LiveText)
         case segment(LiveSegment)
+        /// By line. Comes after its line.
+        case translated([Int: LineTranslation])
         /// Nothing new for a while. Also shows whether someone still listens.
         case quiet
         case end
@@ -43,6 +45,11 @@ final class Live {
     let writing = DispatchQueue(label: "aforesaid.live", qos: .utility)
     private var watchers: [UUID: (Event) -> Void] = [:]
     private var lastBeat = 0.0
+    var onSegment: (_ recording: String, LiveSegment) -> Void = { _, _ in }
+    /// Nothing more is said in this one.
+    var onEnd: (_ recording: String) -> Void = { _ in }
+    /// What is translated already, for whoever begins to follow.
+    var translations: (_ recording: String, LiveText) -> [Int: LineTranslation] = { _, _ in [:] }
 
     static let tries = 3, patience = 60.0, lastWords = 10.0, places = 8
 
@@ -103,6 +110,7 @@ final class Live {
         }
         tell(.end)
         watchers = [:]
+        onEnd(id)
     }
 
     /// Nothing of it may be shown any more, also not what is still on its way.
@@ -178,6 +186,7 @@ final class Live {
             // Saved again once the speaker is known. The later one counts.
             if part.state != .speaking, !part.lines.isEmpty { session!.file.add(part) }
             tell(.segment(part))
+            onSegment(session!.recording, part)
         case .ended(let code):
             session!.run = nil
             if session!.over != nil { return end() }
@@ -201,7 +210,13 @@ final class Live {
         guard let s = session, s.recording == id, watchers.count < Self.places else { return false }
         watchers[watcher] = send
         send(.all(s.text))
+        send(.translated(translations(id, s.text)))
         return true
+    }
+    /// Only for the line that still says this.
+    func translated(_ id: String, _ line: Int, _ original: String, _ result: LineTranslation) {
+        guard let s = session, s.recording == id, s.text.doneLines.contains(where: { $0.id == line && $0.text == original }) else { return }
+        tell(.translated([line: result]))
     }
     func forget(_ watcher: UUID) { watchers[watcher] = nil }
     private func tell(_ event: Event) { for send in Array(watchers.values) { send(event) } }

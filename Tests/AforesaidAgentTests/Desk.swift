@@ -23,6 +23,19 @@ final class Desk {
         func release() { gate.signal() }
     }
     let comparing = Comparing()
+    /// Turns "Good morning." into "ru: Good morning.", if the language is there.
+    final class Translating: Sendable {
+        let languages = Mutex<Set<String>>(["en", "ru"])
+        let asked = Mutex<[String]>([])
+        let isHeld = Mutex(false)
+        func translate(_ text: String, _ from: String, _ to: String) async throws -> String {
+            asked.withLock { $0.append("\(from)>\(to) \(text)") }
+            guard languages.withLock({ $0 }).isSuperset(of: [from, to]) else { throw StorageError("Not installed.") }
+            while isHeld.withLock({ $0 }) { try await Task.sleep(for: .milliseconds(5)) }
+            return "\(to): \(text)"
+        }
+    }
+    let translating = Translating()
     private let mixGate = DispatchSemaphore(value: 1)
     /// Apps that are in a call.
     var calls: Set<String> = []
@@ -91,6 +104,8 @@ final class Desk {
                     if loginFails { throw APIError("Refused") }
                     opensAtLogin = $0
                 },
+                translate: { [translating] text, from, to in try await translating.translate(text, from, to) },
+                canTranslate: { [translating] in translating.languages.withLock { $0 }.isSuperset(of: [$0, $1]) },
                 engine: { [unowned self] request, event in
                     engines.append(FakeEngine(request, event))
                     return engines.last!

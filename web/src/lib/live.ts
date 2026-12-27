@@ -1,6 +1,6 @@
 import { useDocumentVisibility } from '@vueuse/core'
 import { computed, onScopeDispose, shallowRef, toValue, watch, type MaybeRefOrGetter } from 'vue'
-import type { Line, LiveSegment, LiveText } from '../api/types'
+import type { Line, LiveSegment, LiveText, Translations } from '../api/types'
 import { useAccessStore } from '../stores/access'
 
 /** Puts a segment in the place of its earlier version. The order is that of time. */
@@ -25,6 +25,7 @@ export function useLive(id: MaybeRefOrGetter<string>, active: MaybeRefOrGetter<b
   const access = useAccessStore()
   const visible = useDocumentVisibility()
   const segments = shallowRef<LiveSegment[]>([])
+  const translations = shallowRef<Translations>({})
   let stop = new AbortController()
   let timer: ReturnType<typeof setTimeout> | undefined
 
@@ -33,6 +34,7 @@ export function useLive(id: MaybeRefOrGetter<string>, active: MaybeRefOrGetter<b
       for await (const event of access.follow(`recordings/${encodeURIComponent(recording)}/live/events`, signal)) {
         if (signal.aborted) return
         if (event.name === 'all') segments.value = (JSON.parse(event.data) as LiveText).segments
+        else if (event.name === 'translated') translations.value = { ...translations.value, ...(JSON.parse(event.data) as Translations) }
         else if (event.name === 'segment') segments.value = place(segments.value, JSON.parse(event.data) as LiveSegment)
       }
     } catch {
@@ -46,7 +48,10 @@ export function useLive(id: MaybeRefOrGetter<string>, active: MaybeRefOrGetter<b
     clearTimeout(timer)
   }
 
-  watch(() => toValue(id), () => (segments.value = []))
+  watch(() => toValue(id), () => {
+    segments.value = []
+    translations.value = {}
+  })
   watch([() => toValue(id), () => toValue(active) && visible.value === 'visible'], ([recording, wanted]) => {
     end()
     if (!wanted) return
@@ -55,5 +60,5 @@ export function useLive(id: MaybeRefOrGetter<string>, active: MaybeRefOrGetter<b
   }, { immediate: true })
   onScopeDispose(end)
 
-  return { lines: computed(() => liveLines(segments.value)) }
+  return { lines: computed(() => liveLines(segments.value)), translations }
 }
