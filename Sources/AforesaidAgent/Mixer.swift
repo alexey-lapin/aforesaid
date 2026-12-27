@@ -1,5 +1,6 @@
 import AVFoundation
 import AforesaidCore
+import Synchronization
 
 private func timeline(_ folder: URL) throws -> Timeline {
     Timeline(log: try Data(contentsOf: folder.appendingPathComponent("timing.jsonl"))) { name in
@@ -210,30 +211,37 @@ private final class TrackReader {
         }
     }
 
+    /// What the converter's question for more sound shares with us. It could come from another thread, as far as the compiler knows.
+    private final class Reading: Sendable {
+        let state: Mutex<(left: Int, failure: (any Error)?)>
+        init(left: Int) { state = Mutex((left, nil)) }
+    }
+
     private func pull(_ s: Source, _ count: Int, _ out: UnsafeMutableBufferPointer<Float>) throws {
         let file = s.file
         var got = 0
         while got < count {
-            var left = s.left, failure: (any Error)?
+            let reading = Reading(left: s.left)
             let part = AVAudioPCMBuffer(pcmFormat: s.converter.outputFormat, frameCapacity: AVAudioFrameCount(count - got))!
             var error: NSError?
-            let status = s.converter.convert(to: part, error: &error) { wanted, state in
-                let n = AVAudioFrameCount(min(Int(wanted), left))
+            let status = s.converter.convert(to: part, error: &error) { wanted, status in
+                let n = AVAudioFrameCount(min(Int(wanted), reading.state.withLock { $0.left }))
                 guard n > 0, let b = AVAudioPCMBuffer(pcmFormat: file.processingFormat, frameCapacity: n) else {
-                    state.pointee = .endOfStream
+                    status.pointee = .endOfStream
                     return nil
                 }
-                do { try file.read(into: b, frameCount: n) } catch let e { failure = e }
-                guard failure == nil, b.frameLength > 0 else {
-                    state.pointee = .endOfStream
+                do { try file.read(into: b, frameCount: n) } catch { reading.state.withLock { $0.failure = error } }
+                guard reading.state.withLock({ $0.failure == nil }), b.frameLength > 0 else {
+                    status.pointee = .endOfStream
                     return nil
                 }
-                left -= Int(b.frameLength)
-                state.pointee = .haveData
+                let read = Int(b.frameLength)
+                reading.state.withLock { $0.left -= read }
+                status.pointee = .haveData
                 return b
             }
-            s.left = left
-            if let error = error ?? failure { throw error }
+            s.left = reading.state.withLock { $0.left }
+            if let error = error ?? reading.state.withLock({ $0.failure }) { throw error }
             for i in 0..<Int(part.frameLength) { out[got + i] += part.floatChannelData![0][i] }
             got += Int(part.frameLength)
             guard status == .endOfStream || part.frameLength == 0 else { continue }
