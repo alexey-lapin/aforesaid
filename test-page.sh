@@ -3,13 +3,13 @@
 # Uses its own folder, so real recordings are never touched. Build first: ./build.sh
 set -uo pipefail
 cd "$(dirname "$0")" && source ./test-app.sh || exit 1
+settings '{"keeping":{"originals":7,"merged":30}}' || exit 1
 python3 -I - "$AFORESAID_HOME" <<'P'
 import datetime, json, math, os, shutil, struct, subprocess, sys, wave
 now = datetime.datetime.now(datetime.timezone.utc)
 at = lambda seconds, days=0: (now - datetime.timedelta(days=days, hours=1, seconds=-seconds)).strftime("%Y-%m-%dT%H:%M:%SZ")
 home = sys.argv[1]; id = "2026-01-02_100000_test"; f = f"{home}/recordings/{id}"
 os.makedirs(f"{f}/transcripts")
-json.dump({"automatic": False, "keeping": {"originals": 7, "merged": 30}}, open(f"{home}/settings.json", "w"))
 with open(f"{f}/timing.jsonl", "w") as log:
     for track, tone in (("mic", 330), ("remote", 440)):
         with wave.open(f"{home}/t.wav", "wb") as w:
@@ -19,14 +19,14 @@ with open(f"{f}/timing.jsonl", "w") as log:
         print(json.dumps({"type": "file", "track": track, "file": f"{track}-01.caf"}), file=log)
         print(json.dumps({"type": "anchor", "file": f"{track}-01.caf", "frame": 0, "at": 0}), file=log)
     print(json.dumps({"type": "end", "at": 20}), file=log)
-with open(f"{f}/recording.json", "w") as file: json.dump({"version": 1, "id": id, "title": "Test call", "app": "teams", "startedAt": at(0), "endedAt": at(20),
+with open(f"{f}/recording.json", "w") as file: json.dump({"id": id, "title": "Test call", "app": "teams", "startedAt": at(0), "endedAt": at(20),
   "timeZone": "Europe/Berlin", "state": "recorded", "startedBy": "test", "heardMic": True, "heardRemote": True, "warnings": [],
   "transcript": {"state": "done", "revision": 1}}, file)
 line = lambda i, track, who, start, text: {"id": i, "track": track, "speaker": who, "start": start, "end": start + 5, "language": "en", "text": text}
-with open(f"{f}/transcripts/1.json", "w") as file: json.dump({"version": 1, "recording": id, "revision": 1, "job": "test", "models": "test", "createdAt": at(60), "duration": 20,
+with open(f"{f}/transcripts/1.json", "w") as file: json.dump({"recording": id, "revision": 1, "job": "test", "models": "test", "createdAt": at(60), "duration": 20,
   "partial": False, "warnings": [], "lines": [line(1, "mic", "you", 2, "The first sentence."), line(2, "remote", "s1", 12, "The second sentence.")]}, file)
 os.makedirs(f"{f}/voices")
-with open(f"{f}/voices/1.json", "w") as file: json.dump({"version": 1, "revision": 1, "model": "test", "voices": {"s1": {"vector": [1, 0.5], "start": 12, "end": 17}}}, file)
+with open(f"{f}/voices/1.json", "w") as file: json.dump({"revision": 1, "model": "test", "voices": {"s1": {"vector": [1, 0.5], "start": 12, "end": 17}}}, file)
 # The same recording 31 days ago: starting the app must not delete its sound at once.
 old = f"{home}/recordings/old"; shutil.copytree(f, old)
 for name in ("recording.json", "transcripts/1.json"):

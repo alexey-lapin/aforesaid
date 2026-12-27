@@ -4,6 +4,14 @@
 a="$PWD/build/aforesaid"  # absolute, because the script may end in another folder
 home="$(mktemp -d)" && [[ -n "$home" && -d "$home" ]] && touch "$home/made-by-test" || { echo "No temporary folder."; exit 1; }
 export AFORESAID_HOME="$home"
+settings() { # what differs, as JSON. The app wants every setting. Alone, it records nothing by itself and deletes nothing.
+  python3 -I - "$home/settings.json" "${1:-"{}"}" <<'P'
+import json, sys
+all = {"automatic": False, "appAutomatic": {"teams": False, "iphone": False}, "customApps": [], "transcribe": True, "live": True, "notifications": False,
+       "summary": {"automatic": False}, "keeping": {"originals": 0, "merged": 0}}
+json.dump(all | json.loads(sys.argv[2]), open(sys.argv[1], "w"))
+P
+}
 copies() { # processes of the app that use our folder. Fails if that cannot be found out.
   local all p code
   all="$(pgrep AforesaidAgent)"; code=$?

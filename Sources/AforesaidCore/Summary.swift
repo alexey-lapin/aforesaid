@@ -112,8 +112,6 @@ public struct SummaryRequest: Codable, Sendable {
 /// A command to begin with. Only text to copy: nothing else in the app knows these programs. Their tools are switched off as far as each of
 /// them allows, because they only need to read and write text, and anybody in a call can say something that sounds like an instruction.
 public struct SummaryExample: Codable, Equatable, Sendable {
-    /// As it was called in older settings.
-    public var id: String
     public var name: String
     public var command: String
 
@@ -121,10 +119,10 @@ public struct SummaryExample: Codable, Equatable, Sendable {
 
     public static let all = [
         SummaryExample(
-            id: "claude", name: "Claude Code",
+            name: "Claude Code",
             command: "claude -p --restricted --safe-mode --tools '' --strict-mcp-config --no-session-persistence --disable-slash-commands"),
         SummaryExample(
-            id: "codex", name: "Codex",
+            name: "Codex",
             // The sandbox only forbids writing. Without the rest it can read files and use every app that the account is connected to.
             command: "codex exec --sandbox read-only --skip-git-repo-check --ephemeral --ignore-user-config --ignore-rules "
                 + "--web-search disabled --color never "
@@ -133,7 +131,7 @@ public struct SummaryExample: Codable, Equatable, Sendable {
                     "image_generation", "multi_agent", "goals"
                 ].map { "--disable \($0) " }.joined() + "-"),
         SummaryExample(
-            id: "opencode", name: "OpenCode",
+            name: "OpenCode",
             // Version 2. The agent is offered no tools. The policies can only forbid: they also keep the user's plugins and MCP servers from
             // starting. Without a title of its own, it would send the text a second time to have one made up.
             command: #"OPENCODE_CONFIG_CONTENT='{"agents":{"aforesaid":{"mode":"primary","permissions":[\#(deny("*"))]}},"#

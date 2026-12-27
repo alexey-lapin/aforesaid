@@ -7,8 +7,8 @@ cd "$(dirname "$0")" && source ./test-app.sh || exit 1
 models="$(cd "$1" && pwd)" || exit 1
 speech="$PWD/bench/data/speech/wav/mixed/mix01.wav"
 ln -s "$models" "$AFORESAID_HOME/models"
-echo '{"automatic":true,"appAutomatic":{"teams":false},"keeping":{"originals":0,"merged":0},"customApps":[{"id":"fake","name":"Fake","programs":["app.aforesaid.fakecall"],
-  "signal":{"marker":{"_0":"call in progress"}},"grace":4,"automaticByDefault":true}]}' > "$AFORESAID_HOME/settings.json"
+settings '{"automatic":true,"customApps":[{"id":"fake","name":"Fake","programs":["app.aforesaid.fakecall"],
+  "signal":{"marker":{"_0":"call in progress"}},"grace":4,"automaticByDefault":true}]}' || exit 1
 $a launch >/dev/null || exit 1
 page="$($a web --print)" || exit 1
 open -n "probe/build/Aforesaid Fake Call.app" --args 1 42 0 "$speech"

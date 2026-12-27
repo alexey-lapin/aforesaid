@@ -73,11 +73,13 @@ import Testing
     /// As the shell reads them, with functions in place of the programs.
     @Test func theExamplesAreKeptFromActing() throws {
         func words(_ example: SummaryExample) throws -> [String] {
+            var settings = SummarySettings()
+            settings.command = example.command
             let run = Process(), out = Pipe()
             run.executableURL = URL(fileURLWithPath: "/bin/zsh")
             run.arguments = [
                 "-fc",
-                "\(example.id)() { print -r -- \"$OPENCODE_CONFIG_CONTENT\"; for a; do print -r -- \"<$a>\"; done }; \(example.command)"
+                "\(settings.program)() { print -r -- \"$OPENCODE_CONFIG_CONTENT\"; for a; do print -r -- \"<$a>\"; done }; \(example.command)"
             ]
             run.standardOutput = out
             try run.run()

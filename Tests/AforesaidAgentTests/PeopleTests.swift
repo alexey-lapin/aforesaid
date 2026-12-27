@@ -116,7 +116,6 @@ import Testing
         #expect(d.store.voices(first, 2)?.voices.keys.sorted() == ["s3"])
     }
 
-    /// The name is given during a call, and nothing of the text is on the disk yet.
     @Test func aSampleIsTheLongestSentenceOfOnePersonAlone() async throws {
         let d = try Desk(), id = try d.record()
         var you = lines("you", 24, 26)[0]
@@ -132,6 +131,7 @@ import Testing
         #expect(samples == [.init(recording: id, start: 40, end: 50), nil, .init(recording: id, start: 5, end: 9)])  // Ann, Bob, Tom
     }
 
+    /// The name is given during a call, and nothing of the text is on the disk yet.
     @Test func forgettingDuringACallCountsForTheTranscript() async throws {
         let d = try Desk(live: true), id = try d.controller.start().id
         d.engines.last!.say(.init(live: .init(track: "remote", from: 0, end: 10, state: .done, lines: lines("s1", 0, 10))))

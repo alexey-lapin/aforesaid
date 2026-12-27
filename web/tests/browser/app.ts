@@ -150,7 +150,7 @@ export class FakeApp {
       case 'POST recordings/long/speakers':
         this.name(this.sent as SpeakerChange)
         return json(200, {})
-      case 'GET summary-guide': return json(200, { instructions: 'Begin with a short summary.', examples: [{ id: 'one', name: 'One Writer', command: 'one --no-tools' }] })
+      case 'GET summary-guide': return json(200, { instructions: 'Begin with a short summary.', examples: [{ name: 'One Writer', command: 'one --no-tools' }] })
       case 'GET recordings/long/summary': return json(200, this.summary)
       case 'POST recordings/long/summary':
         this.summary = { ...this.summary, state: 'queued' }

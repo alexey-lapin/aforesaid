@@ -41,7 +41,7 @@ public struct LiveSegment: Codable, Equatable, Sendable {
 
     /// Checked before it is kept, because it comes from another program.
     public var isSound: Bool {
-        ["mic", "remote"].contains(track) && end.isFinite && end >= 0 && heard.isFinite && heard >= 0
+        ["mic", "remote"].contains(track) && end.isFinite && end >= 0 && (0...end).contains(heard)
             && lines.allSatisfy {
                 $0.track == track && $0.start.isFinite && $0.end.isFinite && $0.start >= 0 && $0.start <= $0.end && !$0.text.isEmpty
             }

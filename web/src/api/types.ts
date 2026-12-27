@@ -104,7 +104,7 @@ export type SummaryChange = Partial<SummarySettings> & { commandBefore?: string 
 export interface SummaryGuide {
   /** The standard ones. */
   instructions: string
-  examples: { id: string; name: string; command: string }[]
+  examples: { name: string; command: string }[]
 }
 
 /** Only passed on. */

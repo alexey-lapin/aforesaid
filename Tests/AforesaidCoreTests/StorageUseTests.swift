@@ -19,7 +19,7 @@ import Testing
         }
         let m = try s.create(title: "A", app: "a", startedBy: "test", at: Date())
         try Data(count: 1000).write(to: s.folder(m.id).appendingPathComponent("mic-01.caf"))
-        try Data(count: 500).write(to: s.folder(m.id).appendingPathComponent("playback.m4a"))
+        try Data(count: 500).write(to: s.folder(m.id).appendingPathComponent(Store.mergedFile))
         let use = s.use()
         #expect(use.models.map(\.state) == [.installed, .incomplete, .missing, .missing])
         #expect(use.models[0].bytes == use.models[0].fullBytes)

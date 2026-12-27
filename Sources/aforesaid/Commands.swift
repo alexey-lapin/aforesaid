@@ -397,7 +397,7 @@ struct Skill: AsyncParsableCommand {
                 if !force, FileManager.default.fileExists(atPath: target.file.path),
                     (try? Data(contentsOf: target.file)) != Data(Skill.text.utf8)
                 {
-                    throw APIError("\(target.file.path) is an older version or was changed. Replace it with --force.")
+                    throw APIError("\(target.file.path) is different from the one in this app. Replace it with --force.")
                 }
                 try FileManager.default.createDirectory(at: target.file.deletingLastPathComponent(), withIntermediateDirectories: true)
                 try Skill.text.write(to: target.file, atomically: true, encoding: .utf8)

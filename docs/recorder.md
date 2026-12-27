@@ -47,7 +47,6 @@ Everything is in `~/Library/Application Support/Aforesaid`, or in `AFORESAID_HOM
 - `mic-01.caf`, `remote-01.caf`: you and the others, 16-bit, one channel. Every device change or pause starts a new number.
 - `timing.jsonl`: where each file belongs in time (`anchor`), what is missing (`gap`), and device changes and warnings.
 - `merged.m4a`: both sides in one file for listening. It can be made again while the originals are there, see [web.md](web.md#sound).
-  Before 2026-12-27 it was `playback.m4a` with one channel, which is replaced when the new one is made.
 
 ## Deleting old sound
 
