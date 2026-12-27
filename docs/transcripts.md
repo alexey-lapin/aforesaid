@@ -212,6 +212,7 @@ wrong out of 100 when each speaker's words are compared with what that person sa
   middle, 0.21 s early to 0.09 s late for most. GigaAM's begin 0.15 s late. With 0.15 s, 177 words of Parakeet had no speaker in the first four
   meetings, and its advantage was gone. More than 0.5 s hardly helps and could give words to somebody who is long silent. A short reply that
   the speaker detection missed can go to the person next to it.
+- If only one of the others was found in the whole recording, every word on their track is theirs, however far away.
 - In the four other meetings Parakeet kept 81 of 100 words, in the right order and under the right person. GigaAM kept 73.
 - These are eight meetings of the same four groups, in English, from headsets. Pauses and device changes are not in them. Live text stays with 0.15 s, because
   only GigaAM writes it.

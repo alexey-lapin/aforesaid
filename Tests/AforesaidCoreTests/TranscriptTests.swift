@@ -100,14 +100,20 @@ private func end(_ at: Double) -> String { #"{"type":"end","at":\#(at)}"# }
         #expect(l.map(\.speaker) == ["s1", "s2"])
     }
     @Test func aWordJustOutsideATurnBelongsToIt() {
-        let l = LineBuilder.lines(mic: [], remote: [TimedWord("Yep.", 2.3, 2.5), TimedWord("Hm.", 5, 5.2)], turns: [.init(1, 0, 2)])
+        let l = LineBuilder.lines(
+            mic: [], remote: [TimedWord("Yep.", 2.3, 2.5), TimedWord("Hm.", 5, 5.2)], turns: [.init(1, 0, 2), .init(2, 8, 9)])
         #expect(l.map(\.speaker) == ["s1", nil])
         #expect(
             LineBuilder.live([TimedWord("Yep.", 2.3, 2.5)], track: "remote", turns: [.init(1, 0, 2)], remote: []).map(\.speaker) == [nil])
     }
     @Test func wordsWithoutASpeakerAreKept() {
-        let l = LineBuilder.lines(mic: [], remote: words("lost words", from: 10), turns: [.init(1, 0, 2)])
+        let l = LineBuilder.lines(mic: [], remote: words("lost words", from: 10), turns: [.init(1, 0, 2), .init(2, 3, 4)])
         #expect(l.count == 1 && l[0].speaker == nil && l[0].text == "lost words")
+        #expect(LineBuilder.lines(mic: [], remote: words("lost words", from: 10), turns: []).map(\.speaker) == [nil])
+    }
+    @Test func theOnlyOtherPersonSaidEverything() {
+        let l = LineBuilder.lines(mic: [], remote: words("Hello.", from: 0) + words("Bye.", from: 60), turns: [.init(3, 0, 2)])
+        #expect(l.map(\.speaker) == ["s1", "s1"])
     }
     @Test func echoIsMarkedButNeverRemoved() {
         let said = "we should ship this on friday"
