@@ -7,6 +7,7 @@ Records calls on this Mac and makes transcripts, all locally. `AGENTS.md` is a l
 - Changing what the app does, or naming anything: [PLAN.md](PLAN.md). Its word list is binding: a **call** is live, a **recording** is kept.
 - Touching sound, devices or call detection: [docs/capture.md](docs/capture.md), then [docs/recorder.md](docs/recorder.md).
 - Touching models, the engine or transcripts: [docs/transcripts.md](docs/transcripts.md).
+- Touching the browser page, its access or the local server: [docs/web.md](docs/web.md).
 - Wondering why something is the way it is, or about to undo it: [docs/decisions.md](docs/decisions.md).
 - Adding a feature that other apps have: [docs/lessons.md](docs/lessons.md).
 
@@ -17,10 +18,11 @@ Records calls on this Mac and makes transcripts, all locally. `AGENTS.md` is a l
 | `AforesaidCore` | Decisions and file formats, as plain values | Sound, interface, models |
 | `AforesaidAgent` | The menu bar app: detection, recording, queue, local API | Speech models |
 | `aforesaid` | Command line: reads files, asks the app to change things | Its own decisions |
+| `web/` | The browser page: shows and passes on | Decisions the app makes; anything from the internet |
 | `engine/` | One process per transcript: models and nothing else | Knowledge of calls or settings |
 
 - Only the app writes recordings. The engine writes a candidate, and the app checks and publishes it.
-- `Controller` decides, `Jobs` queues. The menu, the API and the coming browser page only show and pass on.
+- `Controller` decides, `Jobs` queues. The menu, the API and the browser page only show and pass on.
 - A call app is data in `CallApp.builtIn`. New code is for a new kind of signal.
 - Whatever comes from macOS enters the controller through `Mac`, so that a test can replace it.
 - Use concrete types. A protocol or layer earns its place when a second real user of it exists, or a test needs to step in.
@@ -44,7 +46,7 @@ Records calls on this Mac and makes transcripts, all locally. `AGENTS.md` is a l
    data and commits. `timing.jsonl` is not a log but part of the recording.
 10. **A fixed bug leaves a test** that failed before the fix. What the app decides is tested through the real `Controller` with `Desk`, the
     parts below it directly.
-11. **Models and libraries are pinned**, models also by checksum. After changing one, run `engine/check.py MODELS_DIR` and compare with
+11. **Models and libraries are pinned**, models also by checksum. npm packages may run no install scripts. After changing one, run `engine/check.py MODELS_DIR` and compare with
     docs/transcripts.md.
 
 ## Before a commit
@@ -55,6 +57,8 @@ After changing sound, detection, processes or start-up, also test the built app.
 being recorded, then `build/aforesaid quit`, `./build.sh`, and:
 
 - `./test-recorder.sh`: a minute, plays and records fake calls. Needs `probe/build.sh` once.
+- `./test-page.sh`: seconds, plays a recording in a real browser. Also after changing `web/` or the server, and then `npm run test:browser`
+  in `web/` as well.
 - `./test-transcripts.sh MODELS_DIR`: runs the speech models, one at a time so that the Mac stays quiet.
 
 Finish with `build/aforesaid launch`. Say which of these were not run. A passing fake call says nothing about a real one.

@@ -1,0 +1,62 @@
+<script setup lang="ts">
+import { useEventListener } from '@vueuse/core'
+import { computed, shallowRef, useTemplateRef, watch } from 'vue'
+import type { Line } from '../api/types'
+import { lineAt, type Turn } from '../lib/turns'
+import TranscriptTurn from './TranscriptTurn.vue'
+
+const { turns, lines, time, playing } = defineProps<{
+  turns: Turn[]
+  lines: Line[]
+  time: number
+  playing: boolean
+  startedAt: string
+  timeZone: string
+}>()
+const emit = defineEmits<{ play: [time: number] }>()
+
+const area = useTemplateRef('area')
+/** The text moves along with the sound until the reader moves it. */
+const following = shallowRef(true)
+
+const current = computed(() => (playing || time > 0 ? lineAt(lines, time)?.id : undefined))
+const turnOfLine = computed(() => new Map(turns.flatMap((turn, index) => turn.lines.map((line) => [line.id, index] as const))))
+const currentTurn = computed(() => (current.value === undefined ? undefined : turnOfLine.value.get(current.value)))
+
+function show() {
+  if (currentTurn.value !== undefined) area.value?.virtualizer?.scrollToIndex(currentTurn.value, { align: 'center' })
+}
+watch(currentTurn, () => {
+  if (following.value) show()
+})
+watch(() => playing, (now) => {
+  if (now) follow()
+})
+function follow() {
+  following.value = true
+  show()
+}
+
+const SCROLL_KEYS = ['ArrowUp', 'ArrowDown', 'PageUp', 'PageDown', 'Home', 'End']
+const element = () => area.value?.$el as HTMLElement | undefined
+useEventListener(element, ['wheel', 'touchmove'], () => (following.value = false), { passive: true })
+useEventListener(element, 'keydown', (event: KeyboardEvent) => {
+  if (SCROLL_KEYS.includes(event.key)) following.value = false
+})
+const virtualize = { estimateSize: 96, paddingStart: 24, paddingEnd: 24, getItemKey: (index: number) => turns[index]?.id ?? index }
+</script>
+
+<template>
+  <div class="relative min-h-0 flex-1">
+    <UScrollArea ref="area" v-slot="{ item, index }" :items="turns" :virtualize="virtualize" class="h-full" tabindex="0" aria-label="Transcript">
+      <TranscriptTurn
+        :turn="item" :current="currentTurn === index ? current : undefined" :started-at="startedAt"
+        :time-zone="timeZone" @play="emit('play', $event)"
+      />
+    </UScrollArea>
+    <UButton
+      v-if="playing && !following" icon="i-lucide-locate" label="Go to what is playing" color="neutral" variant="solid" size="sm"
+      class="absolute bottom-4 left-1/2 -translate-x-1/2" @click="follow"
+    />
+  </div>
+</template>

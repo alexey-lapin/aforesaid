@@ -1,0 +1,57 @@
+import { describe, expect, it } from 'vitest'
+import type { Line } from '../src/api/types'
+import { clock, day, duration, timeOfDay } from '../src/lib/time'
+import { lineAt, speakerName, turns, voiceColor } from '../src/lib/turns'
+
+const line = (id: number, speaker: string | undefined, start: number, end: number, more: Partial<Line> = {}): Line => ({
+  id, speaker, start, end, track: speaker === 'you' ? 'mic' : 'remote', text: `line ${id}`, ...more
+})
+
+describe('turns', () => {
+  it('puts what one person says into one bubble', () => {
+    const all = turns([line(1, 'you', 0, 2), line(2, 'you', 3, 5), line(3, 's1', 6, 8), line(4, 'you', 9, 10)])
+    expect(all.map((t) => [t.speaker, t.lines.length, t.start, t.end])).toEqual([['you', 2, 0, 5], ['s1', 1, 6, 8], ['you', 1, 9, 10]])
+  })
+  it('begins a new bubble after a long silence, and in a long speech', () => {
+    expect(turns([line(1, 's1', 0, 2), line(2, 's1', 32, 33)])).toHaveLength(2)
+    expect(turns(Array.from({ length: 20 }, (_, i) => line(i, 's1', i * 10, i * 10 + 9)))).toHaveLength(3)
+  })
+  it('keeps doubtful lines apart', () => {
+    const all = turns([line(1, 's1', 0, 1), line(2, 's1', 1, 2, { flags: ['overlap'] }), line(3, 'you', 2, 3, { flags: ['echo'] })])
+    expect(all.map((t) => [t.unsure, t.echo])).toEqual([[false, false], [true, false], [false, true]])
+  })
+})
+
+describe('lineAt', () => {
+  const lines = [line(1, 'you', 1, 2), line(2, 's1', 5, 6)]
+  it('finds the line that is being said, or was said last', () => {
+    expect([0, 1, 3, 5, 99].map((t) => lineAt(lines, t)?.id)).toEqual([undefined, 1, 1, 2, 2])
+    expect(lineAt([], 1)).toBeUndefined()
+  })
+})
+
+describe('names and colours', () => {
+  it('knows you, numbered speakers and nobody', () => {
+    expect(['you', 's2', undefined].map(speakerName)).toEqual(['You', 'Speaker 2', 'Unknown'])
+    expect(['s1', 's6', 's7'].map(voiceColor)).toEqual(['var(--voice-1)', 'var(--voice-6)', 'var(--voice-1)'])
+  })
+})
+
+describe('time', () => {
+  it('writes places in a recording', () => {
+    expect([0, 61.9, 3754, -1].map(clock)).toEqual(['0:00', '1:01', '1:02:34', '0:00'])
+    expect(duration('2026-01-01T10:00:00Z', '2026-01-01T10:01:30.5Z')).toBe('1:30')
+    expect(duration('2026-01-01T10:00:00Z', undefined)).toBeUndefined()
+  })
+  it('uses the time zone of the call', () => {
+    expect(timeOfDay('2026-01-01T23:30:00Z', 'Europe/Berlin', 65)).toBe('00:31:05')
+  })
+  it('names the day', () => {
+    const now = new Date(2026, 5, 15, 12).getTime()
+    const zone = Intl.DateTimeFormat().resolvedOptions().timeZone
+    const at = (d: number, y = 2026) => day(new Date(y, 5, d, 9).toISOString(), zone, now)
+    expect([at(15), at(14)]).toEqual(['Today', 'Yesterday'])
+    expect(at(10)).toMatch(/^Wednesday,? 10 June$/)
+    expect(at(10, 2025)).toContain('2025')
+  })
+})

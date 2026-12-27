@@ -46,6 +46,7 @@ Everything is in `~/Library/Application Support/Aforesaid`, or in `AFORESAID_HOM
 - `recording.json`: title, times, state and problems. It is written before any audio.
 - `mic-01.caf`, `remote-01.caf`: you and the others, 16-bit, one channel. Every device change or pause starts a new number.
 - `timing.jsonl`: where each file belongs in time (`anchor`), what is missing (`gap`), and device changes and warnings.
+- `playback.m4a`: both sides in one file for listening. It can be made again, see [web.md](web.md#sound).
 
 ## Code
 
@@ -63,4 +64,4 @@ To see afterwards what the app did (no names or content are logged):
 
 - Old audio is not deleted yet.
 - The settings for one app, such as the grace period, can only be changed in `settings.json`.
-- `search`, `play` and the search index. The browser page comes in step 3.
+- `search`, `play` and the search index. The browser page has [its own document](web.md).

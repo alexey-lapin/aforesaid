@@ -1,0 +1,48 @@
+# Browser page
+
+`aforesaid web` or **Show Recordings** in the menu opens it. The app serves it; there is no other server and nothing comes from
+the internet. What each page shows is in [PLAN.md](../PLAN.md#browser-page).
+
+**Built:** recordings, the chat of one recording with its player, start, pause, stop, automatic recording, make or cancel a
+transcript, delete. **Not yet:** live text, search, people, settings, status, export.
+
+## Access
+
+1. The menu or the command asks the app for a code. It is in the address after `#`, which browsers never send, works once and for a minute.
+2. The page exchanges it at `/page/key` for a key of its own and takes it out of the address before the router starts, which would remember it.
+3. Every request to `/v1/` carries the key in a header. Not in a cookie: cookies also go to other servers on this Mac.
+4. The key lives in `sessionStorage`, so it survives a reload. It is worthless once the tab is closed or the app has ended.
+
+A player cannot send a header, so `POST v1/recordings/ID/listen` returns an address that is itself the secret.
+Requests with a foreign `Host` or `Origin` get nothing at all, not even the page. The content security policy in `Answer.swift` allows only
+the app's own files.
+
+## Sound
+
+Browsers cannot play our CAF files together, and Chrome not at all. So `playback.m4a` is made after each recording: both tracks mixed, about
+30 MB an hour. **Its time is the recording's time**, holes and pauses included, so a sentence needs no conversion. It can be deleted and is made
+again when needed. The server sends parts of a file (`Range`), because without that a player cannot jump, and Safari does not play at all.
+
+## Code
+
+| Folder | Holds |
+|---|---|
+| `api/` | Requests, and the shapes of what the app answers, the same as in `AforesaidCore` |
+| `queries/` | Everything fetched or changed, with Pinia Colada. Components never call the API themselves |
+| `stores/` | Pinia: only what belongs to the whole page and does not come from the app. Now that is the key |
+| `lib/` | Plain functions, and the player |
+| `components/`, `pages/` | Vue components with `<script setup>`, Nuxt UI, and its colour names instead of fixed colours |
+
+The status is fetched every two seconds while the page is visible, and the list only when the status says that something changed. One open
+connection replaces this when live text needs it.
+
+`npm run dev` in `web/` shows changes at once and talks to the running app. Take the address from `aforesaid web --print` and
+replace its host and port with those Vite prints.
+
+## Checks
+
+- `./check.sh` builds the page and runs type check, lint and unit tests.
+- `npm run test:browser` in `web/`: a real browser against a made-up app, with a call of one hour. Seconds.
+- `./test-page.sh`: the built app, a real sound file and WebKit, because the Chromium for tests cannot play AAC. Seconds.
+
+TypeScript stays at 6.0 until the Vue type checker and typescript-eslint support 7. Playwright is pinned together with its browsers.

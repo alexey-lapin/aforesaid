@@ -1,0 +1,110 @@
+import { readFileSync } from 'node:fs'
+import { extname, join } from 'node:path'
+import { test as base, type Page } from '@playwright/test'
+import type { Line, Recording, Status, Transcript } from '../../src/api/types'
+
+export const origin = 'http://127.0.0.1:4999'
+const dist = join(import.meta.dirname, '../../dist')
+/** The page must work under the rules of the real server. */
+const swift = readFileSync(join(import.meta.dirname, '../../../Sources/AforesaidAgent/Answer.swift'), 'utf8')
+const policy = swift.slice(swift.indexOf('"Content-Security-Policy: ')).split('\n').slice(0, 2)
+  .map((l) => l.match(/"(.*)"/)![1]).join('').replace('Content-Security-Policy: ', '')
+const types: Record<string, string> = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml' }
+
+const sentences = [
+  'Good morning, can everybody hear me?', 'Yes, loud and clear.', 'Давайте начнём с плана на неделю.',
+  'The release is ready, but the migration still needs a second look before we ship it to everyone.', 'Согласен, я проверю сегодня вечером.',
+  'What about the numbers from last week?', 'They went up a little.'
+]
+
+/** An hour of talk with four people. */
+function talk(): Line[] {
+  const speakers = ['you', 's1', 's1', 's2', 'you', 's3', 's2']
+  return Array.from({ length: 900 }, (_, i) => {
+    const speaker = speakers[i % speakers.length]!
+    return { id: i + 1, speaker, track: speaker === 'you' ? 'mic' : 'remote', start: i * 4, end: i * 4 + 3.5, text: sentences[i % sentences.length]! }
+  })
+}
+
+/** Silence as long as the call, in the simplest format there is. */
+function silence(seconds: number): Buffer {
+  const rate = 3000
+  const b = Buffer.alloc(44 + rate * seconds, 128)
+  b.write('RIFF', 0); b.writeUInt32LE(b.length - 8, 4); b.write('WAVEfmt ', 8); b.writeUInt32LE(16, 16); b.writeUInt16LE(1, 20)
+  b.writeUInt16LE(1, 22); b.writeUInt32LE(rate, 24); b.writeUInt32LE(rate, 28); b.writeUInt16LE(1, 32); b.writeUInt16LE(8, 34)
+  b.write('data', 36); b.writeUInt32LE(rate * seconds, 40)
+  return b
+}
+
+export class FakeApp {
+  recordings: Recording[] = [
+    { id: 'long', title: 'Teams call', app: 'teams', startedAt: '2026-03-02T09:00:00Z', endedAt: '2026-03-02T10:00:00Z', timeZone: 'Europe/Berlin', state: 'recorded', warnings: [], transcript: { state: 'done', revision: 1 } },
+    { id: 'none', title: 'FaceTime call', app: 'facetime', startedAt: '2026-03-01T15:00:00Z', endedAt: '2026-03-01T15:05:00Z', timeZone: 'Europe/Berlin', state: 'recorded', warnings: [], transcript: { state: 'failed', problem: 'The speech models are missing.' } }
+  ]
+  status: Status = { state: 'waiting', automatic: true, apps: [{ id: 'teams', name: 'Teams', automatic: true, inCall: false }], work: { models: 'ready', queued: [] }, problems: [] }
+  transcript: Transcript = { recording: 'long', revision: 1, duration: 3600, partial: false, warnings: [], lines: talk() }
+  asked: string[] = []
+  /** Requests to anywhere but the app. There must never be any. */
+  outside: string[] = []
+  /** Lets the sound be ready. */
+  soundReady: Promise<void> = Promise.resolve()
+  private sound = silence(3600)
+  private codes = new Set(['good'])
+
+  async attach(page: Page) {
+    page.on('console', (m) => { if (m.type() === 'error' && !m.text().includes('403')) this.outside.push(m.text()) })
+    page.on('pageerror', (e) => this.outside.push(String(e)))
+    await page.route('**', async (route) => {
+      const r = route.request()
+      const url = new URL(r.url())
+      const json = (status: number, value: unknown) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(value) })
+      if (url.origin !== origin) { this.outside.push(r.url()); return route.abort() }
+      if (url.pathname === '/page/key')
+        return this.codes.delete(r.postDataJSON().code) ? json(200, { key: 'k' }) : json(409, { error: 'This link was used already.' })
+      if (url.pathname.startsWith('/audio/')) {
+        const [from, to] = (r.headers().range ?? 'bytes=0-').slice(6).split('-')
+        const start = Number(from), end = to ? Number(to) : this.sound.length - 1
+        return route.fulfill({ status: 206, contentType: 'audio/wav', headers: { 'Accept-Ranges': 'bytes', 'Content-Range': `bytes ${start}-${end}/${this.sound.length}` }, body: this.sound.subarray(start, end + 1) })
+      }
+      if (url.pathname.startsWith('/v1/')) {
+        if (r.headers().authorization !== 'Bearer k') return json(403, { error: 'Not allowed' })
+        const what = `${r.method()} ${url.pathname.slice(4)}`
+        if (r.method() !== 'GET') this.asked.push(what)
+        return this.answer(what, json)
+      }
+      const file = url.pathname.startsWith('/assets/') || url.pathname === '/icon.svg' ? url.pathname : '/index.html'
+      return route.fulfill({ contentType: types[extname(file)], headers: { 'Content-Security-Policy': policy }, body: readFileSync(join(dist, file)) })
+    })
+  }
+
+  private answer(what: string, json: (status: number, value: unknown) => Promise<void>) {
+    switch (what) {
+      case 'POST automatic':
+        this.status = { ...this.status, automatic: !this.status.automatic }
+        return json(200, this.status)
+      case 'GET status': return json(200, this.status)
+      case 'GET recordings': return json(200, this.recordings)
+      case 'GET recordings/long/transcript': return json(200, this.transcript)
+      case 'POST recordings/long/listen':
+      case 'POST recordings/none/listen': return this.soundReady.then(() => json(200, { url: '/audio/x' }))
+      case 'POST start':
+        this.status = { ...this.status, state: 'recording', recording: { ...this.recordings[0]!, id: 'now', title: 'Recording', state: 'recording', startedAt: new Date().toISOString(), endedAt: undefined, transcript: undefined } }
+        return json(200, this.status)
+      case 'POST stop':
+        this.status = { ...this.status, state: 'waiting', recording: undefined }
+        return json(200, this.status)
+      case 'DELETE recordings/none':
+        this.recordings = this.recordings.filter((r) => r.id !== 'none')
+        return json(200, {})
+      default: return json(409, { error: `There is no ${what}` })
+    }
+  }
+}
+
+export const test = base.extend<{ app: FakeApp }>({
+  app: async ({ page }, use) => {
+    const app = new FakeApp()
+    await app.attach(page)
+    await use(app)
+  }
+})

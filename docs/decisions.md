@@ -10,6 +10,10 @@ What was decided and why, so we do not argue it again without new facts. Dates a
 | GigaAM v4 for live and final text (2026-12-26) | [Our measurements](../bench/speech/results.md) | Parakeet Ultra, Nemotron, Whisper |
 | Built-in search over word base forms (2026-12-26) | Finds Russian word forms, plays the moment, filters by person. See [search.md](search.md) | External search only; search by meaning in version 1 |
 | Menu bar icon in the agent, full settings in the browser | Quick switches without opening a page, and no extra permission | No icon at all |
+| Vue, Nuxt UI, VueUse, Pinia, Pinia Colada and Vue Router for the page, built to plain files (2026-12-26) | Node is only needed to build | Nuxt, which wants a server of its own; plain HTML |
+| Our own server goes on (2026-12-26) | It needed only files, ranges and keys on top | Hummingbird, until ours is too much work |
+| One mixed AAC file per recording for listening (2026-12-26) | Every browser plays it, and one player cannot run apart | Two players in step; converting in the browser |
+| A code that works once, then a key in a header (2026-12-26) | See [web.md](web.md#access) | Cookies, which other local servers receive; a fixed secret in the address |
 | Hidden app bundle | A plain binary can record silence because of how macOS assigns permission | Plain binary, LaunchAgent |
 | Record only the call app | Privacy, and no music or notifications in the transcript | All system audio, even as a fallback |
 | CLI and browser first | Both use one local API. No app window or extra permission needed | Native Mac interface, until something needs it |

@@ -8,6 +8,7 @@ if [[ -z "${SIGN_IDENTITY:-}" ]] && security find-certificate -c "Aforesaid Sign
   SIGN_IDENTITY="Aforesaid Signing"
 fi
 engine/build.sh
+web/build.sh
 swift build -c release --arch arm64
 bin="$(swift build -c release --arch arm64 --show-bin-path)"
 app="${APP:-build/Aforesaid.app}"
@@ -18,6 +19,7 @@ cp App/Info.plist "$app/Contents/Info.plist"
 cp "$bin/AforesaidAgent" "$app/Contents/MacOS/AforesaidAgent"
 cp "$bin/aforesaid" "$app/Contents/Helpers/aforesaid"
 cp engine/out/aforesaid-engine "$app/Contents/Helpers/aforesaid-engine"
+cp -R web/dist "$app/Contents/Resources/web"
 cp -c engine/out/mlx.metallib "$app/Contents/Resources/mlx.metallib"
 codesign --force --options runtime --identifier app.aforesaid.engine --sign "${SIGN_IDENTITY:--}" "$app/Contents/Helpers/aforesaid-engine"
 codesign --force --options runtime --identifier app.aforesaid.cli --sign "${SIGN_IDENTITY:--}" "$app/Contents/Helpers/aforesaid"

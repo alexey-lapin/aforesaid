@@ -10,3 +10,6 @@ bench/data/
 engine/out/
 node_modules/
 web/dist/
+web/auto-imports.d.ts
+web/components.d.ts
+web/test-results/

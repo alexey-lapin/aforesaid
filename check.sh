@@ -41,6 +41,17 @@ echo "$out" | grep -oE 'Test run with .*'
 # Swift does not turn every warning into an error.
 warnings="$(echo "$out" | grep -aE '^/.*warning:' | sort -u)"
 [[ -z "$warnings" ]] || bad "warnings" "$warnings"
+# The browser page. Its tests in a real browser are separate: npm run test:browser
+out="$(web/build.sh 2>&1)" || bad "browser page build" "$(echo "$out" | tail -20)"
+logs="$(mktemp -d)"
+for part in typecheck lint test; do
+  (cd web && npm run --silent $part > "$logs/$part" 2>&1 || touch "$logs/$part.failed") &
+done
+wait
+for part in typecheck lint test; do
+  [[ -f "$logs/$part" && ! -f "$logs/$part.failed" ]] || bad "browser page $part" "$(tail -30 "$logs/$part")"
+done
+rm -r "$logs"
 # The engine is a package of its own. The same command as in engine/build.sh, so that nothing is built twice.
 out="$(cd engine && swift build -c release --arch arm64 --build-system native --force-resolved-versions 2>&1)" \
   || bad "engine build" "$(echo "$out" | grep 'error:' | sort -u | head -20)"

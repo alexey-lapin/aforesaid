@@ -1,0 +1,56 @@
+<script setup lang="ts">
+import { computed } from 'vue'
+import { clock, timeOfDay } from '../lib/time'
+import { speakerName, voiceColor, type Turn } from '../lib/turns'
+
+const { turn, startedAt, timeZone } = defineProps<{ turn: Turn; current?: number; startedAt: string; timeZone: string }>()
+const emit = defineEmits<{ play: [time: number] }>()
+
+const color = computed(() => voiceColor(turn.speaker))
+const name = computed(() => speakerName(turn.speaker) + (turn.unsure ? '?' : ''))
+const hint = computed(() => (turn.unsure ? 'Several people spoke at once, so this may be someone else.' : undefined))
+const wall = computed(() => timeOfDay(startedAt, timeZone, turn.start))
+
+/** Selecting text to copy it must not start the sound. */
+function play(start: number) {
+  if (getSelection()?.isCollapsed ?? true) emit('play', start)
+}
+</script>
+
+<template>
+  <article class="mx-auto flex max-w-3xl flex-col px-6 py-2" :class="turn.mine ? 'items-end' : 'items-start'">
+    <header class="flex items-baseline gap-2 px-1 text-sm">
+      <span class="font-semibold" :style="{ color }" :title="hint">{{ name }}</span>
+      <span v-if="turn.echo" class="text-warning">possibly an echo</span>
+      <time class="text-muted tabular-nums">{{ wall }}</time>
+      <span class="text-dimmed tabular-nums">+{{ clock(turn.start) }}</span>
+    </header>
+    <p class="mt-1 max-w-[34rem] rounded-lg px-3 py-2 leading-relaxed text-default" :class="turn.mine ? 'bg-primary/10' : 'bg-elevated'">
+      <template v-for="line in turn.lines" :key="line.id">
+        <span
+          role="button" tabindex="0" :aria-current="line.id === current ? 'true' : undefined" class="line" :class="{ current: line.id === current }"
+          @click="play(line.start)" @keydown.enter="emit('play', line.start)"
+        >{{ line.text }}</span>{{ ' ' }}
+      </template>
+    </p>
+  </article>
+</template>
+
+<style scoped>
+.line {
+  cursor: pointer;
+  border-radius: 0.2rem;
+  box-decoration-break: clone;
+}
+.line:hover {
+  text-decoration: underline;
+  text-decoration-color: var(--ui-text-dimmed);
+  text-underline-offset: 0.25em;
+}
+.line:focus-visible {
+  outline: 2px solid var(--ui-primary);
+}
+.current {
+  background: color-mix(in oklab, var(--ui-primary) 28%, transparent);
+}
+</style>

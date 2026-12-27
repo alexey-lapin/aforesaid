@@ -1,0 +1,28 @@
+@import 'tailwindcss';
+@import '@nuxt/ui';
+
+@theme static {
+  --font-sans: system-ui, sans-serif;
+}
+
+/* One colour per voice. Each is used as text, so it must be readable on the page behind it. */
+:root {
+  --voice-you: #0f766e;
+  --voice-1: #7c3aed;
+  --voice-2: #b45309;
+  --voice-3: #0369a1;
+  --voice-4: #be185d;
+  --voice-5: #4d7c0f;
+  --voice-6: #4338ca;
+  --voice-unknown: #64748b;
+}
+.dark {
+  --voice-you: #5eead4;
+  --voice-1: #c4b5fd;
+  --voice-2: #fcd34d;
+  --voice-3: #7dd3fc;
+  --voice-4: #f9a8d4;
+  --voice-5: #bef264;
+  --voice-6: #a5b4fc;
+  --voice-unknown: #94a3b8;
+}
