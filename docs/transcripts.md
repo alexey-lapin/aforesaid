@@ -1,6 +1,6 @@
 # Transcripts
 
-Step 2 of the [plan](../PLAN.md): after each recording a separate program, `aforesaid-engine`, turns both tracks into text, finds
+After each recording a separate program, `aforesaid-engine`, turns both tracks into text, finds
 out who said what among the others, and ends. Nothing leaves the Mac. Only `aforesaid models download` uses the network.
 
 ## How it works
@@ -241,13 +241,13 @@ Getting an optional model has a lock of its own, so that live text goes on. Ever
 
 ## Build and test
 
-`./build.sh` also builds the engine. MLX's compiled graphics code comes from the official `mlx-metal` 0.32.5 package and is checked
+`scripts/build.sh` also builds the engine. MLX's compiled graphics code comes from the official `mlx-metal` 0.32.5 package and is checked
 against the copy we tested, because compiling it needs Apple's Metal toolchain. It adds 225 MB to the app.
 
 ```
 python3 -I engine/check.py MODELS_DIR     text, times and speakers of a made-up meeting (needs bench/data). Also with --parakeet
-./test-live.sh MODELS_DIR                 a fake call with real speech: engine, app, command and browser
+scripts/test-live.sh MODELS_DIR                 a fake call with real speech: engine, app, command and browser
 python3 -I engine/growing.py MODELS_DIR    live text on files that grow, with late sound; a minute. Also with --restart
 python3 -I engine/live.py MODELS_DIR SET   live text on the test clips, scored with bench/speech/score.py
-./test-transcripts.sh MODELS_DIR          the queue: restart, crash, cancel, delete, damaged model
+scripts/test-transcripts.sh MODELS_DIR          the queue: restart, crash, cancel, delete, damaged model
 ```

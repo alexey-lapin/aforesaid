@@ -2,7 +2,7 @@
 
 Research from 2026-12-25, before our own tests. **Our measurements replace it where they differ:**
 [speech](../bench/speech/results.md) and [speakers](../bench/speakers/results.md). The figures below come from the publishers and used
-different test setups, so they do not rank models against each other. The choices are in [PLAN.md](../PLAN.md#models).
+different test setups, so they do not rank models against each other. The choices are in [decisions.md](decisions.md).
 
 ## Live text
 

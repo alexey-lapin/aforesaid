@@ -1,10 +1,7 @@
 # Browser page
 
 `aforesaid web` or **Show Recordings** in the menu opens it. The app serves it; there is no other server and nothing comes from
-the internet. What each page shows is in [PLAN.md](../PLAN.md#browser-page).
-
-**Built:** recordings, the chat of one recording with its player, start, pause, stop, automatic recording, make or cancel a
-transcript, delete, settings, status. **Not yet:** search, people, export.
+the internet.
 
 ## Access
 
@@ -56,9 +53,9 @@ replace its host and port with those Vite prints.
 
 ## Checks
 
-- `./check.sh` builds the page and runs type check, lint and unit tests.
+- `scripts/check.sh` builds the page and runs type check, lint and unit tests.
 - `npm run test:browser` in `web/`: a real browser against a made-up app, with a call of one hour. Seconds.
-- `./test-live.sh MODELS_DIR`: the built app, a fake call with real speech, and live text in a real browser. A minute.
-- `./test-page.sh`: the built app, a real sound file and WebKit, because the Chromium for tests cannot play AAC. Seconds.
+- `scripts/test-live.sh MODELS_DIR`: the built app, a fake call with real speech, and live text in a real browser. A minute.
+- `scripts/test-page.sh`: the built app, a real sound file and WebKit, because the Chromium for tests cannot play AAC. Seconds.
 
 TypeScript stays at 6.0 until the Vue type checker and typescript-eslint support 7. Playwright is pinned together with its browsers.

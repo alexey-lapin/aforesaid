@@ -1,6 +1,6 @@
 # Shared by the test scripts, which source it. The built app gets a folder of its own, so real recordings are never touched,
 # and must be gone at the end. An empty AFORESAID_HOME would mean the real app, so nothing happens without a folder.
-[[ -n "$PWD" && -x "$PWD/build/aforesaid" ]] || { echo "Build the app first: ./build.sh"; exit 1; }
+[[ -n "$PWD" && -x "$PWD/build/aforesaid" ]] || { echo "Build the app first: scripts/build.sh"; exit 1; }
 a="$PWD/build/aforesaid"  # absolute, because the script may end in another folder
 home="$(mktemp -d)" && [[ -n "$home" && -d "$home" ]] && touch "$home/made-by-test" || { echo "No temporary folder."; exit 1; }
 export AFORESAID_HOME="$home"

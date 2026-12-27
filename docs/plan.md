@@ -2,30 +2,9 @@
 
 Local, automatic recording and transcription of calls for macOS, with live text, speakers and translation.
 
-Status, 26 December 2026: steps 1 and 2 are built and pass their tests with fake calls. Still open: real calls with the finished app
-(only the permission test recorded a real Teams call), a device switch during one, updates on a second Mac, and the one-hour load
-test.
-The code follows the rules in [CLAUDE.md](CLAUDE.md), checked by `./check.sh`.
-We have measured speech and speaker models on public recordings: [speech](bench/speech/results.md), [speakers](bench/speakers/results.md).
-
-This file says what we will build. The research behind it is in [docs](docs): [decisions](docs/decisions.md),
-[recording on macOS](docs/capture.md), [models](docs/models.md), [similar apps](docs/rivals.md), [lessons](docs/lessons.md)
-and [search](docs/search.md).
-
-## Words
-
-The same words are used in the menu, the commands, the browser page, the files and the code.
-
-| Word | Meaning |
-|---|---|
-| **Call** | What happens live in Teams, on the iPhone or in another app |
-| **Recording** | What Aforesaid keeps: audio, transcripts and summary. It may come from a call or be started by hand. It keeps this name after its audio is deleted |
-| **You, the others** | The microphone, and the sound of the call app |
-| **Transcript** | The text with speakers. A recording can have several |
-| **Pause, resume** | Only for a recording. Automatic recording is turned on or off |
-| **Speaker, person** | A speaker is a voice in one text and has a number there. A person is someone the user named, in any recording |
-| **Discard, delete** | Discard ends the current recording and deletes it. Delete removes a finished one |
-| **Agent** | A coding agent such as Claude Code. In the code, also the menu bar app; users see "Aforesaid" |
+**This is the original intent, written on 25 and 26 December 2026 before most of it was built. It is not kept up to date.** What is
+true now is in the code and the other documents here: [words](words.md), [recorder](recorder.md), [storage](storage.md),
+[transcripts](transcripts.md), [browser page](web.md) and [decisions](decisions.md).
 
 ## Requirements
 
@@ -64,7 +43,7 @@ menu bar icon (in agent) ─┘                   detection · capture · storag
   and the gap is replayed.
 - **One place for actions and settings.** The CLI, browser page, menu bar icon and any later native window use the same API and settings, so
   a switch behaves the same everywhere.
-- Capture grows out of the [permission test app](probe/README.md). Tinycast is AGPL: use its ideas, not its code.
+- Capture grows out of the [permission test app](../probe/README.md). Tinycast is AGPL: use its ideas, not its code.
 
 ## Menu bar icon
 
@@ -77,63 +56,6 @@ Shows whether Aforesaid is waiting, recording, processing or has a problem. It n
 - Translation on or off for this recording, and its default
 - Model choice, limited to models we have tested. A change takes effect with the next recording.
 - Open the current recording or the settings in the browser
-
-## Recording rules
-
-1. **Call apps are data.** Teams is the first entry, not a special case; [the list](docs/recorder.md#call-apps) also has iPhone
-   and FaceTime calls, and the user can add apps. **Start** for Teams when it holds the system power assertion "Call in progress". It needs no permission. For other
-   allowlisted apps, start when they use the microphone and play sound in three checks, one a second. Notify, and offer
-   stop-and-delete. A recording started by hand outside a call takes the listed apps that are switched on, or one the user names.
-2. **Tap only the call app.** Never fall back silently to all system audio. Look for the app's processes again when they
-   change, since a new helper process is not picked up automatically.
-3. **Stop** for Teams when the assertion is gone after a grace period. A new assertion ID means a new call, so start a new
-   recording at once, except in the first ten seconds, when Teams may hold two for one call. Other apps may release the microphone
-   on mute, so either direction keeps their call going. After 5 minutes of only one we warn, after 30 the recording stops. If
-   another call waits, 3 seconds without the signal are enough. Sleep ends a recording; a call still there after waking gets a new one.
-4. **Unknown is not stopped.** A failed process query never ends a recording.
-5. **Long silence is a warning.** If the remote track is all zeros while the call app is playing sound, say so during the
-   call. Silence alone never restarts the recording.
-6. **One clock.** Every buffer's host time is checked against the sample count. The log keeps a time anchor wherever they differ by
-   more than 4 ms, and every gap. Every restart or device change counts as a gap, however short. Hex's tap callback
-   discards the timestamp, so this must be added.
-7. **Open the microphone before the app tap.** With the opposite order, a Bluetooth headset can leave the tap empty.
-8. **Stopping never blocks the next recording.** Mixing and transcription run in the background.
-9. **Write `recording.json` before recording starts,** so a crash never leaves audio that nothing can find.
-10. The original sound is deleted after 7 days and the merged one after 30, but only if there is a transcript. Transcripts stay.
-
-The bugs behind these rules are in [lessons.md](docs/lessons.md).
-
-## Storage
-
-Files are the source of truth. SQLite is an index that can be deleted and rebuilt with `aforesaid search --rebuild`.
-
-```
-recordings/2026-12-25_1430_weekly-sync/
-  recording.json       title, app, start time and time zone, speakers, processing state
-  mic.* remote.*     audio, one file per track
-  timing.jsonl       clock anchors, gaps and device changes
-  live.jsonl         live events, only ever appended
-  transcripts/<n>.json   final sentences: id, speaker, language, start, end, text. Never overwritten
-  translation.json        the language and since when
-  translations.jsonl      finished translations by their exact words
-  people.json        who the speakers are, as you said it
-  voices/<n>.json    how each speaker of a transcript sounds, for suggesting names
-  edits.jsonl        your corrections, tied to a track and time range, so a new pass never destroys them
-  transcript.md      readable copy
-  summary.json       summary, who wrote it and from which transcript
-  summary.md         the same for reading
-people/<id>.json     a person: a permanent ID and perhaps a name
-index.sqlite         the newest text of each recording, for searching
-```
-
-- Only the menu bar app writes. The CLI and browser go through it. Reading files still works when it is not running.
-- Write to a temporary file, then rename. Each processing run gets its own work folder.
-- Processing state is in `recording.json`, so an interrupted job resumes after a restart.
-- Sentence times are seconds from the start on a clock that never jumps. The clock time is for display only. Playback finds
-  the place in the audio through `timing.jsonl`, so gaps do not shift it.
-- A failed or outdated index never stops a recording. It holds transcript text, so deleting a recording also clears it there.
-- Search is built in. It stores each word's base form beside the text, so "встреча" also finds "встречу". SQLite alone does not do this.
-  Details and tests: [search.md](docs/search.md).
 
 ## Browser page
 
@@ -190,14 +112,14 @@ aforesaid commands --json                    every command, option and output fo
 
 GigaAM (MIT) runs on MLX, on the graphics chip, through [gigaam-swift](https://github.com/pantafive/gigaam-swift). Speakers, voices and pause
 detection run on Core ML through FluidAudio (Apache-2.0). Translation uses Apple's framework. Which chip each one uses:
-[models.md](docs/models.md#runtimes).
+[models.md](models.md#runtimes).
 
 | Job | Start with | Compare against |
 |---|---|---|
 | Live text | GigaAM v4, re-reading the current sentence about every 0.8 s, one per track | done: every live mode lost speech at language changes |
 | Live speakers | Nemotron 3 Diarization, `fast` (about 1 s, up to 8 people), remote track only | done: `low` is no better, LS-EEND worse |
 | Voices across meetings | WeSpeaker embeddings on clean single-speaker speech | done: CAM++ named a stranger in 4 of 16 tries, WeSpeaker in none |
-| Final text | GigaAM v4 (470 MB) on the whole recording | done: GigaAM Multilingual v2 is about as good at three times the size; Parakeet Ultra (632 MB) is optional, for the others in group calls in English, see [transcripts.md](docs/transcripts.md#which-model-writes-the-others) |
+| Final text | GigaAM v4 (470 MB) on the whole recording | done: GigaAM Multilingual v2 is about as good at three times the size; Parakeet Ultra (632 MB) is optional, for the others in group calls in English, see [transcripts.md](transcripts.md#which-model-writes-the-others) |
 | Final speakers | Nemotron 3 `fast128` | done: VBx is worse on people talking alone and on lines |
 | Echo removal | LocalVQE, only on speakers and only with a complete playback reference | off |
 | Translation | Apple TranslationSession, per finished sentence, redone on the final text | none |
@@ -245,7 +167,7 @@ detection run on Core ML through FluidAudio (Apache-2.0). Translation uses Apple
 
 ## Summaries
 
-Written by Claude Code, Codex, OpenCode or any command, by hand or after every transcript. See [docs/transcripts.md](docs/transcripts.md).
+Written by Claude Code, Codex, OpenCode or any command, by hand or after every transcript. See [docs/transcripts.md](transcripts.md).
 Choosing a program is the opt-in for sending it text. A transcript that does not fit is reported, never cut silently.
 
 ## Build order

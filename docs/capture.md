@@ -2,7 +2,7 @@
 
 What we know about capturing calls, mostly from other projects' code and notes. Our own results come from the
 [permission test app](../probe/README.md), with a fake call app on macOS 27.2.1.
-The rules we follow are in [PLAN.md](../PLAN.md#recording-rules), and the bugs behind them in [lessons.md](lessons.md).
+The rules we follow are in [recorder.md](recorder.md#recording-rules), and the bugs behind them in [lessons.md](lessons.md).
 
 ## Permissions
 

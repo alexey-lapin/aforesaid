@@ -1,8 +1,8 @@
 #!/bin/bash
 # Records fake calls with the built app and checks the results. Takes about a minute and needs both permissions.
-# Uses its own folder, so real recordings are never touched. Build first: ./build.sh and probe/build.sh
+# Uses its own folder, so real recordings are never touched. Build first: scripts/build.sh and probe/build.sh
 set -uo pipefail
-cd "$(dirname "$0")" && source ./test-app.sh || exit 1
+cd "$(dirname "$0")/.." && source scripts/test-app.sh || exit 1
 fake="probe/build/Aforesaid Fake Call.app"
 failed=0
 # Only the fake app, so that a real call during the test is not recorded a second time.

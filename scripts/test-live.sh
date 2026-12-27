@@ -1,9 +1,9 @@
 #!/bin/bash
 # Records a fake call that quietly plays real speech, and checks that its text arrives meanwhile: in the app, in the command and in
 # a real browser. Takes about a minute, runs the speech models and needs both permissions.
-# Usage: test-live.sh MODELS_DIR   (needs bench/data, ./build.sh and `probe/build.sh fake`)
+# Usage: test-live.sh MODELS_DIR   (needs bench/data, scripts/build.sh and `probe/build.sh fake`)
 set -uo pipefail
-cd "$(dirname "$0")" && source ./test-app.sh || exit 1
+cd "$(dirname "$0")/.." && source scripts/test-app.sh || exit 1
 models="$(cd "$1" && pwd)" || exit 1
 speech="$PWD/bench/data/speech/wav/mixed/mix01.wav"
 ln -s "$models" "$AFORESAID_HOME/models"

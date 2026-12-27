@@ -4,12 +4,15 @@ Records calls on this Mac and makes transcripts, all locally. `AGENTS.md` is a l
 
 ## Read first
 
-- Changing what the app does, or naming anything: [PLAN.md](PLAN.md). Its word list is binding: a **call** is live, a **recording** is kept.
+- Naming anything, in the code or on screen: [docs/words.md](docs/words.md) is binding. A **call** is live, a **recording** is kept.
+- Adding or changing a file of a recording: [docs/storage.md](docs/storage.md).
 - Touching sound, devices or call detection: [docs/capture.md](docs/capture.md), then [docs/recorder.md](docs/recorder.md).
 - Touching models, the engine or transcripts: [docs/transcripts.md](docs/transcripts.md).
 - Touching the browser page, its access or the local server: [docs/web.md](docs/web.md).
 - Wondering why something is the way it is, or about to undo it: [docs/decisions.md](docs/decisions.md).
 - Adding a feature that other apps have: [docs/lessons.md](docs/lessons.md).
+
+[docs/plan.md](docs/plan.md) is the original intent. Leave it as it is; what changes goes into the documents above.
 
 ## Where code goes
 
@@ -52,16 +55,16 @@ Records calls on this Mac and makes transcripts, all locally. `AGENTS.md` is a l
 
 ## Before a commit
 
-`./check.sh` passes (`--fix` formats first). It takes seconds, starts no app and needs no permission.
+`scripts/check.sh` passes (`--fix` formats first). It takes seconds, starts no app and needs no permission.
 
 After changing sound, detection, processes or start-up, also test the built app. First see with `build/aforesaid status` that nothing is
-being recorded, then `build/aforesaid quit`, `./build.sh`, and:
+being recorded, then `build/aforesaid quit`, `scripts/build.sh`, and:
 
-- `./test-recorder.sh`: a minute, plays and records fake calls. Needs `probe/build.sh` once.
-- `./test-page.sh`: seconds, plays a recording in a real browser. Also after changing `web/` or the server, and then `npm run test:browser`
+- `scripts/test-recorder.sh`: a minute, plays and records fake calls. Needs `probe/build.sh` once.
+- `scripts/test-page.sh`: seconds, plays a recording in a real browser. Also after changing `web/` or the server, and then `npm run test:browser`
   in `web/` as well.
-- `./test-live.sh MODELS_DIR`: a minute, records a fake call with real speech and follows its live text. Needs `probe/build.sh fake` once.
-- `./test-transcripts.sh MODELS_DIR`: runs the speech models, one at a time so that the Mac stays quiet.
+- `scripts/test-live.sh MODELS_DIR`: a minute, records a fake call with real speech and follows its live text. Needs `probe/build.sh fake` once.
+- `scripts/test-transcripts.sh MODELS_DIR`: runs the speech models, one at a time so that the Mac stays quiet.
 
 Finish with `build/aforesaid launch`. Say which of these were not run. A passing fake call says nothing about a real one.
 

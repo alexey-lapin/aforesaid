@@ -3,7 +3,7 @@
 # SIGN_IDENTITY selects a certificate; "Aforesaid Signing" is used if this Mac has it. Without one the app is signed ad hoc,
 # and macOS asks for permission again after every rebuild.
 set -euo pipefail
-cd "$(dirname "$0")"
+cd "$(dirname "$0")/.."
 if [[ -z "${SIGN_IDENTITY:-}" ]] && security find-certificate -c "Aforesaid Signing" >/dev/null 2>&1; then
   SIGN_IDENTITY="Aforesaid Signing"
 fi

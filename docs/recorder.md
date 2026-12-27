@@ -1,19 +1,44 @@
 # The recorder
 
-Step 1 of the [plan](../PLAN.md): it notices a call, records you and the other people as separate tracks, and stops
+It notices a call, records you and the other people as separate tracks, and stops
 when the call ends. What happens next is in [transcripts.md](transcripts.md).
 
 ## Build and try
 
 ```
-./build.sh                    # makes build/Aforesaid.app and the command build/aforesaid
+scripts/build.sh              # makes build/Aforesaid.app and the command build/aforesaid
 build/aforesaid launch        # starts Aforesaid in the menu bar
 build/aforesaid doctor        # asks for permissions and tests them with a silent sound
-./test-recorder.sh            # records fake calls and checks the results (build probe/ first)
+scripts/test-recorder.sh      # records fake calls and checks the results (build probe/ first)
 ```
 
 Without a certificate, macOS sees every rebuild as a new app and asks for both permissions again. Set `SIGN_IDENTITY` to
 avoid that.
+
+## Recording rules
+
+1. **Call apps are data.** Teams is the first entry, not a special case; [the list](#call-apps) also has iPhone
+   and FaceTime calls, and the user can add apps. **Start** for Teams when it holds the system power assertion "Call in progress". It needs no permission. For other
+   allowlisted apps, start when they use the microphone and play sound in three checks, one a second. Notify, and offer
+   stop-and-delete. A recording started by hand outside a call takes the listed apps that are switched on, or one the user names.
+2. **Tap only the call app.** Never fall back silently to all system audio. Look for the app's processes again when they
+   change, since a new helper process is not picked up automatically.
+3. **Stop** for Teams when the assertion is gone after a grace period. A new assertion ID means a new call, so start a new
+   recording at once, except in the first ten seconds, when Teams may hold two for one call. Other apps may release the microphone
+   on mute, so either direction keeps their call going. After 5 minutes of only one we warn, after 30 the recording stops. If
+   another call waits, 3 seconds without the signal are enough. Sleep ends a recording; a call still there after waking gets a new one.
+4. **Unknown is not stopped.** A failed process query never ends a recording.
+5. **Long silence is a warning.** If the remote track is all zeros while the call app is playing sound, say so during the
+   call. Silence alone never restarts the recording.
+6. **One clock.** Every buffer's host time is checked against the sample count. The log keeps a time anchor wherever they differ by
+   more than 4 ms, and every gap. Every restart or device change counts as a gap, however short. Hex's tap callback
+   discards the timestamp, so this must be added.
+7. **Open the microphone before the app tap.** With the opposite order, a Bluetooth headset can leave the tap empty.
+8. **Stopping never blocks the next recording.** Mixing and transcription run in the background.
+9. **Write `recording.json` before recording starts,** so a crash never leaves audio that nothing can find.
+10. The original sound is deleted after 7 days and the merged one after 30, but only if there is a transcript. Transcripts stay.
+
+The bugs behind them are in [lessons.md](lessons.md).
 
 ## Call apps
 
@@ -41,7 +66,8 @@ carry its sound, how a call is noticed, and whether it is recorded without askin
 
 ## Files
 
-Everything is in `~/Library/Application Support/Aforesaid`, or in `AFORESAID_HOME` if it is set. Each recording has a folder in `recordings`:
+Everything is in `~/Library/Application Support/Aforesaid`, or in `AFORESAID_HOME` if it is set. Each recording has a folder in `recordings`. These are
+the sound files; [storage.md](storage.md) has all of them:
 
 - `recording.json`: title, times, state and problems. It is written before any audio.
 - `mic-01.caf`, `remote-01.caf`: you and the others, 16-bit, one channel. Every device change or pause starts a new number.
@@ -81,4 +107,4 @@ To see afterwards what the app did (no names or content are logged):
 ## Not built yet
 
 - The settings for one app, such as the grace period, can only be changed in `settings.json`.
-- `search`, `play` and the search index. The browser page has [its own document](web.md).
+- `aforesaid play`.

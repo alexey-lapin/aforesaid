@@ -2,7 +2,7 @@
 # Checks the transcript queue in the built app with a made-up recording. Needs no permissions.
 # Usage: test-transcripts.sh MODELS_DIR [FOLDER_WITH_THE_COMMAND]   (needs bench/data, see engine/check.py)
 set -uo pipefail
-cd "$(dirname "$0")" && source ./test-app.sh || exit 1
+cd "$(dirname "$0")/.." && source scripts/test-app.sh || exit 1
 models="$(cd "$1" && pwd)"; a="$(cd "${2:-build}" && pwd)/aforesaid"
 failed=0
 expect() { if [[ "$3" == *"$2"* ]]; then echo "ok    $1"; else echo "FAIL  $1: wanted '$2', got '$3'"; failed=1; fi; }

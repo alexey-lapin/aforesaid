@@ -1,13 +1,13 @@
 #!/bin/bash
 # Everything that must pass before a commit. Starts no app, uses no microphone and no speech model. `--fix` formats first.
 set -uo pipefail
-cd "$(dirname "$0")" || exit 1
+cd "$(dirname "$0")/.." || exit 1
 failed=0
 bad() { echo "FAIL  $1"; [[ -z "${2:-}" ]] || echo "$2" | sed 's/^/      /'; failed=1; }
 code=(Sources Tests engine/Sources Package.swift engine/Package.swift)
 
 [[ "${1:-}" == --fix ]] && { swift format -i -r -p "${code[@]}" || exit 1; }
-out="$(swift format lint --strict -r -p "${code[@]}" 2>&1)" || bad "format (try ./check.sh --fix)" "$(echo "$out" | head -20)"
+out="$(swift format lint --strict -r -p "${code[@]}" 2>&1)" || bad "format (try scripts/check.sh --fix)" "$(echo "$out" | head -20)"
 
 # Which part may use what. A new import is a decision, so it is added here on purpose.
 allow() { # folder, allowed imports

@@ -1,8 +1,8 @@
 #!/bin/bash
 # Opens the page of the built app in a real browser and plays a recording. Takes seconds, records nothing, needs no permission.
-# Uses its own folder, so real recordings are never touched. Build first: ./build.sh
+# Uses its own folder, so real recordings are never touched. Build first: scripts/build.sh
 set -uo pipefail
-cd "$(dirname "$0")" && source ./test-app.sh || exit 1
+cd "$(dirname "$0")/.." && source scripts/test-app.sh || exit 1
 settings '{"keeping":{"originals":7,"merged":30}}' || exit 1
 python3 -I - "$AFORESAID_HOME" <<'P'
 import datetime, json, math, os, shutil, struct, subprocess, sys, wave
