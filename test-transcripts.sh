@@ -59,6 +59,11 @@ if out="$($a start 2>&1)"; then
 elif [[ "$out" == *"microphone"* || "$out" == *"macOS is asking"* ]]; then echo "skip  a recording goes first: $out"; until_is a done
 else echo "FAIL  a recording could not start: $out"; failed=1; until_is a done; fi
 
+if [[ -d "$models/parakeet-ultra-coreml" ]]; then
+  $a transcribe a --speech parakeet >/dev/null; until_is a done
+  expect "the others can be written by Parakeet" "parakeet-ultra" "$($a transcript a --json)"
+  expect "with speakers too" "**Speaker 2**" "$($a transcript a)"
+else echo "skip  Parakeet is not in MODELS_DIR"; fi
 expect "how the speakers sound is kept" "wespeaker" "$(cat "$AFORESAID_HOME"/recordings/a/voices/*.json)"
 $a quit >/dev/null; m="$AFORESAID_HOME/recordings/a"; rm "$m/transcript.md"
 python3 -I - "$m" <<'P'

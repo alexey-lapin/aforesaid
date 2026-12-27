@@ -25,7 +25,9 @@ public struct Transcript: Codable, Equatable, Sendable {
     public var recording: String
     public var revision: Int
     public var job: String
+    /// The exact versions of all models that took part.
     public var models: String
+    public var speech: SpeechDecision?
     public var createdAt: Date
     public var duration: Double
     /// Parts of the recording may be missing. `warnings` says why.
@@ -34,13 +36,15 @@ public struct Transcript: Codable, Equatable, Sendable {
     public var lines: [Line]
 
     public init(
-        recording: String, revision: Int, job: String, models: String, createdAt: Date, duration: Double, partial: Bool,
+        recording: String, revision: Int, job: String, models: String, speech: SpeechDecision? = nil, createdAt: Date, duration: Double,
+        partial: Bool,
         warnings: [String], lines: [Line]
     ) {
         self.recording = recording
         self.revision = revision
         self.job = job
         self.models = models
+        self.speech = speech
         self.createdAt = createdAt
         self.duration = duration
         self.partial = partial
@@ -163,6 +167,10 @@ public enum LineBuilder: Sendable {
         return group(label(words, turns), track: track) { speaker in speaker.map { "s\($0 + 1)" } }
     }
 
+    /// How far outside of a turn a word still belongs to it, in seconds. The two models do not agree on where a word is. Measured, see
+    /// docs/transcripts.md: with 0.15 many words of Parakeet had no speaker, and more than 0.5 hardly helps.
+    private static let near = 0.5
+
     /// Who said each word. Where people talk at once nobody can tell from the time alone, so the word is marked. It stays with
     /// whoever was already talking, but only if they have not stopped since.
     static func label(_ words: [TimedWord], _ turns: [SpeakerTurn]) -> [Labelled] {
@@ -173,8 +181,8 @@ public enum LineBuilder: Sendable {
             let active = turns.filter { $0.start <= middle && middle < $0.end }
             let turn: SpeakerTurn?
             if active.isEmpty {
-                let near = turns.map { ($0, max($0.start - middle, middle - $0.end)) }.min { $0.1 < $1.1 }
-                turn = near.flatMap { $0.1 <= 0.15 ? $0.0 : nil }
+                let nearest = turns.map { ($0, max($0.start - middle, middle - $0.end)) }.min { $0.1 < $1.1 }
+                turn = nearest.flatMap { $0.1 <= near ? $0.0 : nil }
             } else if let current, active.contains(current) {
                 turn = current
             } else {

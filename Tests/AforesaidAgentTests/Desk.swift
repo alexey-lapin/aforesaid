@@ -59,14 +59,18 @@ final class Desk {
         settings.live = live
         try store.write(settings, to: store.settingsFile)
         if models {
-            for file in ModelFile.all {
-                let url = store.models.appendingPathComponent(file.path)
-                try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-                #expect(FileManager.default.createFile(atPath: url.path, contents: nil))
-                #expect(truncate(url.path, off_t(file.bytes)) == 0)  // the right size, but takes no space
-            }
+            for set in ModelSet.needed { try install(set) }
         }
         try restart()
+    }
+
+    func install(_ set: ModelSet) throws {
+        for file in set.files {
+            let url = set.place(file, in: store.models)
+            try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+            #expect(FileManager.default.createFile(atPath: url.path, contents: nil))
+            #expect(truncate(url.path, off_t(file.bytes)) == 0)  // the right size, but takes no space
+        }
     }
 
     deinit { try? FileManager.default.removeItem(at: store.root) }
@@ -226,7 +230,8 @@ final class FakeEngine: EngineRun {
         let line = try JSON.decoder.decode(
             Transcript.Line.self, from: Data(#"{"id":1,"track":"mic","speaker":"you","start":0,"end":1,"text":"Hello."}"#.utf8))
         let t = Transcript(
-            recording: request.recording!, revision: request.revision!, job: request.job!, models: "test", createdAt: Date(),
+            recording: request.recording!, revision: request.revision!, job: request.job!, models: "test", speech: request.speech,
+            createdAt: Date(),
             duration: lines?.map(\.end).max() ?? 1, partial: partial, warnings: [], lines: lines ?? (words ? [line] : []))
         try JSON.encoder.encode(t).write(to: request.output!)
         if !voices.isEmpty {

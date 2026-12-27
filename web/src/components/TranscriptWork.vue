@@ -28,7 +28,7 @@ const rows = computed(() =>
   <PageSection title="Transcripts">
     <p v-if="work.problem" class="py-3 text-sm text-error">{{ work.problem }}</p>
     <SettingRow v-for="row in rows" :key="row.id" :title="row.title" :description="row.text" :badge="row.badge">
-      <UButton v-if="row.failed" label="Try again" :aria-label="`Try again: ${row.title}`" color="neutral" variant="outline" @click="transcribe(row.id)" />
+      <UButton v-if="row.failed" label="Try again" :aria-label="`Try again: ${row.title}`" color="neutral" variant="outline" @click="transcribe({ id: row.id })" />
       <UButton v-else label="Cancel" :aria-label="`Cancel: ${row.title}`" color="neutral" variant="ghost" @click="cancel(row.id)" />
     </SettingRow>
     <p v-if="!rows.length" class="py-3 text-sm text-muted">Nothing is waiting, and nothing has failed.</p>

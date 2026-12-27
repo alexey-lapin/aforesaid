@@ -66,6 +66,8 @@ final class Controller {
         }
         search = Search(store: store, clock: mac.clock) { [weak self] in self.map { !$0.isBusy && !$0.quitting } ?? false }
         summaries.notify = { [weak self] in self?.notify($0, $1, nil) }
+        jobs.choice = { [weak self] in self?.settings.speech ?? .automatic }
+        jobs.liveLines = { [weak self] in self?.live.text(of: $0).doneLines ?? [] }
         jobs.onTranscript = { [weak self] in
             self?.translations.look(at: $0)
             self?.summaries.transcribed($0)
@@ -383,13 +385,12 @@ final class Controller {
         try new.apply(request)
         // First what macOS may refuse, so that a refused change changes nothing.
         if let on = request.openAtLogin, on != mac.opensAtLogin() { try mac.setOpensAtLogin(on) }
+        if request.speech?.model == .parakeet, !ModelSet.parakeet.isInstalled(in: store.models) {
+            throw APIError("\(ModelSet.parakeet.name) is not installed.")
+        }
         if request.keeping != nil { try oldSound.restart() }
         try change { $0 = new }
         if !new.live { live.end() } else if let recording { live.begin(recording.id) }
-    }
-    func downloadModels() throws {
-        try jobs.download()
-        live.makeWay()
     }
     func removeApp(_ id: String) throws {
         if kind == .call(app: id) { throw APIError("A call of this app is being recorded.") }

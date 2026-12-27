@@ -30,7 +30,12 @@ public struct Recording: Codable, Equatable, Sendable {
         public var job: String?
         public var problem: String?
         public var failures: Int?
-        public init(state: State, revision: Int? = nil) {
+        /// What the user chose for this one. Without it, the setting counts.
+        public var choice: SpeechChoice?
+        /// Decided when it is begun, so that trying again does the same.
+        public var speech: SpeechDecision?
+        public init(state: State, revision: Int? = nil, choice: SpeechChoice? = nil) {
+            self.choice = choice
             self.state = state
             self.revision = revision
         }

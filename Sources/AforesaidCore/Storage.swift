@@ -275,7 +275,7 @@ public struct Store: Sendable {
 
     /// Only looks whether the files are there. The engine checks their contents when it loads them.
     public var hasModels: Bool {
-        ModelFile.all.allSatisfy { $0.isPresent(in: models) }
+        ModelSet.needed.allSatisfy { $0.isInstalled(in: models) }
     }
 
     /// Marks recordings that a crash left open. Returns them. `transcribe` queues them in the same step, so that a second

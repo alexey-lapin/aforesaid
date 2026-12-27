@@ -32,6 +32,8 @@ public struct RecordingFiles: Codable, Equatable, Sendable {
     public var files: [File]
     public var originals: SoundPlan
     public var merged: SoundPlan
+    /// Who wrote the newest transcript and why, in words.
+    public var speech: String?
 }
 
 /// What happens to one kind of sound.
@@ -245,8 +247,10 @@ extension Store {
                     : ["json", "jsonl", "md"].contains(url.pathExtension) ? .text : .other
             return .init(name: name, kind: kind, bytes: v.fileSize ?? 0)
         }
+        let speech = try transcripts(m.id).last.flatMap { try transcript(m.id, $0).speech?.text }
         return RecordingFiles(
-            folder: folder(m.id).path, files: files, originals: plan(m, .originals, keeping, now), merged: plan(m, .all, keeping, now))
+            folder: folder(m.id).path, files: files, originals: plan(m, .originals, keeping, now), merged: plan(m, .all, keeping, now),
+            speech: speech)
     }
 
     private func plan(_ m: Recording, _ kind: SoundKind, _ keeping: Keeping, _ now: Date) -> SoundPlan {

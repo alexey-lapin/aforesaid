@@ -67,7 +67,7 @@ func describe(_ s: AgentStatus) {
     if let id = s.work.recording { print("Transcribing \(id)\(percent()).") }
     if !s.work.queued.isEmpty { print("Waiting to be transcribed: \(s.work.queued.count).") }
     switch s.work.models {
-    case .ready: break
+    case .ready: if !s.work.downloading.isEmpty { print("Downloading \(ModelSet.parakeet.name)\(percent()).") }
     case .downloading: print("Downloading the speech models\(percent()).")
     case .missing: print("Transcripts need the speech models. Get them with: aforesaid models download")
     }
@@ -283,13 +283,13 @@ func modelState(_ m: StorageUse.Model) -> String {
     switch m.state {
     case .installed: "installed, \(size(m.bytes))"
     case .incomplete: "incomplete, \(size(m.bytes)) of \(size(m.fullBytes))"
-    case .missing: "not installed, \(size(m.fullBytes)) to download"
+    case .missing: "not installed, \(m.isOptional ? "optional, " : "")\(size(m.fullBytes)) to download"
     }
 }
 
 struct Models: AsyncParsableCommand {
     static let configuration = CommandConfiguration(
-        abstract: "Show or get the speech models.", subcommands: [State.self, Download.self], defaultSubcommand: State.self)
+        abstract: "Show or get the speech models.", subcommands: [State.self, Download.self, Remove.self], defaultSubcommand: State.self)
     struct State: AsyncParsableCommand {
         static let configuration = CommandConfiguration(
             commandName: "status", abstract: "Show which models are installed, how large they are and where.")
@@ -306,12 +306,15 @@ struct Models: AsyncParsableCommand {
     }
     struct Download: AsyncParsableCommand {
         static let configuration = CommandConfiguration(
-            abstract: "Check the models and download what is missing or damaged from Hugging Face, \(ModelFile.size) in all.")
+            abstract: "Check the models and download what is missing or damaged from Hugging Face, \(ModelSet.size) in all.")
+        @Argument(
+            help: "An optional model instead: `parakeet`, for better text after group calls in English, \(size(ModelSet.parakeet.bytes)).")
+        var model: String?
         func run() async throws {
             try await Client.run {
-                var s: AgentStatus = try await Client.call("POST", "models/download")
+                var s: AgentStatus = try await Client.call("POST", "models/download", body: DownloadRequest(model: model))
                 var shown = -1
-                while s.work.models == .downloading {
+                while !s.work.downloading.isEmpty {
                     let now = Int((s.work.progress ?? 0) * 100)
                     if now != shown, s.work.recording == nil {
                         note("\(now)%")
@@ -322,6 +325,16 @@ struct Models: AsyncParsableCommand {
                 }
                 if let problem = s.work.problem { throw APIError(problem) }
                 print("Installed and checked")
+            }
+        }
+    }
+    struct Remove: AsyncParsableCommand {
+        static let configuration = CommandConfiguration(abstract: "Delete an optional model.")
+        @Argument(help: "`parakeet`.") var model: String
+        func run() async throws {
+            try await Client.run {
+                let _: AgentStatus = try await Client.call("DELETE", "models/\(Client.escaped(model))")
+                print("Removed")
             }
         }
     }

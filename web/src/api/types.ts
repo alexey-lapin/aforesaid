@@ -29,6 +29,8 @@ export interface RecordingFiles {
   files: { name: string; kind: 'original' | 'merged' | 'text' | 'other'; bytes: number }[]
   originals: SoundPlan
   merged: SoundPlan
+  /** Who wrote the newest transcript and why, in words. */
+  speech?: string
 }
 /** What happens to one kind of sound. The app decides, see SoundPlan in Sources/AforesaidCore. */
 export interface SoundPlan {
@@ -173,7 +175,17 @@ export interface Status {
   suspendedUntil?: string
   apps: { id: string; name: string; automatic: boolean; inCall: boolean; custom: boolean }[]
   recording?: Recording
-  work: { models: 'missing' | 'downloading' | 'ready'; recording?: string; progress?: number; queued: string[]; problem?: string }
+  work: {
+    models: 'missing' | 'downloading' | 'ready'
+    /** The IDs of the models that are being checked or downloaded. */
+    downloading: string[]
+    /** Only then there is a choice of who writes the text after a call. */
+    hasParakeet: boolean
+    recording?: string
+    progress?: number
+    queued: string[]
+    problem?: string
+  }
   problems: string[]
   /** Another number means that some recording was changed, added or deleted. */
   changes: number
@@ -182,6 +194,9 @@ export interface Status {
   liveRecording?: string
 }
 
+/** Which model writes down the others after a call. */
+export type SpeechChoice = 'automatic' | 'gigaam' | 'parakeet'
+
 /** Days until sound is deleted. 0 keeps it for good. */
 export interface Keeping {
   originals: number
@@ -189,6 +204,7 @@ export interface Keeping {
 }
 export interface Preferences {
   transcribe: boolean
+  speech: SpeechChoice
   /** Show the text while a call is being recorded. */
   live: boolean
   notifications: boolean
@@ -213,7 +229,7 @@ export interface Check {
 }
 
 export interface StorageUse {
-  models: { name: string; purpose: string; state: 'installed' | 'incomplete' | 'missing'; bytes: number; fullBytes: number }[]
+  models: { id: string; name: string; purpose: string; state: 'installed' | 'incomplete' | 'missing'; bytes: number; fullBytes: number; isOptional: boolean }[]
   modelsFolder: string
   recordings: number
   soundBytes: number

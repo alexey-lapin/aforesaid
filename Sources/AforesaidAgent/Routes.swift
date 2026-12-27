@@ -135,7 +135,10 @@ extension Server {
             case ("POST", ["v1", "page"]):
                 send(c, 200, PageLink(url: try pageLink().absoluteString))
             case ("POST", ["v1", "models", "download"]):
-                try controller.downloadModels()
+                try controller.downloadModels(r.body.isEmpty ? nil : JSON.decoder.decode(DownloadRequest.self, from: r.body).model)
+                send(c, 200, controller.status)
+            case ("DELETE", _) where parts.count == 3 && parts.starts(with: ["v1", "models"]):
+                try controller.removeModel(parts[2])
                 send(c, 200, controller.status)
             case (_, _) where parts.count > 2 && parts.starts(with: ["v1", "recordings"]):
                 try answerRecording(parts[2], Array(parts[3...]), r, c, key: key, request)
@@ -220,7 +223,7 @@ extension Server {
                 } catch { send(c, 409, APIError(error.localizedDescription)) }
             }
         case ("POST", ["transcribe"]):
-            try controller.jobs.add(id)
+            try controller.jobs.add(id, r.body.isEmpty ? nil : JSON.decoder.decode(TranscribeRequest.self, from: r.body).speech)
             send(c, 200, controller.status)
         case ("POST", ["cancel"]):
             controller.jobs.cancel(id) { result in

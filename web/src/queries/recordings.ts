@@ -1,6 +1,6 @@
 import { useQuery } from '@pinia/colada'
 import { toValue, type MaybeRefOrGetter } from 'vue'
-import type { LiveText, Recording, RecordingChange, RecordingFiles, Status, Transcript } from '../api/types'
+import type { LiveText, Recording, RecordingChange, RecordingFiles, SpeechChoice, Status, Transcript } from '../api/types'
 import { useAccessStore } from '../stores/access'
 import { useChange } from './change'
 import { keys } from './keys'
@@ -70,7 +70,9 @@ export const useAutomatic = () => useChange<boolean>((access, on) => access.ask(
 /** Names the recording, so that a late click never changes the next one. */
 export const useControl = () =>
   useChange<{ action: 'stop' | 'pause' | 'resume'; id: string }>((access, { action, id }) => access.ask('POST', action, { id }))
-export const useTranscribe = () => useChange<string>((access, id) => access.ask('POST', `${path(id)}/transcribe`))
+/** `speech` only counts for this time. Without it, the settings decide. */
+export const useTranscribe = () => 
+  useChange<{ id: string; speech?: SpeechChoice }>((access, { id, speech }) => access.ask('POST', `${path(id)}/transcribe`, { speech }))
 export const useCancelTranscript = () => useChange<string>((access, id) => access.ask('POST', `${path(id)}/cancel`))
 export const useChangeRecording = () =>
   useChange<{ id: string; change: RecordingChange }>((access, { id, change }) => access.ask('POST', path(id), change), keys.files)

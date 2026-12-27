@@ -96,15 +96,42 @@ test('shows what failed, tries it again, and checks recording only when asked', 
   await page.screenshot({ path: 'test-results/status.png' })
 })
 
-test('shows what takes up space, and where', async ({ page, app }) => {
-  await page.getByRole('link', { name: 'Status' }).click()
+test('shows which model does what, and gets the optional one', async ({ page, app }) => {
+  await page.getByRole('link', { name: 'Settings' }).click()
   await expect(page.getByText('GigaAM v4, 486 MB')).toBeVisible()
   await expect(page.getByText('Not installed')).toBeVisible()
   await expect(page.getByRole('button', { name: 'Download 200 MB' })).toBeVisible()
   await expect(page.getByText('/Users/x/Library/Application Support/Aforesaid/models')).toBeVisible()
   await page.getByRole('button', { name: 'Show the models in Finder' }).click()
   await expect.poll(() => app.sent).toEqual({ folder: 'models' })
-  await page.screenshot({ path: 'test-results/storage.png', fullPage: true })
+  const choice = page.getByRole('combobox', { name: 'Text after a call' })
+  await choice.click()
+  await expect(page.getByRole('option', { name: 'Parakeet Ultra' })).toBeDisabled()
+  await page.keyboard.press('Escape')
+  await page.getByRole('button', { name: 'Download Parakeet Ultra' }).click()
+  await expect(page.getByText('Downloading, 40%')).toBeVisible()
+  expect(app.sent).toEqual({ model: 'parakeet' })
+  app.status = { ...app.status, work: { ...app.status.work, downloading: [], hasParakeet: true } }
+  await expect(page.getByRole('button', { name: 'Remove Parakeet Ultra' })).toBeVisible()
+  await page.screenshot({ path: 'test-results/models.png', fullPage: true })
+  await choice.click()
+  await page.getByRole('option', { name: 'Parakeet Ultra' }).click()
+  await expect(choice).toHaveText('Parakeet Ultra')
+  expect(app.sent).toEqual({ speech: 'parakeet' })
+  await page.getByRole('button', { name: 'Remove Parakeet Ultra' }).click()
+  await expect(page.getByRole('button', { name: 'Download Parakeet Ultra' })).toBeVisible()
+})
+
+test('makes a transcript again with a chosen model, and says who wrote it', async ({ page, app }) => {
+  app.status = { ...app.status, work: { ...app.status.work, hasParakeet: true } }
+  await page.reload()
+  await page.getByRole('link', { name: /Teams call/ }).click()
+  await page.getByRole('tab', { name: 'Info' }).click()
+  await expect(page.getByText('Parakeet Ultra, because several people spoke')).toBeVisible()
+  await page.getByRole('button', { name: 'More' }).click()
+  await page.getByRole('menuitem', { name: 'Make transcript again' }).click()
+  await page.getByRole('menuitem', { name: 'GigaAM v4' }).click()
+  await expect.poll(() => app.sent).toEqual({ speech: 'gigaam' })
 })
 
 test('still shows the transcript when the sound is deleted', async ({ page, app }) => {

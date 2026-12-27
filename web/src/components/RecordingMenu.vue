@@ -2,10 +2,12 @@
 import type { DropdownMenuItem } from '@nuxt/ui'
 import { computed, shallowRef } from 'vue'
 import type { Recording } from '../api/types'
+import { SPEECH } from '../lib/speech'
 import { useCancelTranscript, useTranscribe } from '../queries/recordings'
 import { useShowFolder } from '../queries/settings'
 
-const { recording, busy } = defineProps<{ recording: Recording; busy: boolean }>()
+/** `canChoose`: there is more than one model for the text. */
+const { recording, busy, canChoose } = defineProps<{ recording: Recording; busy: boolean; canChoose: boolean }>()
 const emit = defineEmits<{ delete: [] }>()
 
 const asking = shallowRef(false)
@@ -21,7 +23,12 @@ const items = computed<DropdownMenuItem[][]>(() => [
   recording.state === 'recording' || recording.audioDeletedAt || recording.originalsDeletedAt ? [] : [
     busy
       ? { label: 'Cancel transcript', icon: 'i-lucide-x', onSelect: () => cancel(recording.id) }
-      : { label: recording.transcript?.revision ? 'Make transcript again' : 'Make transcript', icon: 'i-lucide-text', onSelect: () => transcribe(recording.id) }
+      : {
+          label: recording.transcript?.revision ? 'Make transcript again' : 'Make transcript', icon: 'i-lucide-text',
+          ...(canChoose
+            ? { children: SPEECH.map(({ value, label }) => ({ label, onSelect: () => transcribe({ id: recording.id, speech: value }) })) }
+            : { onSelect: () => transcribe({ id: recording.id }) })
+        }
   ],
   recording.state === 'recording' ? [] : [{ label: 'Delete…', icon: 'i-lucide-trash-2', color: 'error', onSelect: () => { asking.value = true } }]
 ])

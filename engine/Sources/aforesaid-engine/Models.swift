@@ -8,26 +8,24 @@ struct Models {
     let folder: URL
 
     /// Checks every file and gets the missing or damaged ones. A file appears in its place only after it was checked.
-    func download(_ progress: @escaping @Sendable (Double) -> Void) async throws {
-        let files = ModelFile.all + ModelFile.liveSpeakers + ModelFile.voices
-        let total = Double(files.reduce(0) { $0 + $1.bytes })
+    func download(_ sets: [ModelSet], _ progress: @escaping @Sendable (Double) -> Void) async throws {
+        let total = Double(sets.reduce(0) { $0 + $1.bytes })
         var done = 0.0
-        for file in files {
-            if (try? file.check(in: folder)) == nil {
-                let before = done
-                let temporary = try await fetch(file.source) { progress((before + Double($0)) / total) }
+        for (set, file) in sets.flatMap({ set in set.files.map { (set, $0) } }) {
+            if (try? set.check(file, in: folder)) == nil {
+                let before = done, target = set.place(file, in: folder)
+                let temporary = try await fetch(set.source(file)) { progress((before + Double($0)) / total) }
                 defer { try? FileManager.default.removeItem(at: temporary) }
                 guard try ModelFile.hash(temporary) == file.sha256 else {
-                    throw StorageError("The download of \(file.path) is damaged. Try again.")
+                    throw StorageError("The download of \(set.name) is damaged. Try again.")
                 }
-                let target = folder.appendingPathComponent(file.path)
                 try FileManager.default.createDirectory(at: target.deletingLastPathComponent(), withIntermediateDirectories: true)
                 // Next to its place first, so that replacing it is one step.
                 let staged = target.appendingPathExtension("new")
                 try? FileManager.default.removeItem(at: staged)
                 try FileManager.default.moveItem(at: temporary, to: staged)
                 guard rename(staged.path, target.path) == 0 else {
-                    throw StorageError("\(file.path) could not be replaced: \(String(cString: strerror(errno)))")
+                    throw StorageError("\(target.lastPathComponent) could not be replaced: \(String(cString: strerror(errno)))")
                 }
             }
             done += Double(file.bytes)
@@ -60,16 +58,23 @@ struct Models {
     }
 
     func loadSpeech() async throws -> Transcriber {
-        for file in ModelFile.all where file.path.hasPrefix(ModelFile.speechFolder) { try file.check(in: folder) }
+        try ModelSet.gigaam.check(in: folder)
         return try await Transcriber(model: .v4RNNT, store: ModelStore(directory: folder.appendingPathComponent("gigaam")))
     }
 
+    func loadParakeet() async throws -> AsrManager {
+        try ModelSet.parakeet.check(in: folder)
+        let manager = AsrManager()
+        try await manager.loadModels(AsrModels.loadLocal(from: folder.appendingPathComponent(ModelSet.parakeet.folder), version: .ultra))
+        return manager
+    }
+
     func loadSpeakers(live: Bool = false) async throws -> Nemotron3Diarizer {
-        let files = ModelFile.all.filter { $0.path.hasPrefix(ModelFile.speakerFolder) && !(live && $0.path.contains(".mlmodelc/")) }
-        for file in files + (live ? ModelFile.liveSpeakers : []) { try file.check(in: folder) }
-        let config = Nemotron3Config.preset(named: live ? "fast" : "fast128")!
+        let config = Nemotron3Config.preset(named: live ? "fast" : "fast128")!, set = live ? ModelSet.liveSpeakers : .speakers
+        // One small file of the first set is for both.
+        for file in ModelSet.speakers.files where !file.path.contains("/") { try ModelSet.speakers.check(file, in: folder) }
+        try set.check(in: folder)
         return Nemotron3Diarizer(
-            config: config,
-            models: try await Nemotron3Models.load(config: config, directory: folder.appendingPathComponent(ModelFile.speakerFolder)))
+            config: config, models: try await Nemotron3Models.load(config: config, directory: folder.appendingPathComponent(set.folder)))
     }
 }

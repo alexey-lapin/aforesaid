@@ -197,7 +197,7 @@ detection run on Core ML through FluidAudio (Apache-2.0). Translation uses Apple
 | Live text | GigaAM v4, re-reading the current sentence about every 0.8 s, one per track | done: every live mode lost speech at language changes |
 | Live speakers | Nemotron 3 Diarization, `fast` (about 1 s, up to 8 people), remote track only | done: `low` is no better, LS-EEND worse |
 | Voices across meetings | WeSpeaker embeddings on clean single-speaker speech | done: CAM++ named a stranger in 4 of 16 tries, WeSpeaker in none |
-| Final text | GigaAM v4 (470 MB) on the whole recording | done: GigaAM Multilingual v2 is about as good at three times the size; Parakeet Ultra is the fallback without MLX. Open: Parakeet for English-only meetings, see [transcripts.md](docs/transcripts.md) |
+| Final text | GigaAM v4 (470 MB) on the whole recording | done: GigaAM Multilingual v2 is about as good at three times the size; Parakeet Ultra (632 MB) is optional, for the others in group calls in English, see [transcripts.md](docs/transcripts.md#which-model-writes-the-others) |
 | Final speakers | Nemotron 3 `fast128` | done: VBx is worse on people talking alone and on lines |
 | Echo removal | LocalVQE, only on speakers and only with a complete playback reference | off |
 | Translation | Apple TranslationSession, per finished sentence, redone on the final text | none |

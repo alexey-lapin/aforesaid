@@ -15,6 +15,7 @@ final class Jobs {
         enum Intent { case finish, again, cancel }
         var run: (any EngineRun)?
         var recording: String?  // nil while checking or downloading models
+        var sets: [String] = []
         var job: String
         /// The unfinished transcript. A download has none.
         var output: URL?
@@ -35,7 +36,10 @@ final class Jobs {
     private var queue: [String] = []
     private(set) var downloadProblem: String?
     var onTranscript: (_ recording: String) -> Void = { _ in }
-    private var wantsDownload = false
+    /// The model sets to check or download next.
+    private var wanted: Set<String> = []
+    var choice: () -> SpeechChoice = { .automatic }
+    var liveLines: (_ recording: String) -> [Transcript.Line] = { _ in [] }
     private var quitting = false
     private let background = DispatchQueue(label: "aforesaid.jobs", qos: .utility)
 
@@ -52,9 +56,11 @@ final class Jobs {
     // MARK: State
 
     var status: AgentStatus.Work {
-        let downloading = wantsDownload || running != nil && running!.recording == nil
+        let downloading = wanted.union(running?.sets ?? [])
         return .init(
-            models: downloading ? .downloading : store.hasModels ? .ready : .missing,
+            // An optional one keeps nothing waiting that works without it.
+            models: ModelSet.standard.contains { downloading.contains($0.id) } ? .downloading : store.hasModels ? .ready : .missing,
+            downloading: downloading.sorted(), hasParakeet: ModelSet.parakeet.isInstalled(in: store.models),
             recording: running?.recording, progress: running?.last.progress, queued: queue, problem: downloadProblem)
     }
 
@@ -90,17 +96,45 @@ final class Jobs {
         run()
     }
 
-    func add(_ id: String) throws {
+    /// Without a choice, one that failed is tried again as it was.
+    func add(_ id: String, _ choice: SpeechChoice? = nil) throws {
         var m = try exact(id)
         guard running?.recording != id else { throw APIError("\(id) is being transcribed right now.") }
         guard m.state != .recording else { throw APIError("\(id) is still being recorded.") }
         guard m.originalsDeletedAt == nil else {
             throw APIError("The original sound of \(id) was deleted, so no new transcript can be made.")
         }
-        m.transcript = .init(state: .queued, revision: m.transcript?.revision)
+        let choice = choice ?? (m.transcript?.state == .failed ? m.transcript?.choice : nil)
+        if choice?.model == .parakeet { try checkParakeet() }
+        m.transcript = .init(state: .queued, revision: m.transcript?.revision, choice: choice)
         try store.save(m)
         queued(m)
         onChange()
+    }
+
+    private func checkParakeet() throws {
+        guard ModelSet.parakeet.isInstalled(in: store.models) else {
+            throw APIError("\(ModelSet.parakeet.name) is not installed. You can download it in Settings.")
+        }
+    }
+
+    /// Decided as late as possible, because the live text may only just have been finished. What was decided stays, unless the model
+    /// has gone since.
+    private func decide(_ m: Recording) throws -> SpeechDecision {
+        if let old = m.transcript?.speech, old.others.files.isInstalled(in: store.models) { return old }
+        let new = (m.transcript?.choice ?? choice())
+            .decide(live: liveLines(m.id), isParakeetInstalled: ModelSet.parakeet.isInstalled(in: store.models))
+        if new.others == .parakeet { try checkParakeet() }
+        return new
+    }
+
+    /// Whether something waits for this optional model or uses it right now.
+    func needs(_ set: ModelSet) -> Bool {
+        if wanted.contains(set.id) || running?.sets.contains(set.id) == true { return true }
+        return (queue + [running?.recording].compactMap(\.self)).contains {
+            let t = (try? store.find($0))?.transcript
+            return t?.choice?.model?.files.id == set.id || t?.speech?.others.files.id == set.id
+        }
     }
 
     /// `latest` could mean another recording by the time it is carried out.
@@ -134,11 +168,10 @@ final class Jobs {
     }
 
     /// Also checks and repairs models that are already there.
-    func download() throws {
+    func download(_ sets: [String]) throws {
         guard launchEngine != nil else { throw APIError("This build of Aforesaid cannot make transcripts.") }
         downloadProblem = nil
-        guard running == nil || running!.recording != nil else { return }
-        wantsDownload = true
+        wanted.formUnion(Set(sets).subtracting(running?.sets ?? []))
         run()
         onChange()
     }
@@ -167,17 +200,20 @@ final class Jobs {
     /// Starts the next piece of work if there is any and nothing speaks against it.
     func run() {
         guard running == nil, !quitting, let launchEngine else { return }
-        if wantsDownload {
-            wantsDownload = false
-            return launch(launchEngine, nil, EngineRequest(work: .download, models: store.models), UUID().uuidString, nil)
+        if !wanted.isEmpty {
+            let sets = wanted.sorted()
+            wanted = []
+            return launch(launchEngine, nil, EngineRequest(work: .download, models: store.models, sets: sets), UUID().uuidString, nil)
         }
         guard mayRun(), !queue.isEmpty, store.hasModels else { return }
         let id = queue.removeFirst(), job = UUID().uuidString, output = store.work.appendingPathComponent(job + ".json")
         do {
             try FileManager.default.createDirectory(
                 at: store.work, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+            let speech = try decide(try store.find(id))
             try change(id) {
                 $0.state = .running
+                $0.speech = speech
                 $0.job = job
                 $0.problem = nil
             }
@@ -185,7 +221,7 @@ final class Jobs {
             let request = EngineRequest(
                 work: .transcribe, models: store.models, folder: store.folder(id), output: output, voices: Running.voices(output),
                 recording: id,
-                revision: (store.transcripts(id).last ?? 0) + 1, job: job, incomplete: m.incomplete)
+                revision: (store.transcripts(id).last ?? 0) + 1, job: job, incomplete: m.incomplete, speech: speech)
             launch(launchEngine, id, request, job, output)
         } catch {
             note(id) {
@@ -196,7 +232,7 @@ final class Jobs {
     }
 
     private func launch(_ start: EngineLaunch, _ recording: String?, _ request: EngineRequest, _ job: String, _ output: URL?) {
-        running = Running(recording: recording, job: job, output: output, lastSign: clock())
+        running = Running(recording: recording, sets: request.sets ?? [], job: job, output: output, lastSign: clock())
         Log.transcripts.info("Engine starts: \(request.work.rawValue, privacy: .public)")
         do { running!.run = try start(request) { [weak self] in self?.heard($0, job) } } catch {
             running!.last.error = "The transcription program could not be started: \(error.localizedDescription)"
@@ -238,7 +274,12 @@ final class Jobs {
             r.isWritten ? nil : r.last.error ?? (r.last.done == true && code == 0 ? nil : "The transcription program stopped unexpectedly.")
         guard let id = r.recording else {
             downloadProblem = problem
-            if problem == nil { notify("Ready to transcribe", "The speech models are installed.") }
+            if problem == nil {
+                let names = ModelSet.all.filter { $0.isOptional && r.sets.contains($0.id) }.map(\.name)
+                notify(
+                    "Ready to transcribe",
+                    names.isEmpty ? "The speech models are installed." : "\(names.joined(separator: ", ")) is installed.")
+            }
             return end()
         }
         guard r.intent == .finish else { return end() }

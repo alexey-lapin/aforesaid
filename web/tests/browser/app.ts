@@ -41,9 +41,9 @@ export class FakeApp {
     { id: 'long', title: 'Teams call', app: 'teams', startedAt: '2026-03-02T09:00:00Z', endedAt: '2026-03-02T10:00:00Z', timeZone: 'Europe/Berlin', state: 'recorded', warnings: [], transcript: { state: 'done', revision: 1 } },
     { id: 'none', title: 'FaceTime call', app: 'facetime', startedAt: '2026-03-01T15:00:00Z', endedAt: '2026-03-01T15:05:00Z', timeZone: 'Europe/Berlin', state: 'recorded', warnings: [], transcript: { state: 'failed', problem: 'The speech models are missing.' } }
   ]
-  status: Status = { state: 'waiting', automatic: true, apps: [{ id: 'teams', name: 'Teams', automatic: true, inCall: false, custom: false }], work: { models: 'ready', queued: [] }, problems: [], changes: 1, live: 'off' }
+  status: Status = { state: 'waiting', automatic: true, apps: [{ id: 'teams', name: 'Teams', automatic: true, inCall: false, custom: false }], work: { models: 'ready', downloading: [], hasParakeet: false, queued: [] }, problems: [], changes: 1, live: 'off' }
   transcript: Transcript = { recording: 'long', revision: 1, duration: 3600, partial: false, warnings: [], lines: talk() }
-  preferences: Preferences = { transcribe: true, live: true, notifications: true, keeping: { originals: 7, merged: 90 }, openAtLogin: false, summary: { automatic: false } }
+  preferences: Preferences = { transcribe: true, speech: 'automatic', live: true, notifications: true, keeping: { originals: 7, merged: 90 }, openAtLogin: false, summary: { automatic: false } }
   summary: Summary | null = null
   /** What the user answers when the app asks about a new command. */
   approves = true
@@ -128,8 +128,9 @@ export class FakeApp {
         return this.set(this.sent as Partial<Preferences>).then(() => json(200, this.preferences))
       case 'GET storage': return json(200, {
         models: [
-          { name: 'GigaAM v4', purpose: 'Speech to text', state: 'installed', bytes: 486273806, fullBytes: 486273806 },
-          { name: 'Nemotron 3', purpose: 'Who is speaking', state: 'missing', bytes: 0, fullBytes: 200000000 }
+          { id: 'gigaam', name: 'GigaAM v4', purpose: 'Text during and after a call', state: 'installed', bytes: 486273806, fullBytes: 486273806, isOptional: false },
+          { id: 'speakers', name: 'Nemotron 3', purpose: 'Who is speaking', state: 'missing', bytes: 0, fullBytes: 200000000, isOptional: false },
+          { id: 'parakeet', name: 'Parakeet Ultra', purpose: 'Text after group calls in English', state: this.status.work.hasParakeet ? 'installed' : 'missing', bytes: this.status.work.hasParakeet ? 631000000 : 0, fullBytes: 631000000, isOptional: true }
         ],
         modelsFolder: '/Users/x/Library/Application Support/Aforesaid/models', recordings: 2, soundBytes: 700000000, textBytes: 90000,
         recordingsFolder: '/Users/x/Library/Application Support/Aforesaid/recordings', freeBytes: 184000000000
@@ -179,6 +180,15 @@ export class FakeApp {
         this.people = this.people.filter((p) => p.id !== 'x')
         return json(200, this.people)
       case 'POST check': return json(200, [{ name: 'Microphone', ok: true, detail: 'Allowed.' }, { name: 'Disk space', ok: false, detail: '1 GB free.' }])
+      case 'POST models/download':
+        this.status = { ...this.status, work: { ...this.status.work, downloading: ['parakeet'], progress: 0.4 } }
+        return json(200, this.status)
+      case 'DELETE models/parakeet':
+        this.status = { ...this.status, work: { ...this.status.work, hasParakeet: false } }
+        return json(200, this.status)
+      case 'POST recordings/long/transcribe':
+        this.status = { ...this.status, work: { ...this.status.work, queued: ['long'] } }
+        return json(200, this.status)
       case 'POST recordings/none/transcribe':
         this.status = { ...this.status, work: { ...this.status.work, queued: ['none'] } }
         return json(200, this.status)
@@ -207,6 +217,7 @@ export class FakeApp {
         const r = this.recordings.find((r) => r.id === 'long')!
         return json(200, {
           folder: '/Users/x/Library/Application Support/Aforesaid/recordings/long',
+          speech: 'Parakeet Ultra, because several people spoke mostly English in the live text',
           files: [
             { name: 'merged.m4a', kind: 'merged', bytes: 43_200_000 }, { name: 'mic-01.caf', kind: 'original', bytes: 345_600_000 },
             { name: 'recording.json', kind: 'text', bytes: 640 }, { name: 'remote-01.caf', kind: 'original', bytes: 345_600_000 }

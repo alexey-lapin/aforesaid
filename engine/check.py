@@ -1,7 +1,7 @@
 """Transcribes a made-up meeting built from the public test recordings and checks text, times and speakers.
 
 The others are five minutes of an AMI meeting. The track changes its format halfway, and ten seconds are missing.
-You are a few Russian podcast clips. Usage: python3 -I check.py MODELS_DIR [--live]   (needs bench/data, ffmpeg and engine/build.sh)
+You are a few Russian podcast clips. Usage: python3 -I check.py MODELS_DIR [--live | --parakeet]   (needs bench/data, ffmpeg and engine/build.sh)
 """
 import itertools, json, os, re, shutil, subprocess, sys, tempfile, time, zipfile
 import xml.etree.ElementTree as ET
@@ -55,7 +55,7 @@ def main():
             return
         live = "--live" in sys.argv  # the text during the call instead of the one after it
         request = {"work": "live" if live else "transcribe", "replay": live, "models": "file://" + models, "folder": "file://" + d, "output": f"file://{d}/out.json",
-                   "recording": "check", "revision": 1, "job": "check"}
+                   "recording": "check", "revision": 1, "job": "check", "speech": {"others": "parakeet" if "--parakeet" in sys.argv else "gigaam", "why": "chosen"}}
         t = time.time()
         p = subprocess.Popen([f"{here}/out/aforesaid-engine"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, cwd="/", text=True)
         p.stdin.write(json.dumps(request) + "\n"); p.stdin.flush()

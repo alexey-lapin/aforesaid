@@ -99,6 +99,10 @@ private func end(_ at: Double) -> String { #"{"type":"end","at":\#(at)}"# }
             turns: [.init(1, 0, 0.5), .init(2, 9.7, 11), .init(1, 10, 11)])
         #expect(l.map(\.speaker) == ["s1", "s2"])
     }
+    @Test func aWordJustOutsideATurnBelongsToIt() {
+        let l = LineBuilder.lines(mic: [], remote: [TimedWord("Yep.", 2.3, 2.5), TimedWord("Hm.", 5, 5.2)], turns: [.init(1, 0, 2)])
+        #expect(l.map(\.speaker) == ["s1", nil])
+    }
     @Test func wordsWithoutASpeakerAreKept() {
         let l = LineBuilder.lines(mic: [], remote: words("lost words", from: 10), turns: [.init(1, 0, 2)])
         #expect(l.count == 1 && l[0].speaker == nil && l[0].text == "lost words")

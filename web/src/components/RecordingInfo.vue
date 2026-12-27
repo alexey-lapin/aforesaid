@@ -55,6 +55,9 @@ const when = computed(() => {
           />
         </SettingRow>
       </PageSection>
+      <PageSection v-if="info?.speech" title="Transcript">
+        <SettingRow title="The others were written by" :description="info.speech" />
+      </PageSection>
       <PageSection title="Recording">
         <SettingRow title="Time" :description="when" />
         <SettingRow v-if="info" title="Folder" :description="info.folder">

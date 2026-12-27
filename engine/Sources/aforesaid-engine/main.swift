@@ -18,20 +18,41 @@ func readTimeline(_ folder: URL) throws -> Timeline {
     }
 }
 
-func words(_ track: String, _ timeline: Timeline, _ folder: URL, _ speech: Transcriber, _ progress: @escaping @Sendable (Double) -> Void)
+/// Turns 16 kHz sound into words, with times from its beginning.
+typealias Reader = (_ samples: [Float], _ progress: @escaping @Sendable (Double) -> Void) async throws -> [TimedWord]
+
+func reader(_ model: SpeechModel, _ models: Models) async throws -> Reader {
+    switch model {
+    case .gigaam:
+        let gigaam = try await models.loadSpeech()
+        return { samples, progress in
+            // Always look for speech first. Without that, short recordings would be read whole, silence included.
+            try await gigaam.transcribe(
+                samples: samples, sampleRate: 16000, segmentation: .voiceActivity(minimumPauseDuration: .milliseconds(300))
+            ) { progress($0.fractionCompleted) }.words.map { TimedWord($0.text, $0.start, $0.end) }
+        }
+    case .parakeet:
+        let parakeet = try await models.loadParakeet()
+        return { samples, progress in
+            var state = TdtDecoderState.make()
+            let steps = await parakeet.transcriptionProgressStream
+            let watching = Task { for try await step in steps { progress(step) } }
+            defer { watching.cancel() }
+            let result = try await parakeet.transcribe(samples, decoderState: &state)
+            return buildWordTimings(from: result.tokenTimings ?? []).map { TimedWord($0.word, $0.startTime, $0.endTime) }
+        }
+    }
+}
+
+func words(_ track: String, _ timeline: Timeline, _ folder: URL, _ read: Reader, _ progress: @escaping @Sendable (Double) -> Void)
     async throws -> [TimedWord]
 {
     let pieces = Piece.split(timeline.stretches(track)), total = pieces.reduce(0) { $0 + $1.end - $1.start }
     var out: [TimedWord] = [], done = 0.0
     for piece in pieces {
-        let samples = try render(piece, from: folder), before = done, length = piece.end - piece.start
-        // Always look for speech first. Without that, short recordings would be read whole, silence included.
-        let t = try await speech.transcribe(
-            samples: samples, sampleRate: 16000, segmentation: .voiceActivity(minimumPauseDuration: .milliseconds(300))
-        ) {
-            progress((before + $0.fractionCompleted * length) / total)
-        }
-        out += t.words.map { TimedWord($0.text, piece.start + $0.start, piece.start + $0.end) }
+        let before = done, length = piece.end - piece.start
+        out += try await read(try render(piece, from: folder)) { progress((before + $0 * length) / total) }
+            .map { TimedWord($0.text, piece.start + $0.start, piece.start + $0.end) }
         done += length
     }
     // Words cannot come from a hole in the recording.
@@ -67,7 +88,8 @@ func turns(_ timeline: Timeline, _ folder: URL, _ diarizer: Nemotron3Diarizer, _
 }
 
 func transcribe(_ r: EngineRequest) async throws {
-    guard let folder = r.folder, let output = r.output, let recording = r.recording, let revision = r.revision, let job = r.job
+    guard let folder = r.folder, let output = r.output, let recording = r.recording, let revision = r.revision, let job = r.job,
+        let speech = r.speech
     else { throw StorageError("The request is incomplete.") }
     let timeline = try readTimeline(folder)
     let models = Models(folder: r.models)
@@ -84,9 +106,10 @@ func transcribe(_ r: EngineRequest) async throws {
     if timeline.spans.isEmpty {
         warnings.append("There is no audio.")
     } else {
-        let speech = try await models.loadSpeech()
-        mic = try await words("mic", timeline, folder, speech) { say(.init(progress: $0 * 0.45)) }
-        remote = try await words("remote", timeline, folder, speech) { say(.init(progress: 0.45 + $0 * 0.45)) }
+        let gigaam = try await reader(.gigaam, models)
+        mic = try await words("mic", timeline, folder, gigaam) { say(.init(progress: $0 * 0.45)) }
+        let others = speech.others == .gigaam ? gigaam : try await reader(speech.others, models)
+        remote = try await words("remote", timeline, folder, others) { say(.init(progress: 0.45 + $0 * 0.45)) }
         if !remote.isEmpty {
             // Text without names is still useful, so a failure here does not fail the transcript.
             do { who = try turns(timeline, folder, try await models.loadSpeakers()) { say(.init(progress: 0.9 + $0 * 0.09)) } } catch {
@@ -95,8 +118,10 @@ func transcribe(_ r: EngineRequest) async throws {
         }
     }
     if Set(who.map(\.speaker)).count >= 8 { warnings.append("There may be more than eight speakers. Some could share one number.") }
+    let used = [ModelSet.gigaam] + (speech.others == .gigaam ? [] : [speech.others.files]) + [.speakers]
     let t = Transcript(
-        recording: recording, revision: revision, job: job, models: ModelFile.set, createdAt: Date(), duration: timeline.end,
+        recording: recording, revision: revision, job: job, models: used.map(\.version).joined(separator: " "), speech: speech,
+        createdAt: Date(), duration: timeline.end,
         partial: incomplete, warnings: warnings, lines: LineBuilder.lines(mic: mic, remote: remote, turns: who))
     try JSON.encoder.encode(t).write(to: output, options: .atomic)
     say(.init(written: true))
@@ -104,7 +129,8 @@ func transcribe(_ r: EngineRequest) async throws {
     // Without this only the suggestions for names are missing, so it is no reason to warn in the transcript.
     do {
         let voices = try await voices(who, LineBuilder.numbers(remote: remote, turns: who), timeline, folder, models)
-        try JSON.encoder.encode(Voices(revision: revision, model: ModelFile.voiceSet, voices: voices)).write(to: file, options: .atomic)
+        try JSON.encoder.encode(Voices(revision: revision, model: ModelSet.voices.version, voices: voices)).write(
+            to: file, options: .atomic)
     } catch { FileHandle.standardError.write(Data("No voices: \(type(of: error))\n".utf8)) }
 }
 
@@ -132,7 +158,9 @@ do {
     guard let graphics else { throw StorageError("mlx.metallib is missing from the app.") }
     GPU.metallib = graphics
     switch request.work {
-    case .download: try await Models(folder: request.models).download { say(.init(progress: $0)) }
+    case .download:
+        let sets = ModelSet.all.filter { request.sets?.contains($0.id) == true }
+        try await Models(folder: request.models).download(sets) { say(.init(progress: $0)) }
     case .transcribe: try await transcribe(request)
     case .live: try await live(request)
     }

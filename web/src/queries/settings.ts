@@ -29,7 +29,10 @@ export function useStorage() {
 type Folder = { folder: 'models' | 'recordings' } | { folder: 'recording'; id: string }
 export const useShowFolder = () => useChange<Folder>((access, folder) => access.ask('POST', 'show', folder))
 
-export const useDownloadModels = () => useChange((access) => access.ask('POST', 'models/download'))
+/** With an ID, only this optional model. */
+export const useDownloadModels = () =>
+  useChange<string | undefined>((access, model) => access.ask('POST', 'models/download', { model }), keys.storage)
+export const useRemoveModel = () => useChange<string>((access, id) => access.ask('DELETE', `models/${encodeURIComponent(id)}`), keys.storage)
 /** Plays a silent sound and may make macOS ask for a permission, so it only runs when the user wants it. */
 export function useCheck() {
   const access = useAccessStore()

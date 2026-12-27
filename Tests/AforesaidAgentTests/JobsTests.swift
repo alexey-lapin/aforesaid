@@ -149,7 +149,7 @@ import Testing
         try FileManager.default.createDirectory(at: d.store.work, withIntermediateDirectories: true)
         try Data("x".utf8).write(to: other)
         defer { #expect(FileManager.default.fileExists(atPath: other.path)) }
-        try d.controller.jobs.download()
+        try d.controller.downloadModels()
         #expect(d.engines[0].request.work == .download)
         #expect(d.controller.status.work.models == .downloading)
         d.engines[0].say(.init(error: "No network"))

@@ -141,12 +141,13 @@ struct Transcribe: AsyncParsableCommand {
     static let configuration = CommandConfiguration(abstract: "Make a new transcript of a recording. Older ones are kept.")
     @Argument var recording = "latest"
     @Flag(help: "Stop making it instead.") var cancel = false
+    @Option(help: "Who writes down the others this time. Without it, the settings decide.") var speech: SpeechChoice?
     func run() async throws {
         try await Client.run {
             let m = try Client.store.find(recording)
-            let path =
-                "recordings/\(Client.escaped(m.id))/\(cancel ? "cancel" : "transcribe")"
-            describe(try await Client.call("POST", path))
+            let path = "recordings/\(Client.escaped(m.id))/"
+            if cancel { return describe(try await Client.call("POST", path + "cancel")) }
+            describe(try await Client.call("POST", path + "transcribe", body: TranscribeRequest(speech: speech)))
         }
     }
 }

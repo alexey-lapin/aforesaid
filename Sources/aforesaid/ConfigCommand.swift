@@ -2,12 +2,19 @@ import AforesaidCore
 import ArgumentParser
 import Foundation
 
+extension SpeechChoice: ExpressibleByArgument {}
+
 struct Config: AsyncParsableCommand {
     enum Switch: String, ExpressibleByArgument, CaseIterable { case on, off }
     static let configuration = CommandConfiguration(
         abstract: "Show or change the settings.",
         discussion: "Only what you name is changed. Which calls are recorded is set with `aforesaid auto` and `aforesaid apps`.")
     @Option(help: "Make a transcript after every recording.") var transcribe: Switch?
+    @Option(
+        help:
+            "Which model writes the others after a call. `automatic` takes Parakeet for groups that speak mostly English, if it is installed."
+    )
+    var speech: SpeechChoice?
     @Option(help: "Show the text while a call is being recorded.") var live: Switch?
     @Option(help: "Translate new recordings into this language, such as `ru`, or `off`.") var translate: String?
     @Option(help: "The command that writes summaries, or `off`. It reads instructions and transcript from its input and prints Markdown.")
@@ -52,18 +59,21 @@ struct Config: AsyncParsableCommand {
                     originals: keepOriginals?.days ?? now.keeping.originals, merged: keepMerged?.days ?? now.keeping.merged)
             }
             var request = PreferencesRequest(
-                transcribe: transcribe.map { $0 == .on }, live: live.map { $0 == .on }, notifications: notifications.map { $0 == .on },
+                transcribe: transcribe.map { $0 == .on }, speech: speech, live: live.map { $0 == .on },
+                notifications: notifications.map { $0 == .on },
                 translateTo: try await translateTo(), summary: summaryChange, keeping: keeping,
                 openAtLogin: login.map { $0 == .on })
             request.keepingBefore = before
             let changes =
-                transcribe != nil || live != nil || notifications != nil || translate != nil || summaryChange != nil || keeping != nil
+                transcribe != nil || speech != nil || live != nil || notifications != nil || translate != nil || summaryChange != nil
+                || keeping != nil
                 || login != nil
             let p: Preferences =
                 changes ? try await Client.call("POST", "settings", body: request) : try await Client.call("GET", "settings")
             if output.json { return try printJSON(p) }
             func word(_ on: Bool) -> String { on ? "on" : "off" }
             print("transcribe     \(word(p.transcribe))")
+            print("speech         \(p.speech.rawValue)")
             print("live           \(word(p.live))")
             print("translate      \(p.translateTo ?? "off")")
             print("summary        \(p.summary.command == nil ? "off" : p.summary.automatic ? "after every transcript" : "when asked")")

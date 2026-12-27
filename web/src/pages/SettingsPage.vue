@@ -4,6 +4,7 @@ import KeepSoundSetting from '../components/KeepSoundSetting.vue'
 import LanguageSelect from '../components/LanguageSelect.vue'
 import PageSection from '../components/PageSection.vue'
 import SettingRow from '../components/SettingRow.vue'
+import SpeechModels from '../components/SpeechModels.vue'
 import SummarySetting from '../components/SummarySetting.vue'
 import { useStatus } from '../queries/recordings'
 import { usePreferences, useSetPreferences } from '../queries/settings'
@@ -32,6 +33,7 @@ const { mutate: set } = useSetPreferences()
               <LanguageSelect :language="preferences.translateTo" label="Translate new recordings" @change="set({ translateTo: $event })" />
             </SettingRow>
           </PageSection>
+          <SpeechModels v-if="status" :work="status.work" :speech="preferences.speech" @choose="set({ speech: $event })" />
           <SummarySetting :summary="preferences.summary" />
           <PageSection title="Keeping sound" description="Transcripts always stay. Sound without a complete transcript is never deleted.">
             <KeepSoundSetting

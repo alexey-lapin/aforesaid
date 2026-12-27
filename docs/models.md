@@ -58,7 +58,7 @@ long meeting. Qwen or Gemma would need another runtime.
 | Nemotron 3, WeSpeaker | Core ML, set to "all" by FluidAudio | macOS chooses between Neural Engine, GPU and CPU. We have not measured which |
 | Pause detector (Silero) | Core ML | Neural Engine, or CPU |
 | Translation | Apple Translation | Apple decides |
-| Parakeet Ultra, fallback | Core ML | Neural Engine, or CPU |
+| Parakeet Ultra, optional | Core ML | Neural Engine, or CPU |
 
 - No Python and no model server. All of it runs inside the engine process.
 - GigaAM shares the GPU with Teams video. Test both together. If they disturb each other, Parakeet Ultra can move the work to the Neural Engine.

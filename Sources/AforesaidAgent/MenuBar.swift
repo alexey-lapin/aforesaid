@@ -105,9 +105,12 @@ final class MenuBar: NSObject, NSMenuDelegate {
             label("Transcribing \(title)" + (s.work.progress.map { ", \(Int($0 * 100))%" } ?? ""))
         }
         switch s.work.models {
-        case .ready: break
+        case .ready:
+            if !s.work.downloading.isEmpty {
+                label("Downloading \(ModelSet.parakeet.name)" + (s.work.progress.map { ", \(Int($0 * 100))%" } ?? ""))
+            }
         case .downloading: label("Downloading speech models" + (s.work.progress.map { ", \(Int($0 * 100))%" } ?? ""))
-        case .missing: add("Download Speech Models (\(ModelFile.size))", #selector(download))
+        case .missing: add("Download Speech Models (\(ModelSet.size))", #selector(download))
         }
         if let problem = s.work.problem { label("⚠︎ " + problem.prefix(90)) }
         add("Show Recordings", #selector(openPage))

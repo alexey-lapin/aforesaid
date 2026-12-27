@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { watch } from 'vue'
 import RecordingCheck from '../components/RecordingCheck.vue'
-import SpeechModels from '../components/SpeechModels.vue'
 import StorageOverview from '../components/StorageOverview.vue'
 import TranscriptWork from '../components/TranscriptWork.vue'
 import { useStatus } from '../queries/recordings'
@@ -10,7 +9,7 @@ import { useStorage } from '../queries/settings'
 const { data: status } = useStatus()
 const { data: use, error, refetch } = useStorage()
 /** Something on the disk has changed. */
-watch(() => status.value && `${status.value.changes} ${status.value.work.models}`, () => refetch())
+watch(() => status.value && status.value.changes, () => refetch())
 </script>
 
 <template>
@@ -21,10 +20,7 @@ watch(() => status.value && `${status.value.changes} ${status.value.work.models}
         <TranscriptWork v-if="status" :work="status.work" />
         <RecordingCheck />
         <p v-if="error" class="text-sm text-error">{{ error.message }}</p>
-        <template v-else-if="use && status">
-          <SpeechModels :use="use" :work="status.work" />
-          <StorageOverview :use="use" />
-        </template>
+        <StorageOverview v-else-if="use" :use="use" />
       </div>
     </template>
   </UDashboardPanel>

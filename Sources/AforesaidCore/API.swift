@@ -43,13 +43,22 @@ public struct AgentStatus: Codable, Sendable {
     public struct Work: Codable, Sendable {
         public enum Models: String, Codable, Sendable { case missing, downloading, ready }
         public var models: Models
+        /// The IDs of the model sets that are being checked or downloaded.
+        public var downloading: [String]
+        /// Only then there is a choice of who writes the text after a call.
+        public var hasParakeet: Bool
         /// The recording being transcribed right now.
         public var recording: String?
         public var progress: Double?
         public var queued: [String]
         public var problem: String?
-        public init(models: Models, recording: String?, progress: Double?, queued: [String], problem: String?) {
+        public init(
+            models: Models, downloading: [String], hasParakeet: Bool, recording: String?, progress: Double?, queued: [String],
+            problem: String?
+        ) {
             self.models = models
+            self.downloading = downloading
+            self.hasParakeet = hasParakeet
             self.recording = recording
             self.progress = progress
             self.queued = queued
@@ -142,6 +151,7 @@ public struct AppRequest: Codable, Sendable {
 /// The settings that are not about call apps.
 public struct Preferences: Codable, Equatable, Sendable {
     public var transcribe: Bool
+    public var speech: SpeechChoice
     public var live: Bool
     public var notifications: Bool
     public var translateTo: String?
@@ -150,6 +160,7 @@ public struct Preferences: Codable, Equatable, Sendable {
     public var openAtLogin: Bool
     public init(_ settings: Settings, openAtLogin: Bool) {
         transcribe = settings.transcribe
+        speech = settings.speech
         live = settings.live
         notifications = settings.notifications
         translateTo = settings.translateTo
@@ -162,6 +173,7 @@ public struct Preferences: Codable, Equatable, Sendable {
 /// Changes only what is named.
 public struct PreferencesRequest: Codable, Sendable {
     public var transcribe: Bool?
+    public var speech: SpeechChoice?
     public var live: Bool?
     public var notifications: Bool?
     /// Empty for none.
@@ -172,11 +184,13 @@ public struct PreferencesRequest: Codable, Sendable {
     public var keepingBefore: Keeping?
     public var openAtLogin: Bool?
     public init(
-        transcribe: Bool? = nil, live: Bool? = nil, notifications: Bool? = nil, translateTo: String? = nil, summary: SummaryChange? = nil,
+        transcribe: Bool? = nil, speech: SpeechChoice? = nil, live: Bool? = nil, notifications: Bool? = nil, translateTo: String? = nil,
+        summary: SummaryChange? = nil,
         keeping: Keeping? = nil,
         openAtLogin: Bool? = nil
     ) {
         self.transcribe = transcribe
+        self.speech = speech
         self.live = live
         self.notifications = notifications
         self.translateTo = translateTo
@@ -184,6 +198,18 @@ public struct PreferencesRequest: Codable, Sendable {
         self.keeping = keeping
         self.openAtLogin = openAtLogin
     }
+}
+
+public struct DownloadRequest: Codable, Sendable {
+    /// An optional one. Nil is all that are always needed.
+    public var model: String?
+    public init(model: String?) { self.model = model }
+}
+
+public struct TranscribeRequest: Codable, Sendable {
+    /// Only for this time. Nil is what the settings say.
+    public var speech: SpeechChoice?
+    public init(speech: SpeechChoice?) { self.speech = speech }
 }
 
 /// A folder to show in the Finder. Only these, never a path from outside.

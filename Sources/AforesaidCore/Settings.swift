@@ -11,6 +11,8 @@ public struct Settings: Codable, Equatable, Sendable {
     public var customApps: [CallApp] = []
     /// Make a transcript after every recording.
     public var transcribe = true
+    /// Which model writes it.
+    public var speech = SpeechChoice.automatic
     /// Show the text while a call is being recorded.
     public var live = true
     public var notifications = true
@@ -72,6 +74,7 @@ public struct Settings: Codable, Equatable, Sendable {
         if let change = request.summary { try summary.apply(change) }
         if let to = request.translateTo { translateTo = try Translating.checked(to) }
         transcribe = request.transcribe ?? transcribe
+        speech = request.speech ?? speech
         live = request.live ?? live
         notifications = request.notifications ?? notifications
     }

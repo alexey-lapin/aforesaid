@@ -43,7 +43,7 @@ const waitingForText = computed(() => {
   switch (status.value?.live) {
     case 'running': return 'Listening. The text appears here while people speak.'
     case 'starting': return 'Getting ready to write along.'
-    case 'missing': return 'The speech models are missing, so there is no live text. You can download them on the Status page.'
+    case 'missing': return 'The speech models are missing, so there is no live text. You can download them in Settings.'
     case 'failed': return 'The live text stopped working. The transcript is still made after the call.'
     default: return 'Live text is off. The transcript is made after the call.'
   }
@@ -94,7 +94,7 @@ const warnings = computed(() =>
         <template #trailing><span class="hidden truncate text-sm text-muted sm:inline">{{ when }}</span></template>
         <template #right>
           <LanguageSelect v-if="recording && translated" :language="translated.to" label="Translate into" @change="translate({ id, to: $event, isLive })" />
-          <RecordingMenu v-if="recording" :recording="recording" :busy="working || waiting" @delete="deleteIt" />
+          <RecordingMenu v-if="recording" :recording="recording" :busy="working || waiting" :can-choose="status?.work.hasParakeet ?? false" @delete="deleteIt" />
         </template>
       </UDashboardNavbar>
     </template>
@@ -129,7 +129,7 @@ const warnings = computed(() =>
           <p v-else-if="working || waiting">{{ working ? 'This takes about a minute for an hour of talk.' : 'Waiting for its turn.' }}</p>
           <template v-else>
             <p>{{ recording.transcript?.problem ?? 'This recording has no transcript.' }}</p>
-            <UButton label="Make transcript" @click="transcribe(id)" />
+            <UButton label="Make transcript" @click="transcribe({ id })" />
           </template>
         </div>
       </template>

@@ -4,6 +4,7 @@ import Foundation
 public struct StorageUse: Codable, Equatable, Sendable {
     public struct Model: Codable, Equatable, Sendable {
         public enum State: String, Codable, Sendable { case installed, incomplete, missing }
+        public var id: String
         public var name: String
         public var purpose: String
         public var state: State
@@ -11,6 +12,8 @@ public struct StorageUse: Codable, Equatable, Sendable {
         public var bytes: Int
         /// When complete.
         public var fullBytes: Int
+        /// Only installed when the user asks for it.
+        public var isOptional: Bool
     }
     public var models: [Model]
     public var modelsFolder: String
@@ -23,28 +26,16 @@ public struct StorageUse: Codable, Equatable, Sendable {
     public var freeBytes: Int
 }
 
-extension ModelFile {
-    /// Of everything together, as text.
-    public static let size = (all + liveSpeakers + voices).reduce(0) { $0 + $1.bytes }.formatted(.byteCount(style: .file))
-}
-
 extension Store {
     /// Looks at every file, so not on the main thread of the app.
     public func use() -> StorageUse {
-        let parts = [
-            (name: "GigaAM v4", purpose: "Speech to text", files: ModelFile.all.filter { $0.path.hasPrefix(ModelFile.speechFolder) }),
-            (name: "Nemotron 3", purpose: "Who is speaking", files: ModelFile.all.filter { $0.path.hasPrefix(ModelFile.speakerFolder) }),
-            (name: "Nemotron 3 fast", purpose: "Who is speaking, live", files: ModelFile.liveSpeakers),
-            (name: "WeSpeaker", purpose: "Suggesting names by voice", files: ModelFile.voices)
-        ]
-        let found = parts.map { part in
-            let files = part.files, there = files.filter { $0.isPresent(in: models) }
+        let found = ModelSet.all.map { set in
             // A file that is there but too short counts too, so that a broken download shows as incomplete.
-            let bytes = files.reduce(0) { $0 + (Self.size(models.appendingPathComponent($1.path)) ?? 0) }
+            let bytes = set.files.reduce(0) { $0 + (Self.size(set.place($1, in: models)) ?? 0) }
             return StorageUse.Model(
-                name: part.name, purpose: part.purpose,
-                state: there.count == files.count ? .installed : bytes == 0 ? .missing : .incomplete, bytes: bytes,
-                fullBytes: files.reduce(0) { $0 + $1.bytes })
+                id: set.id, name: set.name, purpose: set.purpose,
+                state: set.isInstalled(in: models) ? .installed : bytes == 0 ? .missing : .incomplete, bytes: bytes, fullBytes: set.bytes,
+                isOptional: set.isOptional)
         }
         var sound = 0, text = 0
         let all = FileManager.default.enumerator(at: recordings, includingPropertiesForKeys: [.isRegularFileKey, .fileSizeKey])

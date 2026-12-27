@@ -27,12 +27,12 @@ func voices(_ turns: [SpeakerTurn], _ names: [Int: String], _ timeline: Timeline
 
 extension Models {
     func loadVoices() async throws -> OfflineDiarizerManager {
-        for file in ModelFile.voices { try file.check(in: folder) }
+        try ModelSet.voices.check(in: folder)
         func load(_ name: String, _ units: MLComputeUnits) async throws -> MLModel {
             let config = MLModelConfiguration()
             config.computeUnits = units
             return try await MLModel.load(
-                contentsOf: folder.appendingPathComponent("\(ModelFile.voiceFolder)/\(name).mlmodelc"), configuration: config)
+                contentsOf: folder.appendingPathComponent("\(ModelSet.voices.folder)/\(name).mlmodelc"), configuration: config)
         }
         let sound = try await load("FBank", .cpuOnly), voice = try await load("Embedding", .all)
         let manager = OfflineDiarizerManager()

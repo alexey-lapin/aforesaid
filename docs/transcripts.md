@@ -6,7 +6,8 @@ out who said what among the others, and ends. Nothing leaves the Mac. Only `afor
 ## How it works
 
 1. **Place in time.** `Timeline` reads `timing.jsonl` and says where every sample belongs. Playback will use the same rules.
-2. **Text.** GigaAM v4 reads each track on its own, only where its pause detector hears speech.
+2. **Text.** GigaAM v4 reads each track on its own, only where its pause detector hears speech. The others can go to Parakeet Ultra instead,
+   see [which model](#which-model-writes-the-others).
 3. **Speakers.** Nemotron 3 `fast128` listens to the others' track in one go, so a speaker keeps a number across pauses.
 4. **Lines.** One line per sentence. Your track is always "You". When people talk at once, a word stays with whoever was already
    talking, and the speaker gets a question mark. A line of yours that repeats the others is marked as a possible echo. Nothing is
@@ -160,12 +161,13 @@ name: Claude Code, Codex and OpenCode are only examples to copy (`SummaryExample
 
 ```
 aforesaid tail                   follow the text during a call
-aforesaid models download        once, 890 MB; run it again to check and repair the files
-aforesaid models                 which are installed, how large and in which folder; also in `doctor` and on the Status page
+aforesaid models download        once, 905 MB; run it again to check and repair the files
+aforesaid models download parakeet   the optional model, 632 MB; `models remove parakeet` deletes it
+aforesaid models                 which are installed, how large and in which folder; also in `doctor` and in Settings
 aforesaid transcript [ID]        read it, or --json
 aforesaid search WORDS           find what was said, also in other forms of the words
 aforesaid open [ID] --at 12:05   open the page at a moment
-aforesaid transcribe [ID]        make a new one; --cancel stops it
+aforesaid transcribe [ID]        make a new one; --speech chooses the model for this time, --cancel stops it
 aforesaid summarize [ID]         have a summary written; --input saves your own; `config --summary-command` sets who writes it
 aforesaid summary [ID]           read it
 aforesaid translate [ID ru]      translate it, or list the languages; `config --translate ru` is for new recordings
@@ -195,9 +197,37 @@ English: five minutes from each of four AMI meetings, with people talking at onc
 together; the second number is with each clip starting 0.8 s before the last one ends. GigaAM mostly leaves English words out:
 19.5 of 100, against 8.9 for Parakeet. One run each, so small differences mean nothing.
 
-**Open question:** offer Parakeet for meetings that are only in English? It adds about 600 MB to the download. If so, as a second
-pass over the others' track that the user asks for, `transcribe --english`. Your own track stays with GigaAM, and older transcripts are
-kept, so both can be compared. Choosing it automatically is not safe yet: the words GigaAM leaves out may be the Russian ones.
+### Who said it
+
+More words only help if they get the right speaker. Measured on 27 December 2026 with the real engine, minutes 5 to 10 of AMI meetings, words
+wrong out of 100 when each speaker's words are compared with what that person said:
+
+| A word belongs to a turn at most this far away | 4 meetings used to choose: GigaAM | Parakeet | 4 other meetings: GigaAM | Parakeet |
+|---|---|---|---|---|
+| 0.15 s (before) | 34.6 | 36.7 | 29.7 | 26.1 |
+| **0.5 s** (used) | 33.4 | 28.9 | 28.6 | **20.7** |
+| 1 s | 33.1 | 28.1 | 28.5 | 20.2 |
+
+- Parakeet's words begin 0.05 s early in the middle, 0.21 s early to 0.09 s late for most. GigaAM's begin 0.15 s late. With 0.15 s, 177 words
+  of Parakeet had no speaker, and all its advantage was gone. More than 0.5 s hardly helps and could give words to somebody who is long silent.
+- In the four other meetings Parakeet kept 81 of 100 words under the right person, GigaAM 73.
+- These are eight meetings of four groups, all in English with a headset mix.
+
+### Which model writes the others
+
+`SpeechChoice.decide` is the whole rule. With "Automatic", Parakeet gets the others' track if it is installed and the finished live text says all of this;
+otherwise GigaAM:
+
+- at least 100 words of the others, 90% of them only in Latin letters. Not all, because English with an accent sometimes comes out in Russian letters;
+- two others with 20 words each who speak in turns. After an interruption the live numbers start anew, so one who only begins after the other
+  has ended may be the same person.
+
+GigaAM leaves out Russian words between English ones too, so the live text cannot prove that a meeting is only in English. That does little
+harm: of 72 Russian replies laid over English meetings at the same loudness, GigaAM kept 71% of the words and lost 12 replies, Parakeet 77% and 5. Quiet
+Russian replies, and the rule on live text of real calls, are not measured.
+
+Your own track always goes to GigaAM, which is better for one person close by (7.8 wrong of 100, Parakeet 10.5) and for Russian. The decision is made
+when the transcript is begun, stays the same when it is tried again, and is kept in the transcript with its reason.
 
 - Not measured: real Teams sound, echo from real speakers, changing language inside a sentence, noise without speech.
 
@@ -207,7 +237,7 @@ kept, so both can be compared. Choosing it automatically is not safe yet: the wo
 against the copy we tested, because compiling it needs Apple's Metal toolchain. It adds 225 MB to the app.
 
 ```
-python3 -I engine/check.py MODELS_DIR     text, times and speakers of a made-up meeting (needs bench/data)
+python3 -I engine/check.py MODELS_DIR     text, times and speakers of a made-up meeting (needs bench/data). Also with --parakeet
 ./test-live.sh MODELS_DIR                 a fake call with real speech: engine, app, command and browser
 python3 -I engine/growing.py MODELS_DIR    live text on files that grow, with late sound; a minute. Also with --restart
 python3 -I engine/live.py MODELS_DIR SET   live text on the test clips, scored with bench/speech/score.py
