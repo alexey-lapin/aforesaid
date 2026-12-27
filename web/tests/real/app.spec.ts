@@ -29,6 +29,6 @@ test('opens, shows and plays a recording', async ({ page }) => {
   await page.getByRole('link', { name: 'Status' }).click()
   await expect(page.getByText('2 recordings')).toBeVisible()
   await page.getByRole('link', { name: 'Settings' }).click()
-  await expect(page.getByText('Not installed', { exact: true })).toHaveCount(4)
+  await expect(page.getByText('Not downloaded', { exact: true })).toHaveCount(4)
   await expect(page.getByRole('button', { name: 'Download Parakeet Ultra' })).toBeVisible()
 })

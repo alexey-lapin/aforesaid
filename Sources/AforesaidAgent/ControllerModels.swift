@@ -3,9 +3,11 @@ import Foundation
 
 /// Which models are there.
 extension Controller {
-    /// Without a name, all that every installation needs. Also checks and repairs what is already there.
+    /// Without a name, all that every installation needs, and optional ones that are there. Also checks and repairs.
     func downloadModels(_ id: String? = nil) throws {
-        let sets = id == nil ? ModelSet.standard : [try ModelSet.optional(id!)]
+        let sets =
+            try id.map { [try ModelSet.optional($0)] }
+            ?? ModelSet.all.filter { !$0.isOptional || $0.isInstalled(in: store.models) }
         try jobs.download(sets.map(\.id))
         // The live text uses these, and would read a file that is being replaced.
         if id == nil { live.makeWay() }
