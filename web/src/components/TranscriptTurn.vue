@@ -1,15 +1,21 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { clock, timeOfDay } from '../lib/time'
-import { speakerName, voiceColor, type Turn } from '../lib/turns'
+import { speakerName, suggestedName, type Speakers } from '../lib/people'
+import { voiceColor, type Turn } from '../lib/turns'
 
-const { turn, startedAt, timeZone, live } = defineProps<{ turn: Turn; current?: number; startedAt: string; timeZone: string; playable: boolean; live?: boolean }>()
-const emit = defineEmits<{ play: [time: number] }>()
+const { turn, startedAt, timeZone, live, speakers } = defineProps<{
+  turn: Turn; current?: number; startedAt: string; timeZone: string; playable: boolean; live?: boolean; speakers: Speakers
+}>()
+const emit = defineEmits<{ play: [time: number]; name: [speaker: string] }>()
 
 const color = computed(() => voiceColor(turn.speaker))
 /** During a call, who said it is known a moment after the words. */
-const name = computed(() => (live && !turn.speaker ? 'Others' : speakerName(turn.speaker)) + (turn.unsure ? '?' : ''))
+const name = computed(() => (live && !turn.speaker ? 'Others' : speakerName(turn.speaker, speakers)) + (turn.unsure ? '?' : ''))
 const hint = computed(() => (turn.unsure ? 'Several people spoke at once, so this may be someone else.' : undefined))
+/** You are always you, and nobody can say who an unknown voice is. */
+const canName = computed(() => !turn.mine && turn.speaker !== undefined)
+const perhaps = computed(() => suggestedName(turn.speaker, speakers))
 const wall = computed(() => timeOfDay(startedAt, timeZone, turn.start))
 
 /** Selecting text to copy it must not start the sound. */
@@ -21,7 +27,12 @@ function play(start: number) {
 <template>
   <article class="mx-auto flex max-w-3xl flex-col px-6 py-2" :class="turn.mine ? 'items-end' : 'items-start'">
     <header class="flex items-baseline gap-2 px-1 text-sm">
-      <span class="font-semibold" :style="{ color }" :title="hint">{{ name }}</span>
+      <button
+        v-if="canName" type="button" class="rounded font-semibold outline-primary hover:underline focus-visible:outline-2" :style="{ color }"
+        :title="hint ?? 'Say who this is'" @click="emit('name', turn.speaker!)"
+      >{{ name }}</button>
+      <span v-else class="font-semibold" :style="{ color }" :title="hint">{{ name }}</span>
+      <button v-if="perhaps" type="button" class="rounded text-primary outline-primary hover:underline focus-visible:outline-2" @click="emit('name', turn.speaker!)">{{ perhaps }}?</button>
       <span v-if="turn.echo" class="text-warning">possibly an echo</span>
       <time class="text-muted tabular-nums">{{ wall }}</time>
       <span class="text-dimmed tabular-nums">+{{ clock(turn.start) }}</span>

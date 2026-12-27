@@ -32,6 +32,13 @@ public struct LiveSegment: Codable, Equatable, Sendable {
         for i in lines.indices { self.lines[i].id = (place * 2 + (track == "mic" ? 0 : 1)) * 1000 + i }
     }
 
+    /// The program counts speakers from 1 whenever it starts. After an interruption they get new numbers, because nobody knows who is who.
+    public mutating func moveSpeakers(by count: Int) {
+        for i in lines.indices {
+            if let s = lines[i].speaker, let number = Transcript.number(s) { lines[i].speaker = "s\(number + count)" }
+        }
+    }
+
     /// Checked before it is kept, because it comes from another program.
     public var isSound: Bool {
         ["mic", "remote"].contains(track) && end.isFinite && end >= 0 && (heard ?? 0).isFinite && (heard ?? 0) >= 0
@@ -57,6 +64,9 @@ public struct LiveText: Codable, Equatable, Sendable {
     public var resume: [String: Double] {
         Dictionary(segments.map { ($0.track, $0.heard ?? $0.end) }, uniquingKeysWith: max)
     }
+
+    /// How many speakers of the others have a number.
+    public var speakers: Int { segments.flatMap(\.lines).compactMap { $0.speaker.flatMap(Transcript.number) }.max() ?? 0 }
 
     /// An interruption leaves words that nobody will finish. They are read again.
     public mutating func dropUnfinished() { segments.removeAll { $0.state == .speaking } }

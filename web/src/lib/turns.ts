@@ -1,4 +1,5 @@
 import type { Line } from '../api/types'
+import type { Speakers } from './people'
 
 /** What one person said without a longer break or anyone in between: one bubble. */
 export interface Turn {
@@ -48,19 +49,18 @@ export function lineAt(lines: Line[], time: number): Line | undefined {
   return lines[low - 1]
 }
 
-/** Who spoke for how long, in the order of speaking. An echo of the others is not counted as yours. */
-export function talkTimes(lines: Line[]): { speaker?: string; seconds: number }[] {
-  const seconds = new Map<string | undefined, number>()
+/** Who spoke for how long, in the order of speaking. An echo of the others is not counted as yours. One person can have two numbers. */
+export function talkTimes(lines: Line[], speakers: Speakers = {}): { speaker?: string; seconds: number }[] {
+  const people = new Map<string | undefined, { speaker?: string; seconds: number }>()
   for (const line of lines) {
     if (line.flags?.includes('echo')) continue
-    seconds.set(line.speaker, (seconds.get(line.speaker) ?? 0) + line.end - line.start)
+    const who = line.speaker ? speakers[line.speaker] : undefined
+    const key = who && who.source !== 'suggested' ? who.person : line.speaker
+    const entry = people.get(key) ?? { speaker: line.speaker, seconds: 0 }
+    entry.seconds += line.end - line.start
+    people.set(key, entry)
   }
-  return [...seconds].map(([speaker, time]) => ({ speaker, seconds: time }))
-}
-
-export function speakerName(speaker?: string): string {
-  if (!speaker) return 'Unknown'
-  return speaker === 'you' ? 'You' : `Speaker ${speaker.slice(1)}`
+  return [...people.values()]
 }
 
 export function voiceColor(speaker?: string): string {

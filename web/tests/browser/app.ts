@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { extname, join } from 'node:path'
 import { test as base, type Page } from '@playwright/test'
-import type { Line, LiveSegment, Preferences, Recording, Status, Transcript } from '../../src/api/types'
+import type { Line, LiveSegment, Person, Preferences, Recording, RecordingSpeakers, SpeakerChange, Status, Transcript } from '../../src/api/types'
 
 export const origin = 'http://127.0.0.1:4999'
 const dist = join(import.meta.dirname, '../../dist')
@@ -45,6 +45,11 @@ export class FakeApp {
   transcript: Transcript = { recording: 'long', revision: 1, duration: 3600, partial: false, warnings: [], lines: talk() }
   preferences: Preferences = { transcribe: true, live: true, notifications: true, keeping: { originals: 7, merged: 90 }, openAtLogin: false }
   live: LiveSegment[] = []
+  speakers: RecordingSpeakers = { live: {}, transcript: { s2: { person: 'ann', name: 'Ann', source: 'suggested' } } }
+  people: Person[] = [
+    { id: 'ann', name: 'Ann', recordings: [{ id: 'none', title: 'FaceTime call', startedAt: '2026-03-01T15:00:00Z' }] },
+    { id: 'x', recordings: [{ id: 'long', title: 'Teams call', startedAt: '2026-03-02T09:00:00Z' }] }
+  ]
   /** The last words still take a moment after the recording. */
   finishing = false
   followed = 0
@@ -90,6 +95,14 @@ export class FakeApp {
     })
   }
 
+  /** Like the app: a new name is a new person. */
+  private name({ speaker, revision, name, person, not }: SpeakerChange) {
+    const text = revision ? this.speakers.transcript : this.speakers.live
+    if (not) return delete text[speaker]
+    if (name) this.people = [...this.people, { id: name, name, recordings: [] }]
+    text[speaker] = { person: person ?? name!, name: name ?? this.people.find((p) => p.id === person)!.name, source: 'confirmed' }
+  }
+
   private answer(what: string, json: (status: number, value: unknown) => Promise<void>) {
     switch (what) {
       case 'GET recordings/long/live':
@@ -116,6 +129,23 @@ export class FakeApp {
         this.status = { ...this.status, apps }
         return json(200, this.status)
       }
+      case 'GET recordings/long/speakers':
+      case 'GET recordings/none/speakers':
+      case 'GET recordings/now/speakers': return json(200, this.speakers)
+      case 'POST recordings/now/speakers':
+      case 'POST recordings/long/speakers':
+        this.name(this.sent as SpeakerChange)
+        return json(200, {})
+      case 'GET people': return json(200, this.people)
+      case 'POST people/ann': {
+        const { name } = this.sent as { name: string }
+        this.people = this.people.map((p) => (p.id === 'ann' ? { ...p, name: name || undefined } : p))
+        return json(200, this.people)
+      }
+      case 'POST people/x/merge':
+      case 'DELETE people/x':
+        this.people = this.people.filter((p) => p.id !== 'x')
+        return json(200, this.people)
       case 'POST check': return json(200, [{ name: 'Microphone', ok: true, detail: 'Allowed.' }, { name: 'Disk space', ok: false, detail: '1 GB free.' }])
       case 'POST recordings/none/transcribe':
         this.status = { ...this.status, work: { ...this.status.work, queued: ['none'] } }

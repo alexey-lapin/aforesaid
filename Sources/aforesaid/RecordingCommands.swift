@@ -68,7 +68,9 @@ struct Tail: AsyncParsableCommand {
                 guard part.state == .done else { return }
                 for l in part.lines {
                     if last?.speaker != l.speaker || last?.track != l.track {
-                        print("\n\(Transcript.name(l.speaker)) · \(Transcript.clock(l.start))")
+                        // A name can be given at any time. The live text read from the file can lack the newest speaker, who has no name then.
+                        let names = (try? Client.store.names(m.id, nil)) ?? [:]
+                        print("\n\(Transcript.name(l.speaker, names)) · \(Transcript.clock(l.start))")
                     }
                     print(l.text)
                     last = l
@@ -104,8 +106,25 @@ struct Read: AsyncParsableCommand {
                 throw APIError("\(m.id) has no transcript yet (\(m.transcript?.state.text ?? "not requested")).")
             }
             let t = try Client.store.transcript(m.id, revision)
-            if output.json { try printJSON(t) } else { print(t.markdown(m), terminator: "") }
+            let names = try Client.store.names(m.id, revision)
+            if output.json {
+                try printJSON(NamedTranscript(transcript: t, names: names))
+            } else {
+                print(t.markdown(m, names), terminator: "")
+            }
         }
+    }
+}
+
+/// The transcript as it is stored, and who its speakers are.
+private struct NamedTranscript: Encodable {
+    var transcript: Transcript
+    var names: [String: String]
+    enum Keys: CodingKey { case names }
+    func encode(to encoder: any Encoder) throws {
+        try transcript.encode(to: encoder)
+        var c = encoder.container(keyedBy: Keys.self)
+        try c.encode(names, forKey: .names)
     }
 }
 
@@ -117,7 +136,7 @@ struct Transcribe: AsyncParsableCommand {
         try await Client.run {
             let m = try Client.store.find(recording)
             let path =
-                "recordings/\(m.id.addingPercentEncoding(withAllowedCharacters: .alphanumerics)!)/\(cancel ? "cancel" : "transcribe")"
+                "recordings/\(Client.escaped(m.id))/\(cancel ? "cancel" : "transcribe")"
             describe(try await Client.call("POST", path))
         }
     }
@@ -169,7 +188,7 @@ struct Keep: AsyncParsableCommand {
 
 private func changeRecording(_ name: String, _ change: RecordingChange) async throws -> Recording {
     let id = try Client.store.find(name).id
-    return try await Client.call("POST", "recordings/\(id.addingPercentEncoding(withAllowedCharacters: .alphanumerics)!)", body: change)
+    return try await Client.call("POST", "recordings/\(Client.escaped(id))", body: change)
 }
 
 struct Open: AsyncParsableCommand {
@@ -187,7 +206,7 @@ struct Delete: AsyncParsableCommand {
             let m = try Client.store.find(recording)
             guard yes || confirm("Delete \(m.id), \(length(m.seconds ?? 0))?") else { throw ExitCode(1) }
             let _: [String: String] = try await Client.call(
-                "DELETE", "recordings/\(m.id.addingPercentEncoding(withAllowedCharacters: .alphanumerics)!)")
+                "DELETE", "recordings/\(Client.escaped(m.id))")
             print("Deleted \(m.id)")
         }
     }

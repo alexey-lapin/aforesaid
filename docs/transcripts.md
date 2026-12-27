@@ -26,7 +26,7 @@ While a recording runs, a second kind of engine run, `live`, follows its files a
 2. **Text.** `LiveTrack` decides. Each track is read again from the end of its last finished sentence, at most 20 s at once. A pause ends a
    sentence. Without a pause for 15 s it is divided at the longest silence between two words.
 3. **Speakers.** Nemotron 3 `fast` answers after a second, `fast128` only after ten. Its numbers are the model's own. They need not match
-   the final transcript, and may change after an interruption. Without this model everyone else is "Others".
+   the final transcript. After an interruption the program counts from 1 again, so the app gives those speakers new numbers. Without this model everyone else is "Others".
 4. **Keep.** The app adds a sentence to `live.jsonl` when its words are fixed, and again when its speaker is known; the later line with the same
    `id` counts. It passes every change on (see [web.md](web.md#live-text)). Live text never
    counts as a transcript: it does not allow deleting the sound.
@@ -50,6 +50,22 @@ track, 300 ms 12.2. With several people on one track short pauses are where they
 A meeting of 25 minutes, replayed with both tracks busy all the time, took 115 seconds, so live text works about 8% of the time. Memory stayed
 at 1.3 to 1.4 GB, graphics included. In a fake call, words were on the page within a second, and finished sentences 1.5 s after they ended.
 The first text came after 6 s, because the models are checked and loaded first. **Not measured:** a real call beside Teams, and battery use.
+
+## Who the speakers are
+
+Texts never change, so names are kept beside them (`People.swift`):
+
+| File | Holds |
+|---|---|
+| `people/<id>.json` | A person: a permanent ID and perhaps a name. Taking the name away keeps the person |
+| `recordings/<id>/people.json` | What the user said: speaker 2 of transcript 1 is this person, or is not |
+
+- **A guess is never saved.** `WhoIsWho` works out names for the other texts of a recording each time they are read. A name is carried over if
+  two speakers talk at the same times: at least 5 seconds, and 90% of what both said. Less than that only asks the user. So a correction
+  counts everywhere at once, and one guess is never the reason for the next.
+- The newest word of the user counts. What was said about this very text counts most.
+- Merging leaves a file that leads to the other person, so no recording has to be rewritten. Forgetting deletes the person first; a link that
+  leads nowhere is ignored.
 
 ## Commands
 

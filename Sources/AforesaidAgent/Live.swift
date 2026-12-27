@@ -21,6 +21,8 @@ final class Live {
         var file: LiveFile
         var run: (any EngineRun)?
         var heard = false
+        /// Speakers from before the program started this time.
+        var speakersBefore = 0
         var lastSign = 0.0
         var failures = 0
         var startAt = 0.0
@@ -158,6 +160,7 @@ final class Live {
         session!.job = job
         session!.lastSign = clock()
         session!.heard = false
+        session!.speakersBefore = s.text.speakers
         let request = EngineRequest(work: .live, models: store.models, folder: store.folder(s.recording), from: s.text.resume)
         do { session!.run = try launch(request) { [weak self] in self?.heard($0, job) } } catch { failed() }
     }
@@ -169,7 +172,8 @@ final class Live {
             session!.lastSign = clock()
             session!.heard = true
             if m.done == true { session!.finished = true }
-            guard let part = m.live, part.isSound else { return }
+            guard var part = m.live, part.isSound else { return }
+            part.moveSpeakers(by: session!.speakersBefore)
             session!.text.add(part)
             // Saved again once the speaker is known. The later one counts.
             if part.state != .speaking, !part.lines.isEmpty { session!.file.add(part) }

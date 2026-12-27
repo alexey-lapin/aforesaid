@@ -58,10 +58,15 @@ public struct Transcript: Codable, Equatable, Sendable {
             }
     }
 
-    public static func name(_ speaker: String?) -> String {
+    /// `names` are the people the user named, by speaker.
+    public static func name(_ speaker: String?, _ names: [String: String] = [:]) -> String {
         guard let speaker else { return "Unknown" }
+        if let name = names[speaker] { return name }
         return speaker == "you" ? "You" : "Speaker " + speaker.dropFirst()
     }
+
+    /// 2 for `s2`, nil for you.
+    public static func number(_ speaker: String) -> Int? { speaker.hasPrefix("s") ? Int(speaker.dropFirst()) : nil }
 
     public static func clock(_ seconds: Double) -> String {
         let s = Int(seconds)
@@ -69,7 +74,7 @@ public struct Transcript: Codable, Equatable, Sendable {
     }
 
     /// The lines grouped as people read them: one block per turn, with the time of day and the time from the start.
-    public func markdown(_ m: Recording) -> String {
+    public func markdown(_ m: Recording, _ names: [String: String] = [:]) -> String {
         let day = Date.FormatStyle(date: .complete, time: .shortened, timeZone: TimeZone(identifier: m.timeZone) ?? .current)
         let time = Date.FormatStyle(date: .omitted, time: .standard, timeZone: TimeZone(identifier: m.timeZone) ?? .current)
         var out = "# \(m.title)\n\n\(m.startedAt.formatted(day)), \(Self.clock(duration))\n"
@@ -85,7 +90,7 @@ public struct Transcript: Codable, Equatable, Sendable {
                 let note = l.flags?.contains(.echo) == true ? " (possibly an echo)" : l.flags?.contains(.overlap) == true ? "?" : ""
                 out +=
                     (last == nil ? "" : "\n")
-                    + "\n**\(Self.name(l.speaker))**\(note) · \(m.startedAt.addingTimeInterval(l.start).formatted(time)) · \(Self.clock(l.start))\n\n\(l.text)"
+                    + "\n**\(Self.name(l.speaker, names))**\(note) · \(m.startedAt.addingTimeInterval(l.start).formatted(time)) · \(Self.clock(l.start))\n\n\(l.text)"
             }
             last = l
         }

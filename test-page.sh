@@ -42,4 +42,14 @@ $a rename old "Another  title" >/dev/null && $a keep old --merged on >/dev/null 
   || { echo "FAIL  the commands for title and sound"; $a show old; $a config; exit 1; }
 $a keep old >/dev/null 2>&1 && { echo "FAIL  keep must say what"; exit 1; }
 $a config --keep-merged 0 >/dev/null 2>&1 && { echo "FAIL  0 days must be refused"; exit 1; }
+$a name old 1 "Tom" >/dev/null && $a name latest 1 "tom" >/dev/null && $a people rename Tom Thomas >/dev/null
+[[ "$($a name old)" == "1  Thomas" && "$($a transcript latest)" == *"**Thomas**"* && "$($a people)" == *"Thomas  2 recordings" ]] \
+  || { echo "FAIL  the commands for names"; $a name old; $a transcript latest; $a people; exit 1; }
+$a name latest 1 --wrong >/dev/null && [[ "$($a name latest)" == "1  no name" && "$($a people)" == *"Thomas  1 recording" ]] \
+  || { echo "FAIL  the wrong name stayed"; $a name latest; $a people; exit 1; }
+$a people unname Thomas >/dev/null && [[ "$($a people)" == *"no name  1 recording" ]] || { echo "FAIL  unname"; $a people; exit 1; }
+$a name old 1 "Tom" >/dev/null && [[ "$($a people)" == *"Tom  1 recording" ]] || { echo "FAIL  another person came"; $a people; exit 1; }
+$a people forget Tom --yes >/dev/null && [[ "$($a people)" == "Nobody is named"* && "$($a transcript old)" == *"**Speaker 1**"* ]] \
+  || { echo "FAIL  forget"; $a people; exit 1; }
+$a name old 7 "Tom" >/dev/null 2>&1 && { echo "FAIL  there is no speaker 7"; exit 1; }
 cd web && AFORESAID_PAGE="$page" npx playwright test --project real --reporter=line && echo PASS

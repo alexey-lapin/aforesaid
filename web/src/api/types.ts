@@ -68,6 +68,31 @@ export interface Transcript {
   lines: Line[]
 }
 
+/** Who a speaker is, as far as anyone knows. `carried`: said about another text of the recording. `suggested`: only a question. */
+export interface SpeakerIdentity {
+  person: string
+  name?: string
+  source: 'confirmed' | 'carried' | 'suggested'
+}
+/** By speaker, for both texts. */
+export interface RecordingSpeakers {
+  live: Record<string, SpeakerIdentity>
+  transcript: Record<string, SpeakerIdentity>
+}
+/** One of `name`, `person` and `not`. Without a revision it is about the live text. */
+export interface SpeakerChange {
+  revision?: number
+  speaker: string
+  name?: string
+  person?: string
+  not?: string
+}
+export interface Person {
+  id: string
+  name?: string
+  recordings: { id: string; title: string; startedAt: string }[]
+}
+
 export interface Status {
   state: 'waiting' | 'off' | 'starting' | 'recording' | 'paused'
   automatic: boolean

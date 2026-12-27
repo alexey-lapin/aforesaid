@@ -31,6 +31,9 @@ enum Client {
         return r
     }
 
+    /// An ID as a part of a path.
+    static func escaped(_ id: String) -> String { id.addingPercentEncoding(withAllowedCharacters: .alphanumerics)! }
+
     static func call<T: Decodable>(
         _ method: String, _ path: String, body: (any Encodable)? = nil, timeout: Double = 60, as: T.Type = T.self
     ) async throws -> T {

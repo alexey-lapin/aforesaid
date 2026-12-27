@@ -94,6 +94,16 @@ extension Server {
                     DispatchQueue.main.async { self.send(c, 200, programs) }
                 }
             case ("GET", ["v1", "recordings"]): send(c, 200, try controller.store.list())
+            case ("GET", ["v1", "people"]): send(c, 200, try controller.store.peopleList())
+            case (_, _) where parts.count > 2 && parts.starts(with: ["v1", "people"]):
+                switch (r.method, Array(parts[3...])) {
+                case ("POST", []): try controller.rename(person: parts[2], JSON.decoder.decode(PersonChange.self, from: r.body).name)
+                case ("POST", ["merge"]):
+                    try controller.merge(person: parts[2], into: JSON.decoder.decode(MergeRequest.self, from: r.body).into)
+                case ("DELETE", []): try controller.forget(person: parts[2])
+                default: return send(c, 404, APIError("There is no \(r.method) \(r.path)"))
+                }
+                send(c, 200, try controller.store.peopleList())
             case ("POST", ["v1", "page"]):
                 send(c, 200, PageLink(url: try pageLink().absoluteString))
             case ("POST", ["v1", "models", "download"]):
@@ -123,6 +133,18 @@ extension Server {
                     do { self.send(c, 200, try files.get()) } catch { self.send(c, 409, APIError(error.localizedDescription)) }
                 }
             }
+        case ("GET", ["speakers"]):
+            // Reads whole transcripts.
+            let id = try controller.store.find(id).id
+            DispatchQueue.global(qos: .userInitiated).async { @Sendable [store = controller.store, live = controller.live.text(of: id)] in
+                let speakers = Result { try store.speakers(id, live: live) }
+                DispatchQueue.main.async {
+                    do { self.send(c, 200, try speakers.get()) } catch { self.send(c, 409, APIError(error.localizedDescription)) }
+                }
+            }
+        case ("POST", ["speakers"]):
+            try controller.name(id, JSON.decoder.decode(SpeakerChange.self, from: r.body))
+            send(c, 200, [String: String]())
         case ("GET", ["live"]):
             send(c, 200, controller.live.text(of: try controller.store.find(id).id))
         case ("GET", ["live", "events"]):

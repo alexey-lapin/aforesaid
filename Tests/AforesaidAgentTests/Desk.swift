@@ -178,12 +178,12 @@ final class FakeEngine: EngineRun {
     }
 
     /// Writes a good result and ends.
-    func succeed(words: Bool = true, partial: Bool = false) throws {
+    func succeed(words: Bool = true, partial: Bool = false, lines: [Transcript.Line]? = nil) throws {
         let line = try JSON.decoder.decode(
             Transcript.Line.self, from: Data(#"{"id":1,"track":"mic","speaker":"you","start":0,"end":1,"text":"Hello."}"#.utf8))
         let t = Transcript(
             recording: request.recording!, revision: request.revision!, job: request.job!, models: "test", createdAt: Date(),
-            duration: 1, partial: partial, warnings: [], lines: words ? [line] : [])
+            duration: lines?.map(\.end).max() ?? 1, partial: partial, warnings: [], lines: lines ?? (words ? [line] : []))
         try JSON.encoder.encode(t).write(to: request.output!)
         say(.init(done: true))
         end(0)

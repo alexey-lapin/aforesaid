@@ -3,7 +3,8 @@ import type { Line, Recording } from '../src/api/types'
 import { keepingLabel, oldEnough, planText } from '../src/lib/keeping'
 import { size } from '../src/lib/size'
 import { clock, day, duration, timeOfDay } from '../src/lib/time'
-import { lineAt, speakerName, talkTimes, turns, voiceColor } from '../src/lib/turns'
+import { speakerName, suggestedName } from '../src/lib/people'
+import { lineAt, talkTimes, turns, voiceColor } from '../src/lib/turns'
 
 const line = (id: number, speaker: string | undefined, start: number, end: number, more: Partial<Line> = {}): Line => ({
   id, speaker, start, end, track: speaker === 'you' ? 'mic' : 'remote', text: `line ${id}`, ...more
@@ -34,7 +35,10 @@ describe('lineAt', () => {
 
 describe('names and colours', () => {
   it('knows you, numbered speakers and nobody', () => {
-    expect(['you', 's2', undefined].map(speakerName)).toEqual(['You', 'Speaker 2', 'Unknown'])
+    expect(['you', 's2', undefined].map((s) => speakerName(s))).toEqual(['You', 'Speaker 2', 'Unknown'])
+    const speakers = { s1: { person: 'a', name: 'Tom', source: 'carried' }, s2: { person: 'b', name: 'Ann', source: 'suggested' }, s3: { person: 'c', source: 'confirmed' } } as const
+    expect(['s1', 's2', 's3', 's4'].map((s) => speakerName(s, speakers))).toEqual(['Tom', 'Speaker 2', 'Speaker 3', 'Speaker 4'])
+    expect(['s1', 's2', 's3'].map((s) => suggestedName(s, speakers))).toEqual([undefined, 'Ann', undefined])
     expect(['s1', 's6', 's7'].map(voiceColor)).toEqual(['var(--voice-1)', 'var(--voice-6)', 'var(--voice-1)'])
   })
 })

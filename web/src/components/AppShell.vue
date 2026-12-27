@@ -14,6 +14,7 @@ const route = useRoute()
 const { data: status, error, refetch } = useStatus()
 const cache = useQueryCache()
 const pages: NavigationMenuItem[] = [
+  { label: 'People', icon: 'i-lucide-users', to: '/people' },
   { label: 'Status', icon: 'i-lucide-activity', to: '/status' },
   { label: 'Settings', icon: 'i-lucide-settings', to: '/settings' }
 ]
@@ -26,8 +27,10 @@ watch(visible, (now) => {
   if (now === 'visible') void refetch()
 })
 
-/** The list is only fetched when there is something new, also from the command line or another tab. */
-watch(() => status.value?.changes, () => cache.invalidateQueries({ key: keys.recordings }))
+/** The lists are only fetched when there is something new, also from the command line or another tab. */
+watch(() => status.value?.changes, () => {
+  for (const key of [keys.recordings, keys.speakers, keys.people]) void cache.invalidateQueries({ key })
+})
 </script>
 
 <template>

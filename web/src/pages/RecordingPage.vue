@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, shallowRef, useTemplateRef, watch } from 'vue'
 import { useRouter } from 'vue-router'
+import NameSpeaker from '../components/NameSpeaker.vue'
 import PlayerBar from '../components/PlayerBar.vue'
 import RecordingHighlights from '../components/RecordingHighlights.vue'
 import RecordingInfo from '../components/RecordingInfo.vue'
@@ -11,6 +12,7 @@ import { usePlayer } from '../lib/player'
 import { useText } from '../lib/text'
 import { day, duration, timeOfDay } from '../lib/time'
 import { turns } from '../lib/turns'
+import { useSpeakers } from '../queries/people'
 import { useChangeRecording, useDelete, useRecordings, useSound, useStatus, useTranscribe } from '../queries/recordings'
 
 const { id } = defineProps<{ id: string }>()
@@ -25,6 +27,12 @@ const running = computed(() => recording.value?.state === 'recording')
 const { transcript, error: transcriptError, isLoading, isLive, tabs, tab, lines } = useText(() => id, recording, status)
 const all = computed(() => turns(lines.value))
 const tabItems = computed(() => tabs.value.map((value) => ({ value, label: { transcript: 'Transcript', live: 'Live text', info: 'Info' }[value] })))
+const { data: known } = useSpeakers(() => id)
+/** The Info tab counts the speakers of the transcript, if there is one. */
+const showsLive = computed(() => isLive.value || tab.value === 'live' || !transcript.value)
+const speakers = computed(() => (showsLive.value ? known.value?.live : known.value?.transcript) ?? {})
+/** The speaker the reader wants to name. */
+const naming = shallowRef<string>()
 const waitingForText = computed(() => {
   switch (status.value?.live) {
     case 'running': return 'Listening. The text appears here while people speak.'
@@ -90,8 +98,9 @@ const warnings = computed(() =>
 
         <div class="flex shrink-0 flex-wrap items-center border-b border-default px-4 pt-1">
           <UTabs v-model="tab" :items="tabItems" :content="false" variant="link" size="sm" color="neutral" :ui="{ list: 'border-0' }" />
-          <RecordingHighlights v-if="all.length" :lines="lines" :length="duration(recording.startedAt, recording.endedAt)" />
+          <RecordingHighlights v-if="all.length" :lines="lines" :speakers="speakers" :length="duration(recording.startedAt, recording.endedAt)" @name="naming = $event" />
         </div>
+        <NameSpeaker :id="id" v-model:speaker="naming" :speakers="speakers" :revision="showsLive ? undefined : transcript?.revision" />
         <p v-if="tab === 'live' && !isLive" class="shrink-0 border-b border-default px-6 py-2 text-sm text-muted">
           Written during the call. {{ transcript ? 'The transcript is more accurate.' : working || waiting ? 'The transcript will be more accurate.' : '' }}
         </p>
@@ -100,7 +109,7 @@ const warnings = computed(() =>
         <RecordingInfo v-if="tab === 'info'" :key="id" :recording="recording" :changes="status?.changes" />
         <TranscriptChat
           v-else-if="all.length" :key="isLive ? 'live' : tab" :live="isLive" :turns="all" :lines="lines" :time="player.time.value" :playing="player.playing.value"
-          :started-at="recording.startedAt" :time-zone="recording.timeZone" :playable="hasSound" @play="player.playFrom"
+          :started-at="recording.startedAt" :time-zone="recording.timeZone" :playable="hasSound" :speakers="speakers" @play="player.playFrom" @name="naming = $event"
         />
         <div v-else-if="isLoading" class="mx-auto w-full max-w-3xl space-y-4 p-6"><USkeleton v-for="n in 5" :key="n" class="h-16" /></div>
         <div v-else class="m-auto max-w-sm space-y-3 p-6 text-center text-muted">
