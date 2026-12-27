@@ -141,6 +141,8 @@ public struct SummaryExample: Codable, Equatable, Sendable {
     public var name: String
     public var command: String
 
+    private static func deny(_ action: String) -> String { #"{"action":"\#(action)","resource":"*","effect":"deny"}"# }
+
     public static let all = [
         SummaryExample(
             id: "claude", name: "Claude Code",
@@ -156,8 +158,11 @@ public struct SummaryExample: Codable, Equatable, Sendable {
                 ].map { "--disable \($0) " }.joined() + "-"),
         SummaryExample(
             id: "opencode", name: "OpenCode",
-            command: #"OPENCODE_CONFIG_CONTENT='{"permission":{"*":"deny"},"share":"disabled"}' OPENCODE_DISABLE_PROJECT_CONFIG=1 "#
-                + "opencode run --standalone")
+            // Version 2. The agent is offered no tools. The policies can only forbid: they also keep the user's plugins and MCP servers from
+            // starting. Without a title of its own, it would send the text a second time to have one made up.
+            command: #"OPENCODE_CONFIG_CONTENT='{"agents":{"aforesaid":{"mode":"primary","permissions":[\#(deny("*"))]}},"#
+                + #""policies":[\#(["tool.use", "mcp.use", "plugin.use"].map(deny).joined(separator: ","))]}' "#
+                + "OPENCODE_CONFIG_PROJECT_DISABLE=1 opencode run --standalone --agent aforesaid --title Summary --archived")
     ]
 }
 

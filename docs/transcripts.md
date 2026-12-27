@@ -135,8 +135,13 @@ name: Claude Code, Codex and OpenCode are only examples to copy (`SummaryExample
   through the input and never appear in the list of running programs. The page shows the result without HTML, links or pictures.
 - **Codex needs its tools switched off one by one.** Its read-only sandbox only forbids writing. In a trial on 27 December 2026 it still read
   a file and listed the tools of connected apps. With the features in its example
-  disabled it answered that it had no tool to read the file, and so did Claude Code. OpenCode's denial was not tried this way. If an
+  disabled it answered that it had no tool to read the file, and so did Claude Code. OpenCode: see below. If an
   update of Codex drops one of these names, expect it to refuse to start. Repeat the trial after changing the arguments.
+- **OpenCode 2** was tried on 27 December 2026 (2.6.6) against a fake model on this computer that logs the tools it is offered and then asks to
+  read a file. Without settings: 12 tools, and it got the file. With the example: none, and the file was refused. The `policies` are needed
+  too, because the denying agent alone still started an MCP server and a plugin. The old `permission` of version 1 was converted and also
+  offered none; `share` is gone. `OPENCODE_CONFIG_CONTENT` and `OPENCODE_CONFIG_PROJECT_DISABLE` are read by the program but were not in the
+  documentation, so check them again after an update. OpenCode keeps the session, transcript included, in its own database.
 - A text only goes to the command that was set when the summary was asked for. If another one is chosen before it begins, or automatic
   summaries are switched off, it stops and says so.
 - A program that ends before it has read everything gives no summary. What it leaves running is ended with it.

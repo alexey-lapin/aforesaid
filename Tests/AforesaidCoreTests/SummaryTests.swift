@@ -98,6 +98,15 @@ import Testing
         let claude = try words(SummaryExample.all[0]), codex = try words(SummaryExample.all[1]), open = try words(SummaryExample.all[2])
         #expect(claude.contains("<--restricted>") && claude.firstIndex(of: "<>") == claude.firstIndex(of: "<--tools>").map { $0 + 1 })
         #expect(codex.filter { $0 == "<--disable>" }.count == 11 && codex.contains("<read-only>") && codex.last == "<->")
-        #expect(open.first == #"{"permission":{"*":"deny"},"share":"disabled"}"# && open.last == "<--standalone>")
+        struct Config: Decodable {
+            struct Rule: Decodable, Equatable { var action: String, resource: String, effect: String }
+            struct Agent: Decodable { var permissions: [Rule] }
+            var agents: [String: Agent], policies: [Rule]
+        }
+        let config = try JSONDecoder().decode(Config.self, from: Data(try #require(open.first).utf8))
+        #expect(config.agents["aforesaid"]?.permissions == [.init(action: "*", resource: "*", effect: "deny")])
+        #expect(config.policies.map(\.action) == ["tool.use", "mcp.use", "plugin.use"])
+        #expect(config.policies.allSatisfy { $0.resource == "*" && $0.effect == "deny" })
+        #expect(open.contains("<--agent>") && open.contains("<aforesaid>") && open.contains("<--standalone>") && !open.contains("<--auto>"))
     }
 }
