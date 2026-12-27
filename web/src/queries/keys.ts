@@ -7,6 +7,8 @@ export const keys = {
   files: ['files'] as const,
   speakers: ['speakers'] as const,
   translations: ['translations'] as const,
+  summaries: ['summaries'] as const,
+  summaryTools: ['summary-tools'] as const,
   languages: ['languages'] as const,
   people: ['people'] as const,
   transcript: (id: string) => ['transcript', id] as const,

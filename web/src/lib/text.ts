@@ -4,7 +4,7 @@ import { useSavedLive, useTranscript } from '../queries/recordings'
 import { useTranslations } from '../queries/translations'
 import { liveLines, useLive } from './live'
 
-export type Tab = 'transcript' | 'live' | 'info'
+export type Tab = 'transcript' | 'summary' | 'live' | 'info'
 
 /** Which text of a recording there is, and which one is shown. During the call it comes by itself. Afterwards it stays beside the
  *  transcript, which is better. */
@@ -21,7 +21,12 @@ export function useText(id: MaybeRefOrGetter<string>, recording: MaybeRefOrGette
   watch(() => toValue(id), () => (wanted.value = undefined))
   const tabs = computed<Tab[]>(() => {
     if (isLive.value) return ['live', 'info']
-    return savedLines.value.length ? ['transcript', 'live', 'info'] : ['transcript', 'info']
+    return [
+      'transcript',
+      ...(toValue(recording)?.transcript?.revision ? ['summary' as const] : []),
+      ...(savedLines.value.length ? ['live' as const] : []),
+      'info'
+    ]
   })
   const tab = computed<Tab>({
     get: () => {

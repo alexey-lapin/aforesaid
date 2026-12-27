@@ -46,6 +46,7 @@ final class Desk {
     /// All recorders and engine runs so far, oldest first.
     var recorders: [FakeRecorder] = []
     var engines: [FakeEngine] = []
+    var commands: [FakeCommand] = []
     var told: [String] = []
 
     init(models: Bool = true, transcribe: Bool = true, live: Bool = false) throws {
@@ -106,6 +107,11 @@ final class Desk {
                 },
                 translate: { [translating] text, from, to in try await translating.translate(text, from, to) },
                 canTranslate: { [translating] in translating.languages.withLock { $0 }.isSuperset(of: [$0, $1]) },
+                summarize: { [unowned self] settings, input, done in
+                    let run = FakeCommand(settings, input, done)
+                    commands.append(run)
+                    return run
+                },
                 engine: { [unowned self] request, event in
                     engines.append(FakeEngine(request, event))
                     return engines.last!
@@ -171,6 +177,20 @@ final class FakeRecorder: RecordingRun {
         stopped?(snapshot)
         stopped = nil
     }
+}
+
+/// A program that writes a summary when the test says so.
+@MainActor
+final class FakeCommand: CommandRunning {
+    let settings: SummarySettings, input: String
+    let done: @MainActor (Result<String, any Error>) -> Void
+    private(set) var killed = false
+    init(_ settings: SummarySettings, _ input: String, _ done: @escaping @MainActor (Result<String, any Error>) -> Void) {
+        self.settings = settings
+        self.input = input
+        self.done = done
+    }
+    func kill() { killed = true }
 }
 
 @MainActor

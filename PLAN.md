@@ -120,7 +120,8 @@ recordings/2026-12-25_1430_weekly-sync/
   voices/<n>.json    how each speaker of a transcript sounds, for suggesting names
   edits.jsonl        your corrections, tied to a track and time range, so a new pass never destroys them
   transcript.md      readable copy
-  summary.md         summary
+  summary.json       summary, who wrote it and from which transcript
+  summary.md         the same for reading
 people/<id>.json     a person: a permanent ID and perhaps a name
 index.sqlite         sentences, full-text search, recordings, people
 ```
@@ -245,9 +246,8 @@ detection run on Core ML through FluidAudio (Apache-2.0). Translation uses Apple
 
 ## Summaries
 
-Saved as `summary.md`, with links back to the moments it cites. Off, manual, ask, or automatic. The transcript goes to the chosen command on stdin as data, with tools disabled where
-the command supports it, because anyone in the call can say something that reads like an instruction. A command that
-sends text to a cloud provider needs a separate opt-in. A transcript that does not fit is reported, never cut silently.
+Written by Claude Code, Codex, OpenCode or any command, by hand or after every transcript. See [docs/transcripts.md](docs/transcripts.md).
+Choosing a program is the opt-in for sending it text. A transcript that does not fit is reported, never cut silently.
 
 ## Build order
 

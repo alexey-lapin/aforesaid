@@ -27,6 +27,7 @@ final class Controller {
     private(set) var jobs: Jobs!
     private(set) var live: Live!
     private(set) var translations: Translations!
+    private(set) var summaries: Summaries!
     /// When the current recording began, by `clock`.
     private var begunAt = 0.0
     let playback: Playback
@@ -55,7 +56,14 @@ final class Controller {
         live.translations = { [weak self] in self?.translations.live($1, of: $0) ?? [:] }
         translations.onLive = { [weak self] in self?.live.translated($0, $1, $2, $3) }
         translations.onComplete = { [weak self] in self?.jobs.refreshCopy($0) }
-        jobs.onTranscript = { [weak self] in self?.translations.look(at: $0) }
+        summaries = Summaries(store: store, mac: mac, settings: { [weak self] in self?.settings.summary ?? .init() }) { [weak self] in
+            self.map { !$0.isBusy } ?? false
+        }
+        summaries.notify = { [weak self] in self?.notify($0, $1, nil) }
+        jobs.onTranscript = { [weak self] in
+            self?.translations.look(at: $0)
+            self?.summaries.transcribed($0)
+        }
         jobs.onChange = { [weak self] in self?.onChange() }
         jobs.notify = { [weak self] in self?.notify($0, $1, nil) }
         for m in try store.list() where store.hasUnfinishedDeletion(m.id) {
@@ -66,6 +74,7 @@ final class Controller {
         let interrupted = try store.recover(transcribe: settings.transcribe)
         try jobs.recover()
         try translations.recover()
+        try summaries.recover()
         if FileManager.default.fileExists(atPath: store.work.path) {
             problems.append("Remains of deleted recordings could not be removed. They are in \(store.work.path).")
         }
@@ -124,6 +133,7 @@ final class Controller {
         jobs.watch()
         live.tick()
         translations.tick()
+        summaries.tick()
         if let recorder, let id = recording?.id {
             examine(recorder.snapshot, id)
         } else {
@@ -442,6 +452,7 @@ final class Controller {
                         try checkDelete(id)
                         live.forget(recording: id)
                         translations.forget(id)
+                        summaries.forget(id)
                         try store.delete(id)
                     }
                 })
@@ -462,6 +473,7 @@ final class Controller {
         quitting = true
         jobs.quit()
         live.end()
+        summaries.quit()
         if recorder != nil { finish("Aforesaid was closed") }  // first of all, no more sound
         live.waitUntilSaved()
         if closing.isEmpty { done() } else { whenClosed.append(done) }

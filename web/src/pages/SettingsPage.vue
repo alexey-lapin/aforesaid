@@ -4,6 +4,7 @@ import KeepSoundSetting from '../components/KeepSoundSetting.vue'
 import LanguageSelect from '../components/LanguageSelect.vue'
 import PageSection from '../components/PageSection.vue'
 import SettingRow from '../components/SettingRow.vue'
+import SummarySetting from '../components/SummarySetting.vue'
 import { useStatus } from '../queries/recordings'
 import { usePreferences, useSetPreferences } from '../queries/settings'
 
@@ -44,6 +45,9 @@ const { mutate: set } = useSetPreferences()
               description="For listening, and over ten times smaller. Never goes before the originals. Transcripts always stay."
               @change="set({ keeping: $event, keepingBefore: preferences.keeping })"
             />
+          </PageSection>
+          <PageSection title="Summaries">
+            <SummarySetting :summary="preferences.summary" @change="set({ summary: $event })" />
           </PageSection>
           <PageSection title="This Mac">
             <SettingRow title="Show notifications" description="When a recording starts, is saved, or has a problem.">

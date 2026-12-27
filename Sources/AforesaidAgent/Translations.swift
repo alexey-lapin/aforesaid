@@ -51,7 +51,7 @@ final class Translations {
 
     /// Goes on with what an earlier run did not finish.
     func recover() throws {
-        for m in try store.list() where m.state == .recorded && !queue.contains(m.id) {
+        for m in try store.list() where m.state != .discarding && !queue.contains(m.id) {
             guard let choice = try? store.translationChoice(m.id), choice.complete != m.transcript?.revision ?? 0 else { continue }
             queue.append(m.id)
         }

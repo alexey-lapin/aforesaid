@@ -83,6 +83,31 @@ export interface Language {
   installed: boolean
 }
 
+export interface Summary {
+  state: 'queued' | 'done' | 'failed'
+  /** The transcript it was made from. */
+  revision?: number
+  madeBy?: string
+  /** Markdown. Stays while another one is being made. */
+  text?: string
+  problem?: string
+}
+export interface SummarySettings {
+  /** The ID of a program, or `command`. */
+  tool?: string
+  /** Can only be set in the terminal. */
+  command?: string
+  automatic: boolean
+  wishes?: string
+}
+export interface SummaryTool {
+  id: string
+  name: string
+  /** Who gets the text. */
+  receiver: string
+  installed: boolean
+}
+
 export interface Transcript {
   recording: string
   revision: number
@@ -148,11 +173,12 @@ export interface Preferences {
   notifications: boolean
   /** The language for new recordings. Empty when it is changed to none. */
   translateTo?: string
+  summary: SummarySettings
   keeping: Keeping
   openAtLogin: boolean
 }
 /** `keepingBefore` is what the user saw. The app refuses the change if that is out of date. */
-export type PreferencesChange = Partial<Preferences> & { keepingBefore?: Keeping }
+export type PreferencesChange = Partial<Omit<Preferences, 'summary'>> & { keepingBefore?: Keeping; summary?: Partial<SummarySettings> }
 
 export interface Program {
   id: string

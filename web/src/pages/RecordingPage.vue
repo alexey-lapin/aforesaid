@@ -7,6 +7,7 @@ import PlayerBar from '../components/PlayerBar.vue'
 import RecordingHighlights from '../components/RecordingHighlights.vue'
 import RecordingInfo from '../components/RecordingInfo.vue'
 import RecordingMenu from '../components/RecordingMenu.vue'
+import RecordingSummary from '../components/RecordingSummary.vue'
 import RecordingTitle from '../components/RecordingTitle.vue'
 import TranscriptChat from '../components/TranscriptChat.vue'
 import { usePlayer } from '../lib/player'
@@ -28,7 +29,7 @@ const finished = computed(() => recording.value !== undefined && recording.value
 const running = computed(() => recording.value?.state === 'recording')
 const { translated, translations, transcript, error: transcriptError, isLoading, isLive, tabs, tab, lines } = useText(() => id, recording, status)
 const all = computed(() => turns(lines.value))
-const tabItems = computed(() => tabs.value.map((value) => ({ value, label: { transcript: 'Transcript', live: 'Live text', info: 'Info' }[value] })))
+const tabItems = computed(() => tabs.value.map((value) => ({ value, label: { transcript: 'Transcript', summary: 'Summary', live: 'Live text', info: 'Info' }[value] })))
 const { data: known } = useSpeakers(() => id)
 /** The Info tab counts the speakers of the transcript, if there is one. */
 const showsLive = computed(() => isLive.value || tab.value === 'live' || !transcript.value)
@@ -116,6 +117,7 @@ const warnings = computed(() =>
         <p v-if="running && all.length && status?.live === 'failed'" class="shrink-0 border-b border-default px-6 py-2 text-sm text-warning">{{ waitingForText }}</p>
 
         <RecordingInfo v-if="tab === 'info'" :key="id" :recording="recording" :changes="status?.changes" />
+        <RecordingSummary v-else-if="tab === 'summary'" :id="id" :key="`summary ${id}`" :revision="recording.transcript?.revision" :playable="hasSound" @play="player.playFrom" />
         <TranscriptChat
           v-else-if="all.length" :key="isLive ? 'live' : tab" :live="isLive" :turns="all" :lines="lines" :time="player.time.value" :playing="player.playing.value"
           :started-at="recording.startedAt" :time-zone="recording.timeZone" :playable="hasSound" :speakers="speakers" :translations="translations" @play="player.playFrom" @name="naming = $event"

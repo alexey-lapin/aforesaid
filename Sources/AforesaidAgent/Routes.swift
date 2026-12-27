@@ -70,7 +70,12 @@ extension Server {
             case ("POST", ["v1", "quit"]): send(c, 200, controller.status) { quitApp() }
             case ("GET", ["v1", "settings"]): send(c, 200, controller.preferences)
             case ("POST", ["v1", "settings"]):
-                try controller.setPreferences(JSON.decoder.decode(PreferencesRequest.self, from: r.body))
+                let change = try JSON.decoder.decode(PreferencesRequest.self, from: r.body)
+                // Whoever can set it can run programs. A flaw in the page must not be enough for that.
+                if change.summary?.command != nil, key != access.secret {
+                    throw APIError("For safety, a command can only be set in the terminal: aforesaid config --summary-command")
+                }
+                try controller.setPreferences(change)
                 send(c, 200, controller.preferences)
             case ("GET", ["v1", "storage"]):
                 DispatchQueue.global(qos: .userInitiated).async { @Sendable [store = controller.store] in
@@ -88,6 +93,7 @@ extension Server {
                 guard FileManager.default.fileExists(atPath: url.path) else { throw APIError("This folder does not exist yet.") }
                 NSWorkspace.shared.open(url)
                 send(c, 200, [String: String]())
+            case ("GET", ["v1", "summary-tools"]): send(c, 200, SummaryTool.all.map(SummaryToolState.init))
             case ("GET", ["v1", "languages"]):
                 Task { self.send(c, 200, await AppleTranslation.languages()) }
             case ("GET", ["v1", "programs"]):
@@ -153,6 +159,19 @@ extension Server {
         case ("POST", ["speakers"]):
             try controller.name(id, JSON.decoder.decode(SpeakerChange.self, from: r.body))
             send(c, 200, [String: String]())
+        case ("GET", ["summary"]): send(c, 200, try controller.store.summary(try controller.store.find(id).id))
+        case ("POST", ["summary"]):
+            let id = try controller.store.find(id).id
+            if !r.body.isEmpty, let text = try JSON.decoder.decode(SummaryRequest.self, from: r.body).text {
+                try controller.summaries.keep(text, for: id)
+            } else {
+                try controller.summaries.add(id)
+            }
+            send(c, 200, try controller.store.summary(id))
+        case ("POST", ["summary", "cancel"]):
+            let id = try controller.store.find(id).id
+            try controller.summaries.cancel(id)
+            send(c, 200, try controller.store.summary(id))
         case ("GET", ["translations"]):
             // Reads whole transcripts.
             let id = try controller.store.find(id).id, live = controller.live.text(of: id)

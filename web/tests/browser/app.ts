@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { extname, join } from 'node:path'
 import { test as base, type Page } from '@playwright/test'
-import type { Line, LiveSegment, Person, Preferences, Recording, RecordingSpeakers, RecordingTranslations, SpeakerChange, Status, Transcript } from '../../src/api/types'
+import type { Line, LiveSegment, Person, Preferences, Recording, RecordingSpeakers, RecordingTranslations, SpeakerChange, Status, Summary, Transcript } from '../../src/api/types'
 
 export const origin = 'http://127.0.0.1:4999'
 const dist = join(import.meta.dirname, '../../dist')
@@ -43,7 +43,8 @@ export class FakeApp {
   ]
   status: Status = { state: 'waiting', automatic: true, apps: [{ id: 'teams', name: 'Teams', automatic: true, inCall: false, custom: false }], work: { models: 'ready', queued: [] }, problems: [], changes: 1, live: 'off' }
   transcript: Transcript = { recording: 'long', revision: 1, duration: 3600, partial: false, warnings: [], lines: talk() }
-  preferences: Preferences = { transcribe: true, live: true, notifications: true, keeping: { originals: 7, merged: 90 }, openAtLogin: false }
+  preferences: Preferences = { transcribe: true, live: true, notifications: true, keeping: { originals: 7, merged: 90 }, openAtLogin: false, summary: { automatic: false } }
+  summary: Summary | null = null
   live: LiveSegment[] = []
   speakers: RecordingSpeakers = { revision: 1, live: {}, transcript: { s2: { person: 'ann', name: 'Ann', source: 'suggested' } } }
   translations: RecordingTranslations = { revision: 1, live: {}, transcript: {}, left: 0, isWorking: false }
@@ -113,7 +114,7 @@ export class FakeApp {
       case 'GET recordings/now/live': return json(200, { segments: this.live })
       case 'GET settings': return json(200, this.preferences)
       case 'POST settings':
-        this.preferences = { ...this.preferences, ...(this.sent as Partial<Preferences>) }
+        this.preferences = { ...this.preferences, ...(this.sent as Partial<Preferences>), summary: { ...this.preferences.summary, ...(this.sent as Partial<Preferences>).summary } }
         return json(200, this.preferences)
       case 'GET storage': return json(200, {
         models: [
@@ -139,6 +140,11 @@ export class FakeApp {
       case 'POST recordings/long/speakers':
         this.name(this.sent as SpeakerChange)
         return json(200, {})
+      case 'GET summary-tools': return json(200, [{ id: 'claude', name: 'Claude Code', receiver: 'Anthropic', installed: true }, { id: 'codex', name: 'Codex', receiver: 'OpenAI', installed: false }])
+      case 'GET recordings/long/summary': return json(200, this.summary)
+      case 'POST recordings/long/summary':
+        this.summary = { ...this.summary, state: 'queued' }
+        return json(200, this.summary)
       case 'GET languages': return json(200, [{ id: 'de', name: 'German', installed: false }, { id: 'en', name: 'English', installed: true }, { id: 'ru', name: 'Russian', installed: true }])
       case 'GET recordings/long/translations':
       case 'GET recordings/none/translations':

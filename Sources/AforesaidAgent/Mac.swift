@@ -29,6 +29,7 @@ struct Mac {
     /// `from` and `to` are languages like "en". Throws if macOS lacks them.
     var translate: @Sendable (_ text: String, _ from: String, _ to: String) async throws -> String
     var canTranslate: @Sendable (_ from: String, _ to: String) async -> Bool
+    var summarize: CommandLaunch
     /// Nil in a build without the transcription program.
     var engine: EngineLaunch?
 
@@ -58,6 +59,7 @@ struct Mac {
             setOpensAtLogin: { $0 ? try SMAppService.mainApp.register() : try SMAppService.mainApp.unregister() },
             translate: { try await AppleTranslation.translate($0, from: $1, to: $2) },
             canTranslate: { await AppleTranslation.isInstalled(from: $0, to: $1) },
+            summarize: { try CommandRun.launch($0, $1, $2) },
             engine: EngineProcess.launcher)
     }
 }

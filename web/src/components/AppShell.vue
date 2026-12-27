@@ -29,7 +29,7 @@ watch(visible, (now) => {
 
 /** The lists are only fetched when there is something new, also from the command line or another tab. */
 watch(() => status.value?.changes, () => {
-  for (const key of [keys.recordings, keys.speakers, keys.translations, keys.people]) void cache.invalidateQueries({ key })
+  for (const key of [keys.recordings, keys.speakers, keys.translations, keys.summaries, keys.people]) void cache.invalidateQueries({ key })
 })
 </script>
 

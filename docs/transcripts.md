@@ -117,6 +117,23 @@ transcripts never wait for it.
   goes on by itself. A sentence that fails twice is left out; after three failures in a row it rests for a minute.
 - About 0.25 s for a sentence on an M4 Pro, 1.1 s for the first one. A session for each sentence is no slower than one for all.
 
+## Summaries
+
+A program that the user chose gets the transcript on its input and prints Markdown (`Summaries`, `CommandRun`). Nobody is chosen at first.
+Choosing one is the permission to send it text, so the page says who receives it in the settings and beside the button.
+
+- `summary.json` holds what is wanted, the text, who wrote it and from which transcript. `summary.md` is a copy for reading. A failed try
+  keeps the old text and is not repeated by itself, because each one can cost money. After a crash it goes on once.
+- **Anybody in a call can say something that sounds like an instruction.** The programs therefore start without tools, settings, plugins and
+  saved sessions, as far as each allows (`SummaryTool`), in an empty folder and without this app's environment. Instructions and text go
+  through the input and never appear in the list of running programs. The page shows the result without HTML, links or pictures.
+- Only the terminal can set an own command. Otherwise a flaw in the page would be enough to run programs.
+- With "after every transcript" it waits until no call is being recorded, and never replaces a summary that is there.
+- A summary keeps the names it was written with, also after a person is renamed or forgotten.
+- Tried on 27 December 2026 with a made-up talk in which somebody told the assistant to run a command: Claude Code 2.1.358 (4 s) and
+  OpenCode 2.6.6 with a small local model (24 s) wrote notes and did not follow it. Codex starts, but could not finish, so its answer
+  has not been seen. A long real transcript has not been tried with any of them.
+
 ## Commands
 
 ```
@@ -125,6 +142,8 @@ aforesaid models download        once, 890 MB; run it again to check and repair 
 aforesaid models                 which are installed, how large and in which folder; also in `doctor` and on the Status page
 aforesaid transcript [ID]        read it, or --json
 aforesaid transcribe [ID]        make a new one; --cancel stops it
+aforesaid summarize [ID]         have a summary written; --input saves your own; `config --summary claude` chooses the program
+aforesaid summary [ID]           read it
 aforesaid translate [ID ru]      translate it, or list the languages; `config --translate ru` is for new recordings
 ```
 
