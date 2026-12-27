@@ -43,8 +43,9 @@ Measured with `engine/live.py` on the same clips as the [first test](../bench/sp
 How long a pause ends a sentence differs per track. One person hesitates, and pieces of a sentence are read badly: 700 ms gave 10.6 on your
 track, 300 ms 12.2. With several people on one track short pauses are where they take turns: 300 ms gave 35.1, 700 ms 41.5 (`check.py --live`).
 
-It works at 14 to 32 times real time with about 0.5 GB of memory. In a fake call, words were on the page within a second, and finished
-sentences 1.5 s after they ended. **Not measured:** an hour of it beside Teams, and battery use.
+A meeting of 25 minutes, replayed with both tracks busy all the time, took 115 seconds, so live text works about 8% of the time. Memory stayed
+at 1.3 to 1.4 GB, graphics included. In a fake call, words were on the page within a second, and finished sentences 1.5 s after they ended.
+The first text came after 6 s, because the models are checked and loaded first. **Not measured:** a real call beside Teams, and battery use.
 
 ## Commands
 
