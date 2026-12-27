@@ -14,7 +14,9 @@ actor SearchIndex {
         /// The found words: first and one past the last character, counted in UTF-16.
         var marks: [[Int]]
     }
-    private static let layout: Int32 = 1, mostWords = 30
+    /// Another number once macOS knows Russian, so that everything is indexed again with its forms.
+    private static let layout: Int32 = Words.hasRussian ? 2 : 1
+    private static let mostWords = 30
 
     private nonisolated let queue = DispatchSerialQueue(label: "aforesaid.search", qos: .utility)
     nonisolated var unownedExecutor: UnownedSerialExecutor { queue.asUnownedSerialExecutor() }

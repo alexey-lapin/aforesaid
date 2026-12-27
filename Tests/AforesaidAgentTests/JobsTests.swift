@@ -199,7 +199,7 @@ import Testing
     @Test func aHelperLeftBehindDoesNotKeepItAlive() async throws {
         weak var gone: EngineProcess?
         #expect(try await run("sleep 9 & exit 0") { gone = $0 } == [.ended(0)])
-        try await Task.sleep(for: .milliseconds(100))
+        for _ in 0..<300 where gone != nil { try await Task.sleep(for: .milliseconds(10)) }  // the helper lives longer
         #expect(gone == nil)
     }
     @Test func aMissingProgramIsAnError() {

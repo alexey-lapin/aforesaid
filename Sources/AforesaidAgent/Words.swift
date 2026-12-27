@@ -6,6 +6,16 @@ struct Words {
     private let tagger = NLTagger(tagSchemes: [.lemma])
     private var known: [String: String?] = [:]
 
+    /// macOS brings English, but may have to fetch Russian first. Without it, only words that begin alike are found.
+    static var hasRussian: Bool { NLTagger.availableTagSchemes(for: .word, language: .russian).contains(.lemma) }
+    /// macOS does it when it likes. Counts from the next start of the app.
+    static func askForRussian() {
+        guard !hasRussian else { return }
+        NLTagger.requestAssets(for: .russian, tagScheme: .lemma) { @Sendable result, _ in
+            Log.transcripts.info("Russian word forms: \(result.rawValue)")
+        }
+    }
+
     /// Lower case, and without the difference between е and ё, which people write as they like.
     static func plain(_ text: String) -> String { text.lowercased().replacingOccurrences(of: "ё", with: "е") }
 

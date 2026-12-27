@@ -26,7 +26,7 @@ import Testing
         let other = "Cut it out, the meetings are about the budget."
         _ = try await recording(d, meeting, deploy, budget, other)
         let expected: [(String, [String])] = [
-            ("встреча", [meeting]), ("ВСТРЕЧАМИ пятница", [meeting]),
+            ("встреча", [meeting]), ("ПЯТНИЦА встреча", [meeting]),
             ("деплой", [deploy]), ("все", [deploy]),  // a word macOS does not know, and е for ё
             ("decide", [budget]), ("meeting", [other]),
             ("cut budget", [budget, other]), ("the budget cut", [budget, other]), ("about the budget", [other]), ("it out", [other]),
@@ -38,6 +38,12 @@ import Testing
                 try await texts(d, query) == found,
                 "\(query) as \(words.forms(query)) in \((found + [meeting, deploy, budget, other]).map { words.forms($0) })")
         }
+    }
+
+    @Test(.enabled("macOS has not fetched Russian here") { Words.hasRussian }) func findsRussianForms() async throws {
+        let d = try Desk(), meeting = "Перенесём встречу на пятницу."
+        _ = try await recording(d, meeting)
+        #expect(try await texts(d, "ВСТРЕЧАМИ пятница") == [meeting])
     }
 
     @Test func saysWhereAndWho() async throws {

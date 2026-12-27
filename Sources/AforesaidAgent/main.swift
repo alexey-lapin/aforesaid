@@ -50,6 +50,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         }
         menu = MenuBar(controller: controller) { [unowned self] in try server.pageLink() }
         controller.onChange = { [weak self] in self?.menu.update() }
+        Words.askForRussian()
 
         let center = UNUserNotificationCenter.current()
         center.delegate = self
