@@ -57,7 +57,7 @@ Texts never change, so names are kept beside them (`People.swift`):
 
 | File | Holds |
 |---|---|
-| `people/<id>.json` | A person: a permanent ID and perhaps a name. Taking the name away keeps the person |
+| `people/<id>.json` | A person: a permanent ID, perhaps a name, and voices from another Mac. Taking the name away keeps the person |
 | `recordings/<id>/people.json` | What the user said, in this order: speaker 2 of transcript 1 is this person, or is not |
 | `recordings/<id>/voices/<n>.json` | How each speaker of transcript n sounds, also those without a name |
 
@@ -87,6 +87,8 @@ or a new call at this point costs only the suggestions.
   spoke, without saying who. A later transcript is compared with these times before its voices are saved, so the voice does not come back.
   A voice file that cannot be read is deleted whole. Voices of speakers whom nobody named stay with their recording, and go when it is
   deleted.
+- `aforesaid people export` takes names and up to three voices of each person to another Mac, and nothing else. There they are kept in
+  `people/<id>.json`, and voices heard on that Mac come first. The same ID or name is the same person. A name given there stays.
 - Transcripts from before this feature have no voices. A new transcript adds them, as long as the originals exist.
 - The two model files (15 MB) come from pyannote's Community-1, with WeSpeaker, by way of Fluid Inference, CC BY 4.0.
 

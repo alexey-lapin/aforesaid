@@ -427,6 +427,11 @@ final class Controller {
     }
     func rename(person id: String, _ name: String) throws { try changePeople { try store.setName(of: id, name) } }
     func merge(person id: String, into other: String) throws { try changePeople { try store.merge(id, into: other) } }
+    func importPeople(_ file: PeopleFile) throws -> PeopleImport {
+        var result = PeopleImport(added: 0, known: 0)
+        try changePeople { result = try store.importPeople(file, at: mac.date()) }
+        return result
+    }
     func forget(person id: String) throws { try changePeople { try store.forget(id) { live.text(of: $0) } } }
 
     /// The copies for reading show names too, so those that would now say something else are written again.

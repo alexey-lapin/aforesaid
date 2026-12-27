@@ -45,7 +45,8 @@ struct Name: AsyncParsableCommand {
 
 struct People: AsyncParsableCommand {
     static let configuration = CommandConfiguration(
-        abstract: "Show and change the people you named.", subcommands: [Ls.self, Rename.self, Unname.self, Merge.self, Forget.self],
+        abstract: "Show and change the people you named.",
+        subcommands: [Ls.self, Rename.self, Unname.self, Merge.self, Forget.self, Export.self, Import.self],
         defaultSubcommand: Ls.self)
 
     /// By name, or by the beginning of the ID when there is no name or several people share it.
@@ -65,6 +66,41 @@ struct People: AsyncParsableCommand {
             print(
                 "\(p.id.prefix(8))  \(p.name ?? "no name")  \(p.recordings.count == 1 ? "1 recording" : "\(p.recordings.count) recordings")"
             )
+        }
+    }
+
+    struct Export: AsyncParsableCommand {
+        static let configuration = CommandConfiguration(
+            abstract: "Save names and voices to a file, for another Mac.",
+            discussion: "The file has nothing from any recording except how each person sounds. Whoever has it can recognize these voices.")
+        @Argument(help: "A new file.", completion: .file()) var file: String
+        func run() async throws {
+            try await Client.run {
+                let all = try Client.store.exportPeople(), url = URL(fileURLWithPath: (file as NSString).expandingTildeInPath)
+                guard !all.people.isEmpty else { throw APIError("Nobody has a name yet.") }
+                guard !FileManager.default.fileExists(atPath: url.path) else { throw APIError("\(file) exists already.") }
+                let data = try JSON.encoder.encode(all)
+                guard FileManager.default.createFile(atPath: url.path, contents: data, attributes: [.posixPermissions: 0o600]) else {
+                    throw APIError("\(file) could not be written.")
+                }
+                print("Saved \(all.people.count), \(all.people.count { !$0.voices.isEmpty }) of them with their voice.")
+            }
+        }
+    }
+    struct Import: AsyncParsableCommand {
+        static let configuration = CommandConfiguration(
+            abstract: "Add names and voices from another Mac.",
+            discussion: "Whoever has the same name is the same person. Names that you gave on this Mac stay.")
+        @Argument(completion: .file()) var file: String
+        func run() async throws {
+            try await Client.run {
+                let data = try Data(contentsOf: URL(fileURLWithPath: (file as NSString).expandingTildeInPath))
+                guard let people = try? JSON.decoder.decode(PeopleFile.self, from: data) else {
+                    throw APIError("This is not a file with people from Aforesaid.")
+                }
+                let r: PeopleImport = try await Client.call("POST", "people/import", body: people)
+                print("Added \(r.added). \(r.known) were known already.")
+            }
         }
     }
 

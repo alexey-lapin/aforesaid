@@ -130,13 +130,19 @@ extension Store {
         try removeForgottenVoices(id)
     }
 
+    struct KnownVoice {
+        var recording: String
+        var model: String
+        var voice: Voices.Voice
+    }
+
     /// The newest voices of everyone whom the user has named. A voice that was only guessed is not among them.
     /// Reads whole transcripts, but only as many as are needed.
     func knownVoices(model: String? = nil, without: String? = nil, where fits: (Recording) -> Bool = { _ in true }) throws
-        -> [String: [(recording: String, voice: Voices.Voice)]]
+        -> [String: [KnownVoice]]
     {
         let people = people()
-        var out: [String: [(recording: String, voice: Voices.Voice)]] = [:]
+        var out: [String: [KnownVoice]] = [:]
         for m in try list().sorted(by: { $0.startedAt > $1.startedAt }) where m.id != without && fits(m) {
             guard let revision = m.transcript?.revision, let namings = try? namings(m.id), let voices = voices(m.id, revision),
                 model == nil || voices.model == model,
@@ -148,7 +154,7 @@ extension Store {
             for (person, speakers) in Dictionary(grouping: theirs.keys, by: { who[$0]!.person })
             where out[person, default: []].count < VoiceMatch.perPerson {
                 let best = speakers.map { voices.voices[$0]! }.max { ($0.end - $0.start, $1.start) < ($1.end - $1.start, $0.start) }!
-                out[person, default: []].append((m.id, best))
+                out[person, default: []].append(.init(recording: m.id, model: voices.model, voice: best))
             }
         }
         return out
@@ -162,6 +168,13 @@ extension Store {
             guard let voices, let voice = voices.voices[speaker] else { return nil }
             if known == nil {
                 known = ((try? knownVoices(model: voices.model, without: id)) ?? [:]).mapValues { $0.map(\.voice.vector) }
+                // What was heard on this Mac comes first.
+                for person in people.values {
+                    let imported = (person.voices ?? []).filter { $0.model == voices.model }.map(\.vector)
+                    if !imported.isEmpty {
+                        known![person.id] = Array((known![person.id, default: []] + imported).prefix(VoiceMatch.perPerson))
+                    }
+                }
             }
             // Somebody without a name can be the best match. Then there is nothing to suggest.
             return VoiceMatch.best(voice.vector, among: known!, not: not).flatMap { people[$0]?.name == nil ? nil : $0 }

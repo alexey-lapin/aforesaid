@@ -382,7 +382,9 @@ private struct Desk {
     }
     @Test func rejectsBadInput() {
         #expect(HTTPRequest.parse(Data("nonsense\r\n\r\n".utf8)) == .invalid)
-        #expect(HTTPRequest.parse(Data("GET / HTTP/1.1\r\nContent-Length: -1\r\n\r\n".utf8)) == .invalid)
+        for length in [-1, HTTPRequest.bodyLimit + 1] {
+            #expect(HTTPRequest.parse(Data("GET / HTTP/1.1\r\nContent-Length: \(length)\r\n\r\n".utf8)) == .invalid)
+        }
         #expect(HTTPRequest.parse(Data("GET / HTTP/1.1\r\nHost: a\r\nHost: b\r\n\r\n".utf8)) == .invalid)
         #expect(HTTPRequest.parse(Data(repeating: 65, count: HTTPRequest.limit + 1)) == .invalid)
         #expect(

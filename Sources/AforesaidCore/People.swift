@@ -8,6 +8,20 @@ public struct Person: Codable, Equatable, Sendable {
     public var createdAt: Date
     /// This was the same person as another one, who took over everything.
     public var mergedInto: String?
+    /// From another Mac. Voices from recordings on this one stay in the recordings.
+    public var voices: [Voice]?
+
+    public struct Voice: Codable, Equatable, Sendable {
+        /// Vectors of different models cannot be compared.
+        public var model: String
+        public var vector: [Float]
+    }
+    /// The first few of each model, each only once.
+    static func newest(_ voices: [Voice]) -> [Voice] {
+        var out: [Voice] = []
+        for v in voices where !out.contains(v) && out.count(where: { $0.model == v.model }) < VoiceMatch.perPerson { out.append(v) }
+        return out
+    }
 
     public init(name: String?, at now: Date) {
         id = UUID().uuidString.lowercased()
@@ -383,7 +397,7 @@ extension Store {
         changed()
     }
 
-    private func save(_ p: Person) throws {
+    func save(_ p: Person) throws {
         try FileManager.default.createDirectory(at: peopleFolder, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
         try write(p, to: personFile(p.id))
         changed()
@@ -408,10 +422,12 @@ extension Store {
         var survivor = try person(other)
         if survivor.name == nil, let name = p.name {
             survivor.name = name
-            try save(survivor)
         }
+        if let voices = p.voices { survivor.voices = Person.newest((survivor.voices ?? []) + voices) }
+        try save(survivor)
         p.mergedInto = survivor.id
         p.name = nil
+        p.voices = nil
         try save(p)
     }
 

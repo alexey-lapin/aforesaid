@@ -231,7 +231,10 @@ public struct HTTPRequest: Equatable, Sendable {
 
     public enum Parsed: Equatable, Sendable { case incomplete, invalid, request(HTTPRequest) }
 
+    /// Of what comes before the body.
     public static let limit = 64 * 1024
+    /// Enough for the voices of a thousand people.
+    public static let bodyLimit = 16 * 1024 * 1024
 
     public static func parse(_ data: Data) -> Parsed {
         guard let end = data.range(of: Data("\r\n\r\n".utf8)) else { return data.count > limit ? .invalid : .incomplete }
@@ -247,7 +250,7 @@ public struct HTTPRequest: Equatable, Sendable {
             guard headers[name] == nil else { return .invalid }  // a repeated Host or length is never legitimate here
             headers[name] = line[line.index(after: colon)...].trimmingCharacters(in: .whitespaces)
         }
-        guard headers["transfer-encoding"] == nil, let length = Int(headers["content-length"] ?? "0"), (0...limit).contains(length)
+        guard headers["transfer-encoding"] == nil, let length = Int(headers["content-length"] ?? "0"), (0...bodyLimit).contains(length)
         else { return .invalid }
         let body = data[end.upperBound...]
         guard body.count >= length else { return .incomplete }

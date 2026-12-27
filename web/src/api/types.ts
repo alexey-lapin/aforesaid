@@ -108,6 +108,9 @@ export interface SummaryTool {
   installed: boolean
 }
 
+/** Only passed on. */
+export interface PeopleFile { version: number; people: unknown[] }
+
 export interface SearchHit {
   recording: string
   title: string

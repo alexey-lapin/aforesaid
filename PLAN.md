@@ -99,7 +99,7 @@ Shows whether Aforesaid is waiting, recording, processing or has a problem. It n
 7. **Open the microphone before the app tap.** With the opposite order, a Bluetooth headset can leave the tap empty.
 8. **Stopping never blocks the next recording.** Mixing and transcription run in the background.
 9. **Write `recording.json` before recording starts,** so a crash never leaves audio that nothing can find.
-10. Audio is deleted after 30 days by default, but only if there is a transcript. Transcripts stay.
+10. The original sound is deleted after 7 days and the merged one after 30, but only if there is a transcript. Transcripts stay.
 
 The bugs behind these rules are in [lessons.md](docs/lessons.md).
 
@@ -175,8 +175,7 @@ aforesaid play <id> --at 12:05               hear a moment
 aforesaid edit | transcribe | translate | summarize | export | delete
 aforesaid name <id> <number> <name>          who a speaker is
 aforesaid people list | rename | unname | merge | forget | export | import
-aforesaid jobs list | retry | cancel         background work
-aforesaid models | config | index | skill
+aforesaid models | config | skill
 aforesaid commands --json                    every command, option and output format, for agents
 ```
 

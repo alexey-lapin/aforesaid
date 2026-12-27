@@ -96,3 +96,22 @@ test('names of another transcript are not shown', async ({ page, app }) => {
   await expect(page.getByRole('article').getByRole('button', { name: 'Speaker 1', exact: true }).first()).toBeVisible()
   await expect(page.getByRole('article').getByRole('button', { name: 'Ann' })).toHaveCount(0)
 })
+
+test('takes people to another Mac', async ({ page, app }) => {
+  await page.getByRole('link', { name: 'People' }).click()
+  await page.getByRole('button', { name: 'Another Mac' }).click()
+  const saved = page.waitForEvent('download')
+  await page.getByRole('menuitem', { name: 'Save names and voices' }).click()
+  const file = await (await saved).path()
+  const choose = async (from: Parameters<import('@playwright/test').FileChooser['setFiles']>[0]) => {
+    await page.getByRole('button', { name: 'Another Mac' }).click()
+    const chooser = page.waitForEvent('filechooser')
+    await page.getByRole('menuitem', { name: 'Add from a file…' }).click()
+    await (await chooser).setFiles(from)
+  }
+  await choose(file)
+  await expect(page.getByRole('list', { name: 'People' }).getByText('Eve')).toBeVisible()
+  expect(app.sent).toEqual({ version: 1, people: [{ id: 'ann', name: 'Ann', voices: [] }] })
+  await choose({ name: 'x.json', mimeType: 'application/json', buffer: Buffer.from('no') })
+  await expect(page.getByText('This is not a file with people from Aforesaid.', { exact: true })).toBeVisible()
+})

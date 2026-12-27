@@ -156,6 +156,10 @@ export class FakeApp {
         this.translations = { ...this.translations, to: (this.sent as { to: string }).to || undefined }
         return json(200, {})
       case 'GET people': return json(200, this.people)
+      case 'GET people/export': return json(200, { version: 1, people: [{ id: 'ann', name: 'Ann', voices: [] }] })
+      case 'POST people/import':
+        this.people = [...this.people, { id: 'eve', name: 'Eve', recordings: [] }]
+        return json(200, { added: 1, known: 0 })
       case 'POST people/ann': {
         const { name } = this.sent as { name: string }
         this.people = this.people.map((p) => (p.id === 'ann' ? { ...p, name: name || undefined } : p))

@@ -149,6 +149,51 @@ import Testing
         #expect(d.store.voices(id, 2)?.voices.keys.sorted() == ["s2"])
     }
 
+    @Test func peopleGoToAnotherMac() async throws {
+        let here = try Desk(), there = try Desk()
+        let first = try await recording(here, voices: ["s1": [1, 0, 0]])
+        try here.controller.name(first, .init(revision: 1, speaker: "s1", name: "Tom"))
+        let file = try here.store.exportPeople(), tom = try #require(file.people.first)
+        #expect(file.people.count == 1 && tom.voices == [.init(model: "test", vector: [1, 0, 0])])
+
+        let theirs = try await recording(there, voices: ["s1": [0.9, 0.1, 0]])
+        #expect(try there.controller.importPeople(file) == .init(added: 1, known: 0))
+        #expect(try there.controller.importPeople(file) == .init(added: 0, known: 1))
+        func asked() throws -> SpeakerIdentity? { try there.store.speakers(theirs).transcript["s1"] }
+        #expect(try asked() == .init(person: tom.id, name: "Tom", source: .suggested))
+        #expect(try there.store.exportPeople() == file)  // what came in goes out again
+        // Forgotten means everything, also what came from the other Mac.
+        try there.controller.forget(person: tom.id)
+        #expect(try asked() == nil && there.store.people().isEmpty)
+    }
+
+    @Test func theSameNameIsTheSamePerson() async throws {
+        let d = try Desk(), id = try await recording(d, voices: ["s1": [0, 1, 0]])
+        try d.controller.name(id, .init(revision: 1, speaker: "s1", name: "Tom"))
+        let mine = try #require(d.store.peopleList().first), other = UUID().uuidString
+        let voice = Person.Voice(model: "test", vector: [0, 0.9, 0.1])
+        #expect(try d.controller.importPeople(.init(people: [.init(id: other, name: "tom", voices: [voice])])) == .init(added: 0, known: 1))
+        #expect(try d.store.peopleList().map(\.id) == [mine.id] && d.store.people()[mine.id]?.voices == [voice])
+        #expect(try shown(d, id) == "Tom")
+        // Renamed there, still the same person here.
+        #expect(try d.controller.importPeople(.init(people: [.init(id: other, name: "Tomas", voices: [])])).known == 1)
+        #expect(try d.store.peopleList().map(\.name) == ["Tom"])
+
+        // A merge keeps the voices.
+        _ = try d.controller.importPeople(.init(people: [.init(id: UUID().uuidString, name: "Ann", voices: [])]))
+        let ann = try #require(d.store.peopleList().first { $0.name == "Ann" })
+        try d.controller.merge(person: mine.id, into: ann.id)
+        #expect(d.store.people()[ann.id]?.voices == [voice])
+
+        // One bad entry, and nothing is saved.
+        let before = d.store.people(), good = PeopleFile.Entry(id: UUID().uuidString, name: "Eve", voices: [])
+        for bad in [
+            PeopleFile.Entry(id: "../settings", name: "X", voices: []), .init(id: other, name: " ", voices: []),
+            .init(id: other, name: "X", voices: [.init(model: "test", vector: [0, 0])])
+        ] { #expect(throws: (any Error).self) { try d.controller.importPeople(.init(people: [good, bad])) } }
+        #expect(d.store.people() == before)
+    }
+
     @Test func voicesThatCannotBeReadAreForgottenToo() async throws {
         let d = try Desk(), id = try await recording(d, voices: ["s1": [1, 0, 0]])
         try d.controller.name(id, .init(revision: 1, speaker: "s1", name: "Tom"))

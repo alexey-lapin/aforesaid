@@ -105,6 +105,13 @@ extension Server {
             case ("GET", ["v1", "recordings"]): send(c, 200, try controller.store.list())
             case ("GET", ["v1", "people"]):
                 answer(c) { [store = controller.store] in try await inBackground { try store.peopleList(samples: true) } }
+            case ("GET", ["v1", "people", "export"]):
+                answer(c) { [store = controller.store] in try await inBackground { try store.exportPeople() } }
+            case ("POST", ["v1", "people", "import"]):
+                guard let file = try? JSON.decoder.decode(PeopleFile.self, from: r.body) else {
+                    throw APIError("This is not a file with people from Aforesaid.")
+                }
+                send(c, 200, try controller.importPeople(file))
             case (_, _) where parts.count > 2 && parts.starts(with: ["v1", "people"]):
                 switch (r.method, Array(parts[3...])) {
                 case ("POST", []): try controller.rename(person: parts[2], JSON.decoder.decode(PersonChange.self, from: r.body).name)

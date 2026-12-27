@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { onBeforeUnmount, watch } from 'vue'
+import PeopleTransfer from '../components/PeopleTransfer.vue'
 import PersonRow from '../components/PersonRow.vue'
 import { useSample } from '../lib/sample'
 import { usePeople } from '../queries/people'
@@ -14,7 +15,9 @@ watch(people, (all) => { if (playing.value && !all?.find((p) => p.id === playing
 
 <template>
   <UDashboardPanel id="people">
-    <template #header><UDashboardNavbar title="People" /></template>
+    <template #header>
+      <UDashboardNavbar title="People"><template #right><PeopleTransfer :can-export="people?.some((p) => p.name) ?? false" /></template></UDashboardNavbar>
+    </template>
     <template #body>
       <div class="mx-auto w-full max-w-2xl py-2">
         <p v-if="error" class="text-error">{{ error.message }}</p>
