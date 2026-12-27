@@ -63,7 +63,7 @@ Texts never change, so names are kept beside them (`People.swift`):
 
 - **A guess is never saved.** `WhoIsWho` works out names for the other texts of a recording each time they are read. A name is carried over if
   two speakers talk at the same times: at least 5 seconds, 90% of the time that both texts know, and half of everything either of them
-  said. Less than that, or a second named person in the same speech, only asks the user. So a correction counts everywhere at once, and one
+  said. Less than that, or a second person named in any text for part of the same speech, only asks the user. So a correction counts everywhere at once, and one
   guess is never the reason for the next.
 - The newest word of the user counts, by its place in the file and not by the clock. What was said about this very text counts most. "Not Tom"
   holds for every part of that speech until the user says Tom again.
@@ -74,14 +74,17 @@ Texts never change, so names are kept beside them (`People.swift`):
 ### Voices
 
 After a transcript the engine takes up to ten seconds of each of the others, only from moments in which nobody else speaks, and at least five.
-WeSpeaker turns them into 256 numbers. The microphone is never measured. A failure here only means that there are no suggestions.
+WeSpeaker turns them into 256 numbers. The microphone is never measured. The transcript is already complete then (`written`), so a crash, a hang
+or a new call at this point costs only the suggestions.
 
 - A voice **only ever asks**: "Tom?". It needs a likeness of 0.50 and must be 0.05 better than the next person (`VoiceMatch`). The newest three
-  recordings in which the user named somebody are compared. A suggestion that nobody confirmed is never among them.
+  recordings of each named person are compared. A suggestion that nobody confirmed is never among them.
 - Measured with `engine/voices.py`: 16 AMI meetings of four groups, ten minutes each, with our own speaker detection. All 59 voices got the
-  right name after one earlier meeting, and none of 59 strangers got one. The same person had 0.59 or more, others at most 0.43. These are
+  right name when the person was known from one other meeting, and none got a name when their own person was taken out. That is 16 people
+  tried again and again, not 59. The same person had 0.59 or more, others at most 0.43. These are
   headset recordings in English. Teams sound, Russian, and one person with two microphones are not measured.
-- Forgetting a person deletes their voice from the recordings in which they had the name. Voices of speakers whom nobody named stay with
+- Forgetting a person deletes their voice from the recordings in which they had the name. `people.json` keeps the times at which they spoke,
+  without saying who, so that a later transcript does not bring the voice back. A voice file that cannot be read is deleted whole. Voices of speakers whom nobody named stay with
   their recording, and go when it is deleted.
 - Transcripts from before this feature have no voices. A new transcript adds them, as long as the originals exist.
 - The two model files (15 MB) come from pyannote's Community-1, with WeSpeaker, by way of Fluid Inference, CC BY 4.0.

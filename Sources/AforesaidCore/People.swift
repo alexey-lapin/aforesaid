@@ -153,10 +153,14 @@ public enum WhoIsWho {
                     let same = n.revision == revision ? n.speaker == speaker : matches[n.revision]!.isPart(speaker, of: n.speaker)
                     if same { not.insert(person) }
                 } else if n.revision != revision, !not.contains(person), let match = matches[n.revision]!.match(n.speaker, speaker) {
-                    // Two people who were told apart there are one speaker here. Nobody can say which one.
-                    let isMixed = newest.contains {
-                        $0.revision == n.revision && $0.isWrong != true && $0.speaker != n.speaker && people[$0.person]!.id != person
-                            && matches[n.revision]!.shared($0.speaker, speaker) >= 2
+                    // Two people whom the user told apart are one speaker here. Nobody can say which one. An older name for the same speech
+                    // was only corrected.
+                    let isMixed = newest.contains { other in
+                        guard other.isWrong != true, other.revision != revision, people[other.person]!.id != person,
+                            matches[other.revision]!.shared(other.speaker, speaker) >= 1
+                        else { return false }
+                        if other.revision == n.revision { return other.speaker != n.speaker }
+                        return !Matches(texts[n.revision] ?? [], texts[other.revision] ?? []).isPart(other.speaker, of: n.speaker)
                     }
                     out[speaker] = identity(person, match == .clear && !isMixed ? .carried : .suggested)
                 }
@@ -166,6 +170,11 @@ public enum WhoIsWho {
             }
         }
         return out
+    }
+
+    /// The lines of the others in which only one of them talks. Where several do, nobody can say whose time it is.
+    static func alone(_ lines: [Transcript.Line]) -> [Transcript.Line] {
+        lines.filter { $0.track == "remote" && $0.speaker != nil && $0.flags?.contains(.overlap) != true }
     }
 
     /// Which speakers of two texts talk at the same times.
@@ -192,13 +201,13 @@ public enum WhoIsWho {
             }
         }
 
-        /// Where several people talk at once, nobody can say whose time it is. No moment of a speaker counts twice.
+        /// No moment of a speaker counts twice.
         private static func clean(_ lines: [Transcript.Line], _ all: inout [String: Double]) -> [(
             speaker: String, start: Double, end: Double
         )] {
             var ends: [String: Double] = [:]
-            return lines.sorted { $0.start < $1.start }.compactMap { line in
-                guard line.track == "remote", let speaker = line.speaker, line.flags?.contains(.overlap) != true else { return nil }
+            return alone(lines).sorted { $0.start < $1.start }.compactMap { line in
+                let speaker = line.speaker!
                 let start = max(line.start, ends[speaker] ?? 0)
                 guard line.end > start else { return nil }
                 ends[speaker] = line.end
@@ -221,7 +230,7 @@ public enum WhoIsWho {
 
         func isPart(_ second: String, of first: String) -> Bool {
             let time = shared(first, second)
-            return time >= 1 && time / knownSecond[second]! >= 0.5
+            return time > 0 && time / knownSecond[second]! >= 0.5
         }
     }
 }
@@ -243,8 +252,20 @@ extension Store {
     private func namingFile(_ id: String) -> URL { folder(id).appendingPathComponent("people.json") }
     private struct Namings: Codable {
         var version = 1
-        var namings: [Naming]
+        var namings: [Naming] = []
+        /// When people spoke who were forgotten, without saying who. No voice is kept from then, also not by a later transcript.
+        var forgotten: [Speech]?
     }
+    struct Speech: Codable, Equatable {
+        var start: Double
+        var end: Double
+    }
+    private func namingData(_ id: String) throws -> Namings {
+        let url = namingFile(id)
+        guard FileManager.default.fileExists(atPath: url.path) else { return Namings() }
+        return try JSON.decoder.decode(Namings.self, from: Data(contentsOf: url))
+    }
+    func forgottenSpeech(_ id: String) throws -> [Speech] { try namingData(id).forgotten ?? [] }
 
     /// By ID. Whoever was merged is found under the old ID too.
     public func people() -> [String: Person] {
@@ -275,11 +296,7 @@ extension Store {
     }
 
     /// What the user said about the speakers of this recording. Throws if the file cannot be read, so that it is never written over.
-    public func namings(_ id: String) throws -> [Naming] {
-        let url = namingFile(id)
-        guard FileManager.default.fileExists(atPath: url.path) else { return [] }
-        return try JSON.decoder.decode(Namings.self, from: Data(contentsOf: url)).namings
-    }
+    public func namings(_ id: String) throws -> [Naming] { try namingData(id).namings }
 
     /// `live` is the live text if it is newer than the file.
     public func identities(
@@ -360,7 +377,9 @@ extension Store {
                 set(new.id)
             }
         }
-        try write(Namings(namings: all), to: namingFile(m.id))
+        var file = try namingData(m.id)
+        file.namings = all
+        try write(file, to: namingFile(m.id))
         changed()
     }
 
@@ -399,14 +418,38 @@ extension Store {
     /// The recordings lose the link too. Without the person, a link that is still there after a crash leads nowhere.
     public func forget(_ id: String) throws {
         let gone = try person(id).id, ids = Set(people().filter { $0.value.id == gone }.keys)
+        let theirs = try list().map(\.id).filter { try namings($0).contains { ids.contains($0.person) } }
         // Voices first, because without the names nobody knows whose they are. If this stops halfway, it can be done again.
-        for m in try list() where try namings(m.id).contains(where: { ids.contains($0.person) }) { try forgetVoices(of: gone, in: m) }
-        // Those who lead to this person go first, so that after a crash nobody leads nowhere.
-        for each in ids.filter({ $0 != gone }) + [gone] { try FileManager.default.removeItem(at: personFile(each)) }
+        for each in theirs {
+            var file = try namingData(each)
+            file.forgotten = (file.forgotten ?? []) + (try speech(of: gone, in: each)).filter { file.forgotten?.contains($0) != true }
+            try write(file, to: namingFile(each))
+            try removeForgottenVoices(each)
+        }
+        // Whoever leads to somebody else goes before them, so that after a crash nobody leads nowhere.
+        var left = ids
+        while !left.isEmpty {
+            let targets = Set(
+                try left.compactMap { try JSON.decoder.decode(Person.self, from: Data(contentsOf: personFile($0))).mergedInto })
+            let first = left.subtracting(targets)
+            guard !first.isEmpty else { throw StorageError("The merged people lead in a circle.") }
+            for each in first { try FileManager.default.removeItem(at: personFile(each)) }
+            left.subtract(first)
+        }
         changed()
-        for m in try list() {
-            let all = try namings(m.id), rest = all.filter { !ids.contains($0.person) }
-            if rest.count != all.count { try write(Namings(namings: rest), to: namingFile(m.id)) }
+        for each in theirs {
+            var file = try namingData(each)
+            file.namings.removeAll { ids.contains($0.person) }
+            try write(file, to: namingFile(each))
+        }
+    }
+
+    /// When somebody speaks, as far as the user's words tell for any text of the recording.
+    private func speech(of person: String, in id: String) throws -> [Speech] {
+        try ([nil] + transcripts(id).map(Optional.init)).flatMap { revision -> [Speech] in
+            let lines = try revision.map { try transcript(id, $0).lines } ?? liveText(id).segments.flatMap(\.lines)
+            let who = try identities(id, revision).filter { $0.value.person == person && $0.value.source != .suggested }
+            return WhoIsWho.alone(lines).filter { who[$0.speaker!] != nil }.map { .init(start: $0.start, end: $0.end) }
         }
     }
 

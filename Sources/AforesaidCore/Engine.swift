@@ -43,11 +43,14 @@ public struct EngineRequest: Codable, Sendable {
 /// One JSON line on the engine's standard output. The last one has `done` or `error`.
 public struct EngineMessage: Codable, Equatable, Sendable {
     public var progress: Double?
+    /// The transcript is complete in its file. Whatever fails after this costs only extras.
+    public var written: Bool?
     public var done: Bool?
     public var error: String?
     public var live: LiveSegment?
-    public init(progress: Double? = nil, done: Bool? = nil, error: String? = nil, live: LiveSegment? = nil) {
+    public init(progress: Double? = nil, written: Bool? = nil, done: Bool? = nil, error: String? = nil, live: LiveSegment? = nil) {
         self.progress = progress
+        self.written = written
         self.done = done
         self.error = error
         self.live = live

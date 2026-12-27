@@ -40,7 +40,7 @@ public enum VoiceSpans {
     /// More sound than this does not help.
     static let wanted = 10.0
     /// With less, any voice could look like another one.
-    static let needed = 5.0
+    public static let needed = 5.0
 
     /// For each speaker, the longest times in which nobody else speaks. `there` is where sound exists.
     public static func choose(_ turns: [SpeakerTurn], there: [ClosedRange<Double>]) -> [Int: [ClosedRange<Double>]] {
@@ -70,6 +70,7 @@ public enum VoiceSpans {
                 .sorted(by: { $0.upperBound - $0.lowerBound > $1.upperBound - $1.lowerBound }) where sum < wanted
             {
                 let length = min(r.upperBound - r.lowerBound, wanted - sum)
+                if length < shortest { break }
                 out.append(r.lowerBound...(r.lowerBound + length))
                 sum += length
             }
@@ -88,7 +89,7 @@ enum VoiceMatch {
 
     static func best(_ voice: [Float], among known: [String: [[Float]]], not: Set<String>) -> String? {
         let voice = unit(voice)
-        let order = known.filter { !not.contains($0.key) }.map { person, all in
+        let order = known.filter { !not.contains($0.key) && $0.value.allSatisfy { $0.count == voice.count } }.map { person, all in
             (person: person, likeness: zip(voice, unit(sum(all.map(unit)))).reduce(0) { $0 + $1.0 * $1.1 })
         }.sorted { ($0.likeness, $0.person) > ($1.likeness, $1.person) }
         guard let first = order.first, first.likeness >= enough, order.count < 2 || first.likeness - order[1].likeness >= margin else {
@@ -125,6 +126,8 @@ extension Store {
         try FileManager.default.createDirectory(
             at: file.deletingLastPathComponent(), withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
         try write(v, to: file)
+        // Looked up only now: somebody may have been forgotten a moment ago.
+        try removeForgottenVoices(id)
     }
 
     /// The newest voices of everyone whom the user has named. A voice that was only guessed is not among them.
@@ -140,9 +143,12 @@ extension Store {
                 namings.contains(where: { n in people[n.person].map { out[$0.id, default: []].count < VoiceMatch.perPerson } ?? false }),
                 let who = try? identities(m.id, revision)
             else { continue }
-            for (speaker, identity) in who
-            where identity.source != .suggested && out[identity.person, default: []].count < VoiceMatch.perPerson {
-                if let voice = voices.voices[speaker] { out[identity.person, default: []].append((m.id, voice)) }
+            // One for each recording, even if a person was taken for two speakers there: the one heard longest.
+            let theirs = who.filter { $0.value.source != .suggested && voices.voices[$0.key] != nil }
+            for (person, speakers) in Dictionary(grouping: theirs.keys, by: { who[$0]!.person })
+            where out[person, default: []].count < VoiceMatch.perPerson {
+                let best = speakers.map { voices.voices[$0]! }.max { ($0.end - $0.start, $1.start) < ($1.end - $1.start, $0.start) }!
+                out[person, default: []].append((m.id, best))
             }
         }
         return out
@@ -162,14 +168,26 @@ extension Store {
         }
     }
 
-    /// Part of forgetting somebody: how they sound goes too.
-    func forgetVoices(of person: String, in m: Recording) throws {
-        let folder = folder(m.id).appendingPathComponent("voices")
-        for file in (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? [] {
-            guard let revision = Int(file.deletingPathExtension().lastPathComponent), var all = voices(m.id, revision) else { continue }
-            let theirs = try identities(m.id, revision).filter { $0.value.person == person && $0.value.source != .suggested }.keys
-            if theirs.isEmpty { continue }
-            for speaker in theirs { all.voices[speaker] = nil }
+    /// Voices from times in which somebody spoke who was forgotten. What cannot be read could be theirs, so it goes too.
+    func removeForgottenVoices(_ id: String) throws {
+        let forgotten = try forgottenSpeech(id), folder = folder(id).appendingPathComponent("voices")
+        guard !forgotten.isEmpty, FileManager.default.fileExists(atPath: folder.path) else { return }
+        for file in try FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil) {
+            guard let revision = Int(file.deletingPathExtension().lastPathComponent), var all = voices(id, revision),
+                let lines = try? transcript(id, revision).lines
+            else {
+                try FileManager.default.removeItem(at: file)
+                continue
+            }
+            func isTheirs(_ speaker: String, _ voice: Voices.Voice) -> Bool {
+                let spoken = WhoIsWho.alone(lines).filter { $0.speaker == speaker }.map { ($0.start, $0.end) }
+                return ([(voice.start, voice.end)] + spoken).contains { start, end in
+                    forgotten.contains { min(end, $0.end) - max(start, $0.start) >= min(1, (end - start) / 2) }
+                }
+            }
+            let kept = all.voices.filter { !isTheirs($0.key, $0.value) }
+            if kept.count == all.voices.count { continue }
+            all.voices = kept
             try write(all, to: file)
         }
     }

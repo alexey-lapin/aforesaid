@@ -54,6 +54,9 @@ import Testing
         let two: [Int?: [Transcript.Line]] = [nil: [line("s1", 0, 50), line("s2", 50, 55)], 1: [line("s1", 0, 55)]]
         #expect(who(1, two, [named(nil, "s2", ann), named(nil, "s1", tom)]) == ["s1": "Tom suggested"])
         #expect(who(1, two, [named(nil, "s2", tom), named(nil, "s1", tom)]) == ["s1": "Tom carried"])
+        // The same when the other one was named in another text.
+        let three: [Int?: [Transcript.Line]] = [nil: [line("s1", 0, 50)], 1: [line("s2", 50, 55)], 2: [line("s1", 0, 55)]]
+        #expect(who(2, three, [named(1, "s2", ann), named(nil, "s1", tom)]) == ["s1": "Tom suggested"])
     }
 
     @Test func aNoCountsForEveryPartAndUntilAYes() {
@@ -81,6 +84,7 @@ import Testing
         let found = VoiceSpans.choose(turns, there: [0...8, 9...30])
         #expect(found == [0: [0...3, 9...12, 6...8]] || found == [0: [9...12, 0...3, 6...8]])  // speaker 1 was hardly alone
         #expect(VoiceSpans.choose([SpeakerTurn(0, 0, 60)], there: [0...60]) == [0: [0...10]])
+        #expect(VoiceSpans.choose([SpeakerTurn(0, 0, 9.9), SpeakerTurn(0, 20, 22)], there: [0...60]) == [0: [0...9.9]])
     }
 
     @Test func theUsersNewestWordCounts() {

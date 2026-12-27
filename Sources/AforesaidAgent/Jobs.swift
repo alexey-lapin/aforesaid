@@ -23,6 +23,8 @@ final class Jobs {
         static func voices(_ output: URL) -> URL { output.appendingPathExtension("voices") }
         var last = EngineMessage()
         var intent = Intent.finish
+        /// The transcript is complete, and the program is only doing extras.
+        var isWritten = false
         /// Called once nothing touches the recording any more.
         var waiters: [() -> Void] = []
         var lastSign: Double
@@ -150,6 +152,8 @@ final class Jobs {
     /// Drops the running transcript and puts it back in the queue, unless it was already cancelled.
     private func again() {
         guard let r = running, let id = r.recording, r.intent == .finish, !r.publishing else { return }
+        // Then nothing has to be done again.
+        if r.isWritten { return r.run?.stop() ?? () }
         note(id) { $0.state = .queued }  // if this fails, it still says "running", which the next start puts right
         queue.insert(id, at: 0)
         stop(.again)
@@ -203,6 +207,7 @@ final class Jobs {
         switch event {
         case .message(let m):
             running!.last = m
+            if m.written == true { running!.isWritten = true }
             running!.lastSign = clock()
         case .ended(let code): ended(code)
         }
@@ -226,7 +231,8 @@ final class Jobs {
     private func ended(_ code: Int32) {
         guard let r = running, !r.publishing else { return }
         Log.transcripts.info("Engine ended with code \(code)")
-        let problem = r.last.error ?? (r.last.done == true && code == 0 ? nil : "The transcription program stopped unexpectedly.")
+        let problem =
+            r.isWritten ? nil : r.last.error ?? (r.last.done == true && code == 0 ? nil : "The transcription program stopped unexpectedly.")
         guard let id = r.recording else {
             downloadProblem = problem
             if problem == nil { notify("Ready to transcribe", "The speech models are installed.") }

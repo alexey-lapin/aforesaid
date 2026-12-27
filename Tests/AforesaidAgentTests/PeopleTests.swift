@@ -11,7 +11,7 @@ import Testing
     /// A finished recording in which one of the others speaks for ten seconds.
     private func recording(_ d: Desk, voices: [String: [Float]] = [:]) async throws -> String {
         let id = try d.record()
-        try d.engines.last!.succeed(lines: lines("s1", 0, 10), voices: voices)
+        try d.engines.last!.succeed(lines: lines("s1", 0, 10), voices: voices.mapValues { .init($0, 2, 8) })
         try await d.wait("published") { d.state(id) == .done }
         return id
     }
@@ -107,6 +107,45 @@ import Testing
 
         try d.controller.forget(person: tom.id)
         #expect(d.store.voices(first, 1)?.voices.isEmpty == true && d.store.voices(second, 1)?.voices.count == 1)
+        // A new transcript that finds two people in the same speech does not bring the voice back. Others are kept.
+        try d.controller.jobs.add(first)
+        try #require(d.engines.last).succeed(
+            lines: lines("s1", 0, 4) + lines("s2", 5, 10) + lines("s3", 20, 30),
+            voices: ["s1": .init([1, 0, 0], 0, 4), "s2": .init([1, 0, 0], 5, 10), "s3": .init([0, 1, 0], 20, 30)])
+        try await d.wait("published again") { (try? d.store.find(first).transcript?.revision) == 2 && d.state(first) == .done }
+        #expect(d.store.voices(first, 2)?.voices.keys.sorted() == ["s3"])
+    }
+
+    @Test func voicesThatCannotBeReadAreForgottenToo() async throws {
+        let d = try Desk(), id = try await recording(d, voices: ["s1": [1, 0, 0]])
+        try d.controller.name(id, .init(revision: 1, speaker: "s1", name: "Tom"))
+        let file = d.store.folder(id).appendingPathComponent("voices/1.json")
+        try (Data(contentsOf: file) + Data("x".utf8)).write(to: file)
+        try d.controller.forget(person: d.store.peopleList()[0].id)
+        #expect(!FileManager.default.fileExists(atPath: file.path))
+    }
+
+    @Test func aChainOfMergedPeopleIsForgotten() async throws {
+        let d = try Desk()
+        for name in ["A", "B", "C"] { try d.controller.name(try await recording(d), .init(revision: 1, speaker: "s1", name: name)) }
+        let ids = try d.store.peopleList().map(\.id)
+        try d.controller.merge(person: ids[0], into: ids[1])
+        try d.controller.merge(person: ids[1], into: ids[2])
+        try d.controller.forget(person: ids[2])
+        #expect(try FileManager.default.contentsOfDirectory(atPath: d.store.root.path + "/people").isEmpty)
+    }
+
+    @Test(arguments: ["crash", "call"]) func aFinishedTextSurvivesTheExtras(_ what: String) async throws {
+        let d = try Desk(), id = try d.record(), engine = try #require(d.engines.last)
+        try engine.write(lines: lines("s1", 0, 10))
+        engine.say(.init(written: true))
+        if what == "call" {
+            _ = try d.controller.start()
+            #expect(engine.stopped)
+        }
+        engine.end(what == "call" ? 3 : 6)
+        try await d.wait("published") { d.state(id) == .done }
+        #expect(try d.store.transcript(id, 1).lines.count == 1 && d.engines.count == 1)
     }
 
     @Test func aCorrectionOutlivesThePersonItNamed() async throws {

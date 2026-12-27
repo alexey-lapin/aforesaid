@@ -178,7 +178,12 @@ final class FakeEngine: EngineRun {
     }
 
     /// Writes a good result and ends.
-    func succeed(words: Bool = true, partial: Bool = false, lines: [Transcript.Line]? = nil, voices: [String: [Float]] = [:]) throws {
+    func succeed(words: Bool = true, partial: Bool = false, lines: [Transcript.Line]? = nil, voices: [String: Voices.Voice] = [:]) throws {
+        try write(words: words, partial: partial, lines: lines, voices: voices)
+        say(.init(done: true))
+        end(0)
+    }
+    func write(words: Bool = true, partial: Bool = false, lines: [Transcript.Line]? = nil, voices: [String: Voices.Voice] = [:]) throws {
         let line = try JSON.decoder.decode(
             Transcript.Line.self, from: Data(#"{"id":1,"track":"mic","speaker":"you","start":0,"end":1,"text":"Hello."}"#.utf8))
         let t = Transcript(
@@ -186,10 +191,12 @@ final class FakeEngine: EngineRun {
             duration: lines?.map(\.end).max() ?? 1, partial: partial, warnings: [], lines: lines ?? (words ? [line] : []))
         try JSON.encoder.encode(t).write(to: request.output!)
         if !voices.isEmpty {
-            let v = Voices(revision: request.revision!, model: "test", voices: voices.mapValues { .init(vector: $0, start: 2, end: 8) })
+            let v = Voices(revision: request.revision!, model: "test", voices: voices)
             try JSON.encoder.encode(v).write(to: request.voices!)
         }
-        say(.init(done: true))
-        end(0)
     }
+}
+
+extension Voices.Voice {
+    init(_ vector: [Float], _ start: Double, _ end: Double) { self.init(vector: vector, start: start, end: end) }
 }

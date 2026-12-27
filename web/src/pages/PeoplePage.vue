@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onBeforeUnmount } from 'vue'
+import { onBeforeUnmount, watch } from 'vue'
 import PersonRow from '../components/PersonRow.vue'
 import { useSample } from '../lib/sample'
 import { usePeople } from '../queries/people'
@@ -8,6 +8,8 @@ import { useFindSound } from '../queries/recordings'
 const { data: people, error, isPending } = usePeople()
 const { playing, problem, play, stop } = useSample(useFindSound())
 onBeforeUnmount(stop)
+// Forgotten, or the recording is gone.
+watch(people, (all) => { if (playing.value && !all?.find((p) => p.id === playing.value)?.sample) stop() })
 </script>
 
 <template>

@@ -1,6 +1,7 @@
 """Checks which people the app would recognise by voice from one meeting to another, with real speaker detection.
 
-Sixteen AMI meetings of four groups, ten minutes each. Usage: python3 -I voices.py MODELS_DIR   (needs bench/data, ffmpeg and engine/build.sh)
+Sixteen AMI meetings of four groups, up to ten minutes each. Every voice is compared with the same people in the other meetings of all groups.
+A stranger is the same voice with its own person taken out of the comparison, so these are not new people. Usage: python3 -I voices.py MODELS_DIR   (needs bench/data, ffmpeg and engine/build.sh)
 """
 import json, math, os, subprocess, sys, tempfile, time
 
@@ -36,7 +37,8 @@ def listen(name, models):
                 both = min(b - FROM, l["end"]) - max(a - FROM, l["start"])
                 if both > 0: time_with[person] = time_with.get(person, 0) + both
         v = voices.get(speaker)
-        out.append({"meeting": name, "speaker": speaker, "person": max(time_with, key=time_with.get), "vector": v and v["vector"]})
+        out.append({"meeting": name, "speaker": speaker, "person": max(time_with, key=time_with.get),
+                    "pure": max(time_with.values()) / sum(time_with.values()), "vector": v and v["vector"]})
     return out
 
 
@@ -54,7 +56,10 @@ def main():
         if keep: json.dump(found, open(keep, "w"))
     voices = [{**v, "vector": unit(v["vector"])} for v in found if v["vector"]]
     print(f"{len(found)} speakers in {len(groups) * len(meetings)} meetings, {len(voices)} heard alone long enough, {time.time() - started:.0f} s")
-    for known in (1, 3):  # meetings in which the people were named before
+    pure = sorted(v["pure"] for v in voices)
+    print(f"{len({v['person'] for v in voices})} people; share of the main person in a speaker's lines: lowest {pure[0]:.2f}, middle {pure[len(pure) // 2]:.2f}; "
+          f"people split into two speakers: {len(voices) - len({(v['meeting'], v['person']) for v in voices})}")
+    for known in (1, 3):  # other recordings of each person
         for way in ("mean", "best"):
             right = wrong = silent = strangers = asked = 0
             same, other = [], []
@@ -71,7 +76,7 @@ def main():
                     elif says is None: silent += 1
                     elif says == q["person"]: right += 1
                     else: wrong += 1
-            print(f"named in {known} meetings, {way}: right {right}, wrong {wrong}, no suggestion {silent}; strangers given a name {asked} of {strangers}; "
+            print(f"known from {known}, {way}: right {right}, wrong {wrong}, no suggestion {silent}; strangers given a name {asked} of {strangers}; "
                   f"same {min(same):.2f}..{max(same):.2f}, others up to {max(other):.2f}")
 
 

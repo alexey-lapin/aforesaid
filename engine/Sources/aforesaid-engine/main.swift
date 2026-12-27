@@ -99,6 +99,7 @@ func transcribe(_ r: EngineRequest) async throws {
         recording: recording, revision: revision, job: job, models: ModelFile.set, createdAt: Date(), duration: timeline.end,
         partial: incomplete, warnings: warnings, lines: LineBuilder.lines(mic: mic, remote: remote, turns: who))
     try JSON.encoder.encode(t).write(to: output, options: .atomic)
+    say(.init(written: true))
     guard let file = r.voices, !who.isEmpty else { return }
     // Without this only the suggestions for names are missing, so it is no reason to warn in the transcript.
     do {
