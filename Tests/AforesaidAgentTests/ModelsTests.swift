@@ -98,6 +98,81 @@ import Testing
         #expect(!d.controller.status.work.hasParakeet && d.store.hasModels)
     }
 
+    @Test func whatWasDecidedStaysWhenItIsTriedAgain() throws {
+        let d = try Desk()
+        try d.install(.parakeet)
+        try choose(d, .parakeet)
+        let id = try d.record()
+        try choose(d, .gigaam)
+        for n in 0...1 {
+            d.engines[n].end(1)
+            d.pass(1)
+        }
+        #expect(d.state(id) == .failed)
+        try d.controller.jobs.add(id)
+        #expect(d.engines[2].request.speech?.others == .parakeet)
+        // The model disappears while a call has pushed the transcript aside.
+        d.controller.jobs.makeRoom()
+        let file = ModelSet.parakeet.place(ModelSet.parakeet.files[0], in: d.store.models)
+        try FileManager.default.removeItem(at: file)
+        d.engines[2].end(3)
+        d.pass(1)
+        #expect(d.engines.count == 3 && d.state(id) == .failed)
+        #expect(throws: APIError.self) { try d.controller.jobs.add(id) }
+        try d.controller.jobs.add(id, .automatic)
+        #expect(d.engines[3].request.speech == .init(.gigaam, .notInstalled))
+    }
+
+    @Test func cancellingCountsWhileACallPushesTheTranscriptAside() throws {
+        let d = try Desk(), id = try d.record()
+        d.controller.jobs.makeRoom()
+        var isDone = false
+        d.controller.jobs.cancel(id) { _ in isDone = true }
+        d.engines[0].end(3)
+        d.pass(3)
+        #expect(isDone && d.engines.count == 1 && d.state(id) == .cancelled)
+        #expect(d.controller.status.work.queued.isEmpty)
+    }
+
+    @Test func removingLeavesTheFilesOfOthersAlone() throws {
+        let d = try Desk()
+        try d.install(.parakeet)
+        let note = d.store.models.appendingPathComponent(ModelSet.parakeet.folder).appendingPathComponent("notes.txt")
+        try Data("x".utf8).write(to: note)
+        try d.controller.removeModel("parakeet")
+        #expect(try FileManager.default.contentsOfDirectory(atPath: note.deletingLastPathComponent().path) == ["notes.txt"])
+        try FileManager.default.removeItem(at: note)
+        try d.install(.parakeet)
+        try d.controller.removeModel("parakeet")
+        #expect(!FileManager.default.fileExists(atPath: note.deletingLastPathComponent().path))
+    }
+
+    @Test func eachDownloadHasItsOwnResult() async throws {
+        let d = try Desk(), id = try d.record()
+        try d.controller.downloadModels("parakeet")
+        d.engines[0].say(.init(progress: 0.7))
+        var work = d.controller.status.work
+        #expect(work.recording == id && work.downloading.isEmpty && work.toDownload == ["parakeet"])
+        try d.controller.downloadModels()
+        try d.engines[0].succeed()
+        try await d.wait("published") { d.state(id) == .done && d.engines.count == 2 }
+        // The needed ones first and alone.
+        let first = try #require(d.engines.last)
+        #expect(first.request.sets == ModelSet.standard.map(\.id).sorted())
+        first.say(.init(error: "No network"))
+        first.end(1)
+        d.engines.last!.say(.init(done: true))
+        d.engines.last!.end(0)
+        work = d.controller.status.work
+        #expect(work.problem == "No network" && !work.notDownloaded.contains("parakeet") && work.notDownloaded.contains("gigaam"))
+    }
+
+    @Test func aRefusedChangeChangesNothing() throws {
+        let d = try Desk(), before = d.opensAtLogin
+        #expect(throws: APIError.self) { try d.controller.setPreferences(.init(speech: .parakeet, openAtLogin: !before)) }
+        #expect(d.opensAtLogin == before)
+    }
+
     @Test func aModelInUseStays() async throws {
         let d = try Desk()
         try d.install(.parakeet)

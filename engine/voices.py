@@ -21,7 +21,8 @@ def listen(name, models):
                {"type": "anchor", "track": "remote", "file": "remote-01.caf", "frame": 0, "at": 0}, {"type": "end", "at": LENGTH}]
         with open(f"{d}/timing.jsonl", "w") as f: f.writelines(json.dumps(x) + "\n" for x in log)
         request = {"work": "transcribe", "models": "file://" + models, "folder": "file://" + d, "output": f"file://{d}/out.json",
-                   "voices": f"file://{d}/voices.json", "recording": "check", "revision": 1, "job": "check"}
+                   "voices": f"file://{d}/voices.json", "recording": "check", "revision": 1, "job": "check",
+                   "speech": {"others": "gigaam", "why": "chosen"}}
         p = subprocess.Popen([f"{here}/out/aforesaid-engine"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, cwd="/", text=True)
         p.stdin.write(json.dumps(request) + "\n"); p.stdin.flush()
         last = json.loads(p.stdout.readlines()[-1]); p.wait()

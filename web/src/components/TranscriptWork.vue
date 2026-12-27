@@ -27,6 +27,9 @@ const rows = computed(() =>
 <template>
   <PageSection title="Transcripts">
     <p v-if="work.problem" class="py-3 text-sm text-error">{{ work.problem }}</p>
+    <p v-if="work.models === 'missing' && work.queued.length" class="py-3 text-sm text-toned">
+      The speech models are missing. <ULink to="/settings" class="text-primary underline">Download them in Settings</ULink>
+    </p>
     <SettingRow v-for="row in rows" :key="row.id" :title="row.title" :description="row.text" :badge="row.badge">
       <UButton v-if="row.failed" label="Try again" :aria-label="`Try again: ${row.title}`" color="neutral" variant="outline" @click="transcribe({ id: row.id })" />
       <UButton v-else label="Cancel" :aria-label="`Cancel: ${row.title}`" color="neutral" variant="ghost" @click="cancel(row.id)" />

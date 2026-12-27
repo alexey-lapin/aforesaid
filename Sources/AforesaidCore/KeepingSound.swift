@@ -247,7 +247,8 @@ extension Store {
                     : ["json", "jsonl", "md"].contains(url.pathExtension) ? .text : .other
             return .init(name: name, kind: kind, bytes: v.fileSize ?? 0)
         }
-        let speech = try transcripts(m.id).last.flatMap { try transcript(m.id, $0).speech?.text }
+        // Not worth hiding everything else for, if it cannot be read.
+        let speech = m.transcript?.revision.flatMap { try? transcript(m.id, $0) }?.speech?.text
         return RecordingFiles(
             folder: folder(m.id).path, files: files, originals: plan(m, .originals, keeping, now), merged: plan(m, .all, keeping, now),
             speech: speech)

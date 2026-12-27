@@ -208,26 +208,33 @@ wrong out of 100 when each speaker's words are compared with what that person sa
 | **0.5 s** (used) | 33.4 | 28.9 | 28.6 | **20.7** |
 | 1 s | 33.1 | 28.1 | 28.5 | 20.2 |
 
-- Parakeet's words begin 0.05 s early in the middle, 0.21 s early to 0.09 s late for most. GigaAM's begin 0.15 s late. With 0.15 s, 177 words
-  of Parakeet had no speaker, and all its advantage was gone. More than 0.5 s hardly helps and could give words to somebody who is long silent.
-- In the four other meetings Parakeet kept 81 of 100 words under the right person, GigaAM 73.
-- These are eight meetings of four groups, all in English with a headset mix.
+- Times compared with the reference, for runs of at least three equal words within two seconds: Parakeet's words begin 0.05 s early in the
+  middle, 0.21 s early to 0.09 s late for most. GigaAM's begin 0.15 s late. With 0.15 s, 177 words of Parakeet had no speaker in the first four
+  meetings, and its advantage was gone. More than 0.5 s hardly helps and could give words to somebody who is long silent. A short reply that
+  the speaker detection missed can go to the person next to it.
+- In the four other meetings Parakeet kept 81 of 100 words, in the right order and under the right person. GigaAM kept 73.
+- These are eight meetings of the same four groups, in English, from headsets. Pauses and device changes are not in them. Live text stays with 0.15 s, because
+  only GigaAM writes it.
 
 ### Which model writes the others
 
 `SpeechChoice.decide` is the whole rule. With "Automatic", Parakeet gets the others' track if it is installed and the finished live text says all of this;
 otherwise GigaAM:
 
-- at least 100 words of the others, 90% of them only in Latin letters. Not all, because English with an accent sometimes comes out in Russian letters;
-- two others with 20 words each who speak in turns. After an interruption the live numbers start anew, so one who only begins after the other
-  has ended may be the same person.
+- at least 100 words of the others, 90% of them only in Latin letters. That stands for "mostly English" and is no language detection. Not all
+  of them, because English with an accent sometimes comes out in Russian letters;
+- two speaker numbers with 20 words each, of which one goes on after the other has begun. After an interruption the live numbers start anew and
+  the old ones never come back, so one person with two numbers does not count as two. Two people of whom one only begins after the other is done do not count either.
 
-GigaAM leaves out Russian words between English ones too, so the live text cannot prove that a meeting is only in English. That does little
-harm: of 72 Russian replies laid over English meetings at the same loudness, GigaAM kept 71% of the words and lost 12 replies, Parakeet 77% and 5. Quiet
+The live text cannot prove that a meeting is only in English, because GigaAM also leaves out Russian words between English ones. In a trial with 72
+Russian replies laid over English meetings at the same loudness, GigaAM kept 71% of their words and lost 12 replies, Parakeet kept 77% and lost 5. Quiet
 Russian replies, and the rule on live text of real calls, are not measured.
 
 Your own track always goes to GigaAM, which is better for one person close by (7.8 wrong of 100, Parakeet 10.5) and for Russian. The decision is made
 when the transcript is begun, stays the same when it is tried again, and is kept in the transcript with its reason.
+If the model is gone by then, the transcript fails and says so.
+
+Getting an optional model has a lock of its own, so that live text goes on. Everything else that uses the models takes turns.
 
 - Not measured: real Teams sound, echo from real speakers, changing language inside a sentence, noise without speech.
 

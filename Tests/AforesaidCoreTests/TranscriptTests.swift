@@ -102,6 +102,8 @@ private func end(_ at: Double) -> String { #"{"type":"end","at":\#(at)}"# }
     @Test func aWordJustOutsideATurnBelongsToIt() {
         let l = LineBuilder.lines(mic: [], remote: [TimedWord("Yep.", 2.3, 2.5), TimedWord("Hm.", 5, 5.2)], turns: [.init(1, 0, 2)])
         #expect(l.map(\.speaker) == ["s1", nil])
+        #expect(
+            LineBuilder.live([TimedWord("Yep.", 2.3, 2.5)], track: "remote", turns: [.init(1, 0, 2)], remote: []).map(\.speaker) == [nil])
     }
     @Test func wordsWithoutASpeakerAreKept() {
         let l = LineBuilder.lines(mic: [], remote: words("lost words", from: 10), turns: [.init(1, 0, 2)])

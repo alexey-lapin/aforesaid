@@ -34,12 +34,16 @@ func reader(_ model: SpeechModel, _ models: Models) async throws -> Reader {
     case .parakeet:
         let parakeet = try await models.loadParakeet()
         return { samples, progress in
+            // It refuses less than 0.3 s, and one short piece would cost the whole transcript.
+            let length = Double(samples.count) / 16000, samples = samples + [Float](repeating: 0, count: max(0, 16000 - samples.count))
             var state = TdtDecoderState.make()
             let steps = await parakeet.transcriptionProgressStream
             let watching = Task { for try await step in steps { progress(step) } }
             defer { watching.cancel() }
             let result = try await parakeet.transcribe(samples, decoderState: &state)
-            return buildWordTimings(from: result.tokenTimings ?? []).map { TimedWord($0.word, $0.startTime, $0.endTime) }
+            let words = buildWordTimings(from: result.tokenTimings ?? [])
+            guard !words.isEmpty || result.text.allSatisfy(\.isWhitespace) else { throw StorageError("The text came without times.") }
+            return words.filter { $0.startTime < length }.map { TimedWord($0.word, $0.startTime, min($0.endTime, length)) }
         }
     }
 }
@@ -148,10 +152,13 @@ let graphics = [
     program.deletingLastPathComponent().appendingPathComponent("Resources/mlx.metallib"), program.appendingPathComponent("mlx.metallib")
 ]
 .first { FileManager.default.fileExists(atPath: $0.path) }
-// A program that is still closing must not work at the same time.
+// A program that is still closing must not work at the same time. An optional model is no reason to keep live text waiting, so getting
+// one has a lock of its own.
+let sets = ModelSet.all.filter { request.sets?.contains($0.id) == true }
+let lockFile = request.work == .download && sets.allSatisfy(\.isOptional) ? ".lock-optional" : ".lock"
 do {
     try FileManager.default.createDirectory(at: request.models, withIntermediateDirectories: true)
-    let lock = open(request.models.appendingPathComponent(".lock").path, O_CREAT | O_RDWR | O_CLOEXEC, 0o600)
+    let lock = open(request.models.appendingPathComponent(lockFile).path, O_CREAT | O_RDWR | O_CLOEXEC, 0o600)
     guard lock >= 0, flock(lock, LOCK_EX) == 0 else {
         throw StorageError("The models folder could not be locked: \(String(cString: strerror(errno)))")
     }
@@ -159,7 +166,6 @@ do {
     GPU.metallib = graphics
     switch request.work {
     case .download:
-        let sets = ModelSet.all.filter { request.sets?.contains($0.id) == true }
         try await Models(folder: request.models).download(sets) { say(.init(progress: $0)) }
     case .transcribe: try await transcribe(request)
     case .live: try await live(request)

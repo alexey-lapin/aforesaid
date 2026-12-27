@@ -17,9 +17,7 @@ extension Controller {
             throw APIError("\(set.name) is chosen for the text after a call. Choose another one first.")
         }
         guard !jobs.needs(set) else { throw APIError("\(set.name) is still needed for a transcript or being downloaded.") }
-        let folder = store.models.appendingPathComponent(set.folder)
-        guard FileManager.default.fileExists(atPath: folder.path) else { throw APIError("\(set.name) is not installed.") }
-        try FileManager.default.removeItem(at: folder)
+        try set.remove(from: store.models)
         onChange()
     }
 }

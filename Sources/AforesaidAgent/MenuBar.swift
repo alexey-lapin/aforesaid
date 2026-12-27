@@ -100,16 +100,18 @@ final class MenuBar: NSObject, NSMenuDelegate {
             }
         }
         menu.addItem(.separator())
+        let percent = s.work.progress.map { ", \(Int($0 * 100))%" } ?? ""
         if let id = s.work.recording {
             let title = (try? controller.store.find(id))?.title ?? id
-            label("Transcribing \(title)" + (s.work.progress.map { ", \(Int($0 * 100))%" } ?? ""))
+            label("Transcribing \(title)" + percent)
         }
         switch s.work.models {
         case .ready:
             if !s.work.downloading.isEmpty {
-                label("Downloading \(ModelSet.parakeet.name)" + (s.work.progress.map { ", \(Int($0 * 100))%" } ?? ""))
+                label("Downloading \(ModelSet.parakeet.name)" + percent)
             }
-        case .downloading: label("Downloading speech models" + (s.work.progress.map { ", \(Int($0 * 100))%" } ?? ""))
+        case .downloading:
+            label(s.work.downloading.isEmpty ? "The speech models are downloaded next" : "Downloading speech models" + percent)
         case .missing: add("Download Speech Models (\(ModelSet.size))", #selector(download))
         }
         if let problem = s.work.problem { label("⚠︎ " + problem.prefix(90)) }

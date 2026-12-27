@@ -140,7 +140,7 @@ public enum LineBuilder: Sendable {
     }
 
     public static func lines(mic: [TimedWord], remote: [TimedWord], turns: [SpeakerTurn]) -> [Transcript.Line] {
-        let remoteWords = label(remote, turns), numbers = numbers(remoteWords)
+        let remoteWords = label(remote, turns, near: near), numbers = numbers(remoteWords)
         var all = group(mic.map { Labelled(word: $0, speaker: 0, overlap: false) }, track: "mic") { _ in "you" }
         all += group(remoteWords, track: "remote") { speaker in speaker.flatMap { numbers[$0] } }
         all.sort { ($0.start, $0.track) < ($1.start, $1.track) }
@@ -150,7 +150,9 @@ public enum LineBuilder: Sendable {
     }
 
     /// What the speakers of a transcript are called, in the order in which they first speak.
-    public static func numbers(remote: [TimedWord], turns: [SpeakerTurn]) -> [Int: String] { numbers(label(remote, turns)) }
+    public static func numbers(remote: [TimedWord], turns: [SpeakerTurn]) -> [Int: String] {
+        numbers(label(remote, turns, near: near))
+    }
     private static func numbers(_ words: [Labelled]) -> [Int: String] {
         words.reduce(into: [:]) { all, w in
             if let speaker = w.speaker, !w.word.text.isEmpty, all[speaker] == nil { all[speaker] = "s\(all.count + 1)" }
@@ -164,16 +166,17 @@ public enum LineBuilder: Sendable {
             markEcho(&lines, remote: remote)
             return lines
         }
-        return group(label(words, turns), track: track) { speaker in speaker.map { "s\($0 + 1)" } }
+        return group(label(words, turns, near: 0.15), track: track) { speaker in speaker.map { "s\($0 + 1)" } }
     }
 
     /// How far outside of a turn a word still belongs to it, in seconds. The two models do not agree on where a word is. Measured, see
-    /// docs/transcripts.md: with 0.15 many words of Parakeet had no speaker, and more than 0.5 hardly helps.
+    /// docs/transcripts.md: with 0.15 many words of Parakeet had no speaker, and more than 0.5 hardly helps. Live text stays with 0.15:
+    /// it is only written by GigaAM, for which more made no difference.
     private static let near = 0.5
 
     /// Who said each word. Where people talk at once nobody can tell from the time alone, so the word is marked. It stays with
     /// whoever was already talking, but only if they have not stopped since.
-    static func label(_ words: [TimedWord], _ turns: [SpeakerTurn]) -> [Labelled] {
+    static func label(_ words: [TimedWord], _ turns: [SpeakerTurn], near: Double) -> [Labelled] {
         var current: SpeakerTurn?
         return words.map { w in
             let middle = (w.start + w.end) / 2

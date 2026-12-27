@@ -10,7 +10,7 @@ import SettingRow from './SettingRow.vue'
 const { work, speech } = defineProps<{ work: Status['work']; speech: SpeechChoice }>()
 const emit = defineEmits<{ choose: [speech: SpeechChoice] }>()
 const { data: use, error, refetch } = useStorage()
-watch(() => work.downloading.join(), () => refetch())
+watch(() => [...work.downloading, ...work.toDownload].join(), () => refetch())
 const { mutate: show } = useShowFolder()
 const { mutate: download, isLoading: isAsking } = useDownloadModels()
 const { mutate: remove, isLoading: isRemoving } = useRemoveModel()
@@ -32,18 +32,19 @@ const rows = computed(() => needed.value.map((m) => ({
 
 <template>
   <PageSection title="Models" description="What does which job. All of them run on this computer. Recording works without them.">
-    <template v-if="left && work.models !== 'downloading'" #action>
-      <UButton :label="`Download ${size(left)}`" :loading="isAsking" @click="download(undefined)" />
+    <template v-if="use && work.models !== 'downloading'" #action>
+      <UButton v-if="left" :label="`Download ${size(left)}`" :loading="isAsking" @click="download(undefined)" />
+      <UButton v-else label="Check and repair" color="neutral" variant="outline" :loading="isAsking" @click="download(undefined)" />
     </template>
     <p v-if="error" class="py-3 text-sm text-error">{{ error.message }}</p>
     <p v-if="work.problem" class="py-3 text-sm text-error">{{ work.problem }}</p>
     <div v-if="work.models === 'downloading'" class="space-y-2 py-3 text-sm">
-      <p>Downloading, {{ percent }}%</p>
-      <UProgress :model-value="percent" size="sm" />
+      <p>{{ work.downloading.length ? `Checking and downloading, ${percent}%` : 'Waiting for the transcript that is being made' }}</p>
+      <UProgress v-if="work.downloading.length" :model-value="percent" size="sm" />
     </div>
     <SettingRow
       title="Text after a call"
-      description="Automatic takes Parakeet Ultra for the others when several people spoke mostly English, and GigaAM v4 for everything else. Your own words always go to GigaAM v4."
+      description="Your own words are always written by GigaAM v4. For the others, Automatic uses Parakeet Ultra if it is installed and the live text shows several people taking turns in English. Otherwise it uses GigaAM v4."
     >
       <USelect
         :model-value="speech" :items="choices" aria-label="Text after a call" class="w-40 shrink-0"
@@ -55,11 +56,10 @@ const rows = computed(() => needed.value.map((m) => ({
       :description="m.state === 'installed' ? `Optional, ${size(m.bytes)}` : `Optional. Misses fewer words in group calls in English. ${size(m.fullBytes)}`"
       :badge="m.state === 'incomplete' ? { label: 'Incomplete', color: 'warning' } : undefined"
     >
-      <span v-if="work.downloading.includes(m.id)" class="shrink-0 text-sm text-muted tabular-nums">
-        {{ work.recording || work.progress === undefined ? 'Waiting' : `Downloading, ${percent}%` }}
-      </span>
+      <span v-if="work.downloading.includes(m.id)" class="shrink-0 text-sm text-muted tabular-nums">Downloading, {{ percent }}%</span>
+      <span v-else-if="work.toDownload.includes(m.id)" class="shrink-0 text-sm text-muted">Waiting</span>
       <template v-else>
-        <UButton v-if="m.state !== 'installed'" label="Download" :aria-label="`Download ${m.name}`" color="neutral" variant="outline" :loading="isAsking" @click="download(m.id)" />
+        <UButton :label="m.state === 'installed' ? 'Check' : 'Download'" :aria-label="`${m.state === 'installed' ? 'Check and repair' : 'Download'} ${m.name}`" color="neutral" variant="outline" :loading="isAsking" @click="download(m.id)" />
         <UButton v-if="m.state !== 'missing'" label="Remove" :aria-label="`Remove ${m.name}`" color="neutral" variant="ghost" :loading="isRemoving" @click="remove(m.id)" />
       </template>
     </SettingRow>

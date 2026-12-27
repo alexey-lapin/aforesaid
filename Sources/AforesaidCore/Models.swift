@@ -55,10 +55,26 @@ public struct ModelSet: Sendable {
 
     public func check(_ file: ModelFile, in models: URL) throws {
         guard isPresent(file, in: models), try ModelFile.hash(place(file, in: models)) == file.sha256 else {
-            throw StorageError("The model file \(folder)/\(file.path) is damaged.")
+            throw StorageError("The model file \(folder)/\(file.path) is damaged. Check and repair the models in Settings.")
         }
     }
     public func check(in models: URL) throws { for file in files { try check(file, in: models) } }
+
+    /// Only what we put there, and the folders that are empty then.
+    public func remove(from models: URL) throws {
+        let all = FileManager.default, home = models.appendingPathComponent(folder)
+        var folders: Set<String> = [home.path]
+        for file in files {
+            let url = place(file, in: models)
+            for one in [url, url.appendingPathExtension("new")] where all.fileExists(atPath: one.path) { try all.removeItem(at: one) }
+            var parent = url.deletingLastPathComponent()
+            while parent.path.count > home.path.count {
+                folders.insert(parent.path)
+                parent.deleteLastPathComponent()
+            }
+        }
+        for folder in folders.sorted(by: { $0.count > $1.count }) { rmdir(folder) }  // refuses if anything is left in it
+    }
 
     /// Without these there is no transcript.
     public static let needed = [gigaam, speakers]

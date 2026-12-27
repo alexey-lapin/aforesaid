@@ -43,8 +43,12 @@ public struct AgentStatus: Codable, Sendable {
     public struct Work: Codable, Sendable {
         public enum Models: String, Codable, Sendable { case missing, downloading, ready }
         public var models: Models
-        /// The IDs of the model sets that are being checked or downloaded.
+        /// The IDs of the model sets that are being checked or downloaded. `progress` is about them.
         public var downloading: [String]
+        /// Those that come after what is being done now.
+        public var toDownload: [String]
+        /// Those whose last download failed.
+        public var notDownloaded: [String]
         /// Only then there is a choice of who writes the text after a call.
         public var hasParakeet: Bool
         /// The recording being transcribed right now.
@@ -53,11 +57,14 @@ public struct AgentStatus: Codable, Sendable {
         public var queued: [String]
         public var problem: String?
         public init(
-            models: Models, downloading: [String], hasParakeet: Bool, recording: String?, progress: Double?, queued: [String],
+            models: Models, downloading: [String], toDownload: [String], notDownloaded: [String], hasParakeet: Bool, recording: String?,
+            progress: Double?, queued: [String],
             problem: String?
         ) {
             self.models = models
             self.downloading = downloading
+            self.toDownload = toDownload
+            self.notDownloaded = notDownloaded
             self.hasParakeet = hasParakeet
             self.recording = recording
             self.progress = progress

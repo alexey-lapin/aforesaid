@@ -26,8 +26,14 @@ const items = computed<DropdownMenuItem[][]>(() => [
       : {
           label: recording.transcript?.revision ? 'Make transcript again' : 'Make transcript', icon: 'i-lucide-text',
           ...(canChoose
-            ? { children: SPEECH.map(({ value, label }) => ({ label, onSelect: () => transcribe({ id: recording.id, speech: value }) })) }
-            : { onSelect: () => transcribe({ id: recording.id }) })
+            ? {
+                children: [
+                  { type: 'label' as const, label: 'The others’ words by' },
+                  ...SPEECH.map(({ value, label }) => ({ label, onSelect: () => transcribe({ id: recording.id, speech: value }) }))
+                ]
+              }
+            // Also when it failed with a model that is gone.
+            : { onSelect: () => transcribe({ id: recording.id, speech: 'automatic' }) })
         }
   ],
   recording.state === 'recording' ? [] : [{ label: 'Delete…', icon: 'i-lucide-trash-2', color: 'error', onSelect: () => { asking.value = true } }]

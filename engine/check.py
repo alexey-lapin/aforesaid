@@ -3,7 +3,7 @@
 The others are five minutes of an AMI meeting. The track changes its format halfway, and ten seconds are missing.
 You are a few Russian podcast clips. Usage: python3 -I check.py MODELS_DIR [--live | --parakeet]   (needs bench/data, ffmpeg and engine/build.sh)
 """
-import itertools, json, os, re, shutil, subprocess, sys, tempfile, time, zipfile
+import fcntl, itertools, json, os, re, shutil, subprocess, sys, tempfile, time, zipfile
 import xml.etree.ElementTree as ET
 from collections import defaultdict
 
@@ -46,7 +46,10 @@ def main():
             name = f"mic-{n + 1:02}.caf"
             cut(c["path"], 0, c["seconds"], 44100, name); add("mic", name, at)
             mine.append((at, at + c["seconds"], c["text"])); at += c["seconds"] + 12
-        log.append({"type": "end", "at": END})
+        if "--live" not in sys.argv and "--fixture" not in sys.argv:  # a piece shorter than Parakeet accepts, after a pause
+            cut(ami, FROM, 0.2, 48000, "remote-03.caf"); add("remote", "remote-03.caf", END + 10)
+            log.append({"type": "end", "at": END + 10.2})
+        else: log.append({"type": "end", "at": END})
         with open(f"{d}/timing.jsonl", "w") as f: f.writelines(json.dumps(x) + "\n" for x in log)
 
         if "--fixture" in sys.argv:  # only make the recording, for test-transcripts.sh
@@ -56,6 +59,15 @@ def main():
         live = "--live" in sys.argv  # the text during the call instead of the one after it
         request = {"work": "live" if live else "transcribe", "replay": live, "models": "file://" + models, "folder": "file://" + d, "output": f"file://{d}/out.json",
                    "recording": "check", "revision": 1, "job": "check", "speech": {"others": "parakeet" if "--parakeet" in sys.argv else "gigaam", "why": "chosen"}}
+        if "--parakeet" in sys.argv:  # checking the optional model must not wait for live text, which holds the other lock
+            with open(f"{models}/.lock", "a") as lock:
+                fcntl.flock(lock, fcntl.LOCK_EX)
+                check = {"work": "download", "models": "file://" + models, "sets": ["parakeet"]}
+                p = subprocess.Popen([f"{here}/out/aforesaid-engine"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, cwd="/", text=True)
+                p.stdin.write(json.dumps(check) + "\n"); p.stdin.flush()
+                try: p.wait(30)
+                except subprocess.TimeoutExpired: p.kill(); sys.exit("FAIL  the optional model waits for live text")
+                assert p.returncode == 0, p.stdout.read()
         t = time.time()
         p = subprocess.Popen([f"{here}/out/aforesaid-engine"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, cwd="/", text=True)
         p.stdin.write(json.dumps(request) + "\n"); p.stdin.flush()

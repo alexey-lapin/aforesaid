@@ -68,7 +68,8 @@ func describe(_ s: AgentStatus) {
     if !s.work.queued.isEmpty { print("Waiting to be transcribed: \(s.work.queued.count).") }
     switch s.work.models {
     case .ready: if !s.work.downloading.isEmpty { print("Downloading \(ModelSet.parakeet.name)\(percent()).") }
-    case .downloading: print("Downloading the speech models\(percent()).")
+    case .downloading:
+        print(s.work.downloading.isEmpty ? "The speech models are downloaded next." : "Downloading the speech models\(percent()).")
     case .missing: print("Transcripts need the speech models. Get them with: aforesaid models download")
     }
     for p in s.problems + [s.work.problem].compactMap({ $0 }) { print("Problem: \(p)") }
@@ -314,16 +315,17 @@ struct Models: AsyncParsableCommand {
             try await Client.run {
                 var s: AgentStatus = try await Client.call("POST", "models/download", body: DownloadRequest(model: model))
                 var shown = -1
-                while !s.work.downloading.isEmpty {
+                let sets = Set(model.map { [$0] } ?? ModelSet.standard.map(\.id))
+                while !sets.isDisjoint(with: s.work.downloading + s.work.toDownload) {
                     let now = Int((s.work.progress ?? 0) * 100)
-                    if now != shown, s.work.recording == nil {
+                    if now != shown, !sets.isDisjoint(with: s.work.downloading) {
                         note("\(now)%")
                         shown = now
                     }
                     try await Task.sleep(for: .seconds(1))
                     s = try await Client.call("GET", "status")
                 }
-                if let problem = s.work.problem { throw APIError(problem) }
+                if !sets.isDisjoint(with: s.work.notDownloaded) { throw APIError(s.work.problem ?? "The download failed.") }
                 print("Installed and checked")
             }
         }

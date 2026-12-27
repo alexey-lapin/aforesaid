@@ -42,6 +42,7 @@ import Testing
         #expect(decide([line("s1", 0, 200), line(nil, 10, 100), line("s1", 20, 5)]).why == .onePerson)
         // After an interruption the same person got another number.
         #expect(decide([line("s1", 0, 100), line("s2", 50, 100)]).why == .onePerson)
+        #expect(decide([line("s1", 0, 100), line("s2", 9.9, 100)]).why == .onePerson)  // the end of a line is not exact
     }
     @Test func everyModelHasItsOwnFiles() {
         let places = ModelSet.all.flatMap { set in set.files.map { set.place($0, in: URL(fileURLWithPath: "/m")).path } }

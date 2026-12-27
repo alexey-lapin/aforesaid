@@ -71,9 +71,10 @@ struct Models {
 
     func loadSpeakers(live: Bool = false) async throws -> Nemotron3Diarizer {
         let config = Nemotron3Config.preset(named: live ? "fast" : "fast128")!, set = live ? ModelSet.liveSpeakers : .speakers
-        // One small file of the first set is for both.
-        for file in ModelSet.speakers.files where !file.path.contains("/") { try ModelSet.speakers.check(file, in: folder) }
         try set.check(in: folder)
+        if live {  // also needs the small file of the other set
+            for file in ModelSet.speakers.files where !file.path.contains("/") { try ModelSet.speakers.check(file, in: folder) }
+        }
         return Nemotron3Diarizer(
             config: config, models: try await Nemotron3Models.load(config: config, directory: folder.appendingPathComponent(set.folder)))
     }

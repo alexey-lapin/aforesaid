@@ -41,7 +41,7 @@ export class FakeApp {
     { id: 'long', title: 'Teams call', app: 'teams', startedAt: '2026-03-02T09:00:00Z', endedAt: '2026-03-02T10:00:00Z', timeZone: 'Europe/Berlin', state: 'recorded', warnings: [], transcript: { state: 'done', revision: 1 } },
     { id: 'none', title: 'FaceTime call', app: 'facetime', startedAt: '2026-03-01T15:00:00Z', endedAt: '2026-03-01T15:05:00Z', timeZone: 'Europe/Berlin', state: 'recorded', warnings: [], transcript: { state: 'failed', problem: 'The speech models are missing.' } }
   ]
-  status: Status = { state: 'waiting', automatic: true, apps: [{ id: 'teams', name: 'Teams', automatic: true, inCall: false, custom: false }], work: { models: 'ready', downloading: [], hasParakeet: false, queued: [] }, problems: [], changes: 1, live: 'off' }
+  status: Status = { state: 'waiting', automatic: true, apps: [{ id: 'teams', name: 'Teams', automatic: true, inCall: false, custom: false }], work: { models: 'ready', downloading: [], toDownload: [], hasParakeet: false, queued: [] }, problems: [], changes: 1, live: 'off' }
   transcript: Transcript = { recording: 'long', revision: 1, duration: 3600, partial: false, warnings: [], lines: talk() }
   preferences: Preferences = { transcribe: true, speech: 'automatic', live: true, notifications: true, keeping: { originals: 7, merged: 90 }, openAtLogin: false, summary: { automatic: false } }
   summary: Summary | null = null

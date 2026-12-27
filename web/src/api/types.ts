@@ -177,8 +177,10 @@ export interface Status {
   recording?: Recording
   work: {
     models: 'missing' | 'downloading' | 'ready'
-    /** The IDs of the models that are being checked or downloaded. */
+    /** The IDs of the models that are being checked or downloaded. `progress` is about them. */
     downloading: string[]
+    /** Those that come after what is being done now. */
+    toDownload: string[]
     /** Only then there is a choice of who writes the text after a call. */
     hasParakeet: boolean
     recording?: string
