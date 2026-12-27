@@ -1,43 +1,50 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import type { SpeechChoice } from '../api/types'
+import type { SpeechChoice, StorageUse } from '../api/types'
 import { SPEECH } from '../lib/speech'
 import SettingGroup from './SettingGroup.vue'
 import SettingRow from './SettingRow.vue'
 
-const { speech, hasParakeet } = defineProps<{ speech: SpeechChoice; hasParakeet: boolean }>()
+/** `live`: live text is on. Without it, there is nothing by which "Automatic" could decide. */
+const { models, speech, live } = defineProps<{ models: StorageUse['models']; speech: SpeechChoice; live: boolean }>()
 const emit = defineEmits<{ choose: [speech: SpeechChoice] }>()
 
-const choices = computed(() => SPEECH.map((c) => (c.value === 'parakeet' && !hasParakeet ? { ...c, disabled: true, description: 'Not downloaded' } : c)))
+const hasParakeet = computed(() => models.some((m) => m.id === 'parakeet' && m.state === 'installed'))
+const choices = computed(() => SPEECH.map((c) => (c.value === 'parakeet' && !hasParakeet.value ? { ...c, disabled: true, description: 'Not downloaded' } : c)))
 const explained = computed(() => {
-  if (speech !== 'automatic') return 'For every call'
-  return hasParakeet
-    ? 'Parakeet Ultra when several people take turns in English, otherwise GigaAM v4'
-    : 'GigaAM v4. With Parakeet Ultra downloaded, that one when several people take turns in English'
+  if (speech === 'gigaam') return 'For every call'
+  if (speech === 'parakeet') return hasParakeet.value ? 'For every call, in any language' : 'It is missing. Download it below, or choose another model.'
+  if (!hasParakeet.value) return 'GigaAM v4 for now. Download Parakeet Ultra below for group calls that are mostly in English.'
+  if (!live) return 'GigaAM v4 while live text is off'
+  return 'Parakeet Ultra if the live text shows several people taking turns, mostly in English. Otherwise GigaAM v4.'
 })
-const fixed = {
-  before: [{ title: 'Text during a call', model: 'GigaAM v4' }, { title: 'Your words after a call', model: 'GigaAM v4' }],
-  after: [
-    { title: 'Who is speaking', model: 'Nemotron 3' },
-    { title: 'Suggesting names by voice', model: 'WeSpeaker' },
-    { title: 'Translation', model: 'macOS' }
-  ]
+
+const during = [{ title: 'Live text', id: 'gigaam' }, { title: 'Who is speaking', id: 'live-speakers' }]
+const after = [{ title: 'Who is speaking', id: 'speakers' }, { title: 'Names suggested by voice', id: 'voices' }]
+function used(id: string) {
+  const model = models.find((m) => m.id === id)
+  return { name: model?.name, badge: model && model.state !== 'installed' ? { label: 'Not downloaded', color: 'warning' as const } : undefined }
 }
 </script>
 
 <template>
-  <SettingGroup title="Jobs">
-    <SettingRow v-for="job in fixed.before" :key="job.title" :title="job.title">
-      <UBadge :label="job.model" color="neutral" variant="soft" class="rounded-full" />
+  <SettingGroup title="During a call">
+    <SettingRow v-for="job in during" :key="job.id" :title="job.title" :badge="used(job.id).badge">
+      <span class="text-sm text-toned">{{ used(job.id).name }}</span>
     </SettingRow>
-    <SettingRow title="The others’ words after a call" :description="explained">
+  </SettingGroup>
+  <SettingGroup title="After a call">
+    <SettingRow title="Your words" :badge="used('gigaam').badge">
+      <span class="text-sm text-toned">{{ used('gigaam').name }}</span>
+    </SettingRow>
+    <SettingRow v-slot="{ describedBy }" title="The others’ words" :description="explained" stacks>
       <USelect
-        :model-value="speech" :items="choices" aria-label="The others’ words after a call" class="w-40 shrink-0"
+        :model-value="speech" :items="choices" aria-label="The others’ words after a call" :aria-describedby="describedBy" class="w-40 shrink-0"
         @update:model-value="emit('choose', $event as SpeechChoice)"
       />
     </SettingRow>
-    <SettingRow v-for="job in fixed.after" :key="job.title" :title="job.title">
-      <UBadge :label="job.model" color="neutral" variant="soft" class="rounded-full" />
+    <SettingRow v-for="job in after" :key="job.id" :title="job.title" :badge="used(job.id).badge">
+      <span class="text-sm text-toned">{{ used(job.id).name }}</span>
     </SettingRow>
   </SettingGroup>
 </template>

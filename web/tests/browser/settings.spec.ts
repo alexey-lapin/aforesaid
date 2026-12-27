@@ -99,27 +99,41 @@ test('shows what failed, tries it again, and checks recording only when asked', 
 test('shows which model does what, and gets the optional one', async ({ page, app }) => {
   await page.getByRole('link', { name: 'Settings' }).click()
   await expect(page.getByText('Text during and after a call, 486 MB')).toBeVisible()
-  await expect(page.getByText('Not downloaded')).toBeVisible()
-  await expect(page.getByRole('button', { name: 'Download 200 MB' })).toBeVisible()
+  // At its job, and in the list.
+  await expect(page.getByText('Not downloaded')).toHaveCount(2)
+  await expect(page.getByRole('button', { name: 'Download the needed models, 200 MB' })).toBeVisible()
   await expect(page.getByText('/Users/x/Library/Application Support/Aforesaid/models')).toBeVisible()
   await page.getByRole('button', { name: 'Show the models in Finder' }).click()
   await expect.poll(() => app.sent).toEqual({ folder: 'models' })
   const choice = page.getByRole('combobox', { name: 'The others’ words after a call' })
-  await page.getByRole('heading', { name: 'Models' }).locator('xpath=ancestor::section[1]').screenshot({ path: 'test-results/models.png' })
+  await expect(choice).toHaveAccessibleDescription(/^GigaAM v4 for now/)
+  const picture = async (name: string) => {
+    await page.setViewportSize({ width: page.viewportSize()!.width, height: 1500 })
+    await page.getByRole('region', { name: 'Models' }).screenshot({ path: `test-results/${name}.png` })
+  }
+  await picture('models')
   await choice.click()
   await expect(page.getByRole('option', { name: /^Parakeet Ultra/ })).toBeDisabled()
   await page.keyboard.press('Escape')
-  await page.getByRole('button', { name: 'Download Parakeet Ultra' }).click()
-  await expect(page.getByText('Checking and downloading, 40%')).toBeVisible()
+  const get = page.getByRole('button', { name: 'Download Parakeet Ultra' })
+  await get.press('Enter')
+  await expect(page.getByRole('status').filter({ hasText: 'Checking and downloading' })).toBeVisible()
+  await expect(page.getByText('40%')).toBeVisible()
+  await expect(get).toBeFocused()  // and asking twice does nothing
+  await expect(get).toHaveAttribute('aria-disabled', 'true')
   expect(app.sent).toEqual({ model: 'parakeet' })
   app.status = { ...app.status, work: { ...app.status.work, downloading: [], hasParakeet: true } }
   await expect(page.getByRole('button', { name: 'Remove Parakeet Ultra' })).toBeVisible()
+  await expect(choice).toHaveAccessibleDescription(/^Parakeet Ultra if the live text/)
   await choice.click()
   await page.getByRole('option', { name: 'Parakeet Ultra' }).click()
   await expect(choice).toHaveText('Parakeet Ultra')
   expect(app.sent).toEqual({ speech: 'parakeet' })
   await page.getByRole('button', { name: 'Remove Parakeet Ultra' }).click()
   await expect(page.getByRole('button', { name: 'Download Parakeet Ultra' })).toBeVisible()
+  await page.setViewportSize({ width: 320, height: 1500 })
+  await picture('models-narrow')
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320)
 })
 
 test('makes a transcript again with a chosen model, and says who wrote it', async ({ page, app }) => {

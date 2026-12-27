@@ -33,7 +33,7 @@ const { mutate: set } = useSetPreferences()
               <LanguageSelect :language="preferences.translateTo" label="Translate new recordings" @change="set({ translateTo: $event })" />
             </SettingRow>
           </PageSection>
-          <SpeechModels v-if="status" :work="status.work" :speech="preferences.speech" @choose="set({ speech: $event })" />
+          <SpeechModels v-if="status" :work="status.work" :speech="preferences.speech" :live="preferences.live" @choose="set({ speech: $event })" />
           <SummarySetting :summary="preferences.summary" />
           <PageSection title="Keeping sound" description="Transcripts always stay. Sound without a complete transcript is never deleted.">
             <KeepSoundSetting

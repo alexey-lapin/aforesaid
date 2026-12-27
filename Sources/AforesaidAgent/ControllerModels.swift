@@ -8,6 +8,9 @@ extension Controller {
         let sets =
             try id.map { [try ModelSet.optional($0)] }
             ?? ModelSet.all.filter { !$0.isOptional || $0.isInstalled(in: store.models) }
+        if id == nil, live.isBusy, ModelSet.standard.allSatisfy({ $0.isInstalled(in: store.models) }) {
+            throw APIError("Live text is using the models. Check them after the call.")
+        }
         try jobs.download(sets.map(\.id))
         // The live text uses these, and would read a file that is being replaced.
         if id == nil { live.makeWay() }

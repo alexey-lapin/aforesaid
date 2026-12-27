@@ -8,7 +8,7 @@ const id = useId()
 
 <template>
   <section :aria-labelledby="id" class="py-4">
-    <div class="flex min-h-8 items-center justify-between gap-4">
+    <div class="flex min-h-8 flex-wrap items-center justify-between gap-x-4 gap-y-2">
       <h3 :id="id" class="text-sm font-semibold text-highlighted">{{ title }}</h3>
       <slot name="action" />
     </div>

@@ -130,6 +130,8 @@ export class FakeApp {
         models: [
           { id: 'gigaam', name: 'GigaAM v4', purpose: 'Text during and after a call', state: 'installed', bytes: 486273806, fullBytes: 486273806, isOptional: false },
           { id: 'speakers', name: 'Nemotron 3', purpose: 'Who is speaking', state: 'missing', bytes: 0, fullBytes: 200000000, isOptional: false },
+          { id: 'live-speakers', name: 'Nemotron 3 fast', purpose: 'Who is speaking, during a call', state: 'installed', bytes: 199000000, fullBytes: 199000000, isOptional: false },
+          { id: 'voices', name: 'WeSpeaker', purpose: 'Suggesting names by voice', state: 'installed', bytes: 15300000, fullBytes: 15300000, isOptional: false },
           { id: 'parakeet', name: 'Parakeet Ultra', purpose: 'Text after group calls in English', state: this.status.work.hasParakeet ? 'installed' : 'missing', bytes: this.status.work.hasParakeet ? 631000000 : 0, fullBytes: 631000000, isOptional: true }
         ],
         modelsFolder: '/Users/x/Library/Application Support/Aforesaid/models', recordings: 2, soundBytes: 700000000, textBytes: 90000,

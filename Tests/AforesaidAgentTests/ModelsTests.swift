@@ -167,6 +167,21 @@ import Testing
         #expect(work.problem == "No network" && work.downloadProblems["parakeet"] == nil && work.downloadProblems["gigaam"] == "No network")
     }
 
+    @Test func checkingIncludesTheOptionalModelAndWaitsForTheCall() throws {
+        let d = try Desk(live: true)
+        for set in ModelSet.all { try d.install(set) }
+        let id = try d.controller.start().id
+        #expect(throws: APIError.self) { try d.controller.downloadModels() }
+        #expect(d.engines.count == 1 && !d.engines[0].killed)
+        d.controller.stop(id)
+        d.recorders.last!.finish()
+        d.engines[0].say(.init(done: true))
+        d.engines[0].end(0)
+        try d.controller.downloadModels()
+        let work = d.controller.status.work
+        #expect(Set(work.downloading + work.toDownload) == Set(ModelSet.all.map(\.id)))
+    }
+
     @Test func progressBelongsToWhatIsRunning() throws {
         let d = try Desk()
         try d.controller.downloadModels("parakeet")

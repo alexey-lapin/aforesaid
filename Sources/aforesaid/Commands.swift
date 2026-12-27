@@ -315,7 +315,8 @@ struct Models: AsyncParsableCommand {
             try await Client.run {
                 var s: AgentStatus = try await Client.call("POST", "models/download", body: DownloadRequest(model: model))
                 var shown = -1
-                let sets = Set(model.map { [$0] } ?? ModelSet.standard.map(\.id))
+                let sets = Set(
+                    model.map { [$0] } ?? ModelSet.all.filter { !$0.isOptional || s.work.hasParakeet }.map(\.id))
                 while !sets.isDisjoint(with: s.work.downloading + s.work.toDownload) {
                     let now = Int((s.work.progress ?? 0) * 100)
                     if now != shown, !sets.isDisjoint(with: s.work.downloading) {
