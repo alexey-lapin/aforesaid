@@ -213,6 +213,24 @@ import Testing
         #expect(try Data(contentsOf: folder.appendingPathComponent("mic-01.caf")) == Data("new".utf8))
     }
 
+    /// Overwritten in place with as many bytes, and with its old date put back.
+    @Test func aHiddenChangeStartsTheCountAgain() async throws {
+        let d = try Desk(), id = try await transcribed(d), file = d.store.folder(id).appendingPathComponent("mic-01.caf")
+        d.date += 31 * day
+        try await hours(d, 23)
+        var before = stat()
+        #expect(stat(file.path, &before) == 0)
+        let handle = try FileHandle(forUpdating: file)
+        try handle.seek(toOffset: before.st_size > 4 ? UInt64(before.st_size - 4) : 0)
+        try handle.write(contentsOf: Data("abcd".utf8))
+        try handle.close()
+        #expect(utimensat(AT_FDCWD, file.path, [before.st_atimespec, before.st_mtimespec], 0) == 0)
+        try await hours(d, 23)
+        #expect(try hasSound(d, id))
+        try await hours(d, 1)
+        #expect(try !hasSound(d, id))
+    }
+
     /// The date is already past both periods. Before the deletion, or before the last look, something else lies there.
     @Test(arguments: [22, 24]) func otherFilesNeedTheirOwnLooks(_ looks: Int) async throws {
         let d = try Desk(), id = try await transcribed(d), merged = d.store.folder(id).appendingPathComponent("merged.m4a")

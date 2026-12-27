@@ -66,8 +66,11 @@ public struct SoundFingerprint: Codable, Equatable, Sendable {
         var bytes: Int64
         var seconds: Int
         var nanoseconds: Int
+        /// Set by macOS at every change, and nobody can set it back. Moving a file changes it too, so then it is nil.
+        /// The disk's own number is left out, because it can be another one after a restart of the Mac.
+        var changed: [Int]?
     }
-    let files: [String: File]
+    fileprivate(set) var files: [String: File]
 }
 
 extension Recording {
@@ -145,7 +148,10 @@ extension Store {
                     var s = stat()
                     guard lstat(folder.appendingPathComponent(name).path, &s) == 0 else { throw StorageError("\(name) cannot be read.") }
                     return (
-                        name, .init(number: s.st_ino, bytes: s.st_size, seconds: s.st_mtimespec.tv_sec, nanoseconds: s.st_mtimespec.tv_nsec)
+                        name,
+                        .init(
+                            number: s.st_ino, bytes: s.st_size, seconds: s.st_mtimespec.tv_sec, nanoseconds: s.st_mtimespec.tv_nsec,
+                            changed: [s.st_ctimespec.tv_sec, s.st_ctimespec.tv_nsec])
                     )
                 }))
     }
@@ -171,7 +177,12 @@ extension Store {
                 try FileManager.default.moveItem(at: folder(m.id).appendingPathComponent(name), to: bin.appendingPathComponent(name))
             }
             let places = Dictionary(uniqueKeysWithValues: expected.files.keys.map { ($0, going.contains($0) ? bin : folder(m.id)) })
-            guard try fingerprint(places) == expected else { throw StorageError("The sound of \(id) has changed.") }
+            var before = expected, after = try fingerprint(places)
+            for name in going {
+                before.files[name]?.changed = nil
+                after.files[name]?.changed = nil
+            }
+            guard before == after else { throw StorageError("The sound of \(id) has changed.") }
             if kind == .all { m.audioDeletedAt = now }
             if m.originalsDeletedAt == nil { m.originalsDeletedAt = now }
             try save(m)
