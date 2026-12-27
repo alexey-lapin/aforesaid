@@ -27,7 +27,7 @@ const rows = computed(() =>
 
 <template>
   <PageSection title="Transcripts">
-    <SettingRow v-if="work.models === 'missing'" title="The speech models are missing" description="A download of 690 MB, once. Recording works without them.">
+    <SettingRow v-if="work.models === 'missing'" title="The speech models are missing" description="A download of 890 MB, once. Recording works without them.">
       <UButton label="Download" @click="download()" />
     </SettingRow>
     <div v-else-if="work.models === 'downloading'" class="space-y-2 py-3">

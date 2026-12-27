@@ -17,10 +17,40 @@ out who said what among the others, and ends. Nothing leaves the Mac. Only `afor
 Recording always goes first: when a call begins, the running transcript is dropped and made again later. A crash is tried once more.
 A program that shows no progress for ten minutes is stopped. An interrupted recording is transcribed too, and marked as partial.
 
+## Live text
+
+While a recording runs, a second kind of engine run, `live`, follows its files as they grow. The recorder knows nothing about it.
+
+1. **Read.** About every 0.8 s it reads file lengths, then `timing.jsonl` 50 ms later, because the recorder writes sound before its place
+   in time. The other order could put new sound before a silence.
+2. **Text.** `LiveTrack` decides. Each track is read again from the end of its last finished sentence, at most 20 s at once. A pause ends a
+   sentence. Without a pause for 15 s it is divided at the longest silence between two words.
+3. **Speakers.** Nemotron 3 `fast` answers after a second, `fast128` only after ten. Its numbers are the model's own, so they stay the same
+   after an interruption, but they need not match the final transcript. Without this model everyone else is "Others".
+4. **Keep.** The app adds finished sentences to `live.jsonl` and passes every change on (see [web.md](web.md#live-text)). Live text never
+   counts as a transcript: it does not allow deleting the sound.
+5. **End.** It ends by itself after the last words and is stopped after ten seconds. Discarding, quitting or the next call stops it at once.
+   After a crash it goes on from the last finished sentence, three tries in all. The final transcript waits for it.
+
+Measured with `engine/live.py` on the same clips as the [first test](../bench/speech/results.md), words wrong out of 100:
+
+| | Live | First live test | Whole recording |
+|---|---|---|---|
+| Russian podcast, 25 clips | 9.0 | 9.3 | 8.0 |
+| Russian and English, 12 clips | 5.1 | 4.5 | 4.5 |
+| English meetings, 80 clips, your track | 10.6 | 9.8 | 8.9 |
+
+How long a pause ends a sentence differs per track. One person hesitates, and pieces of a sentence are read badly: 700 ms gave 10.6 on your
+track, 300 ms 12.2. With several people on one track short pauses are where they take turns: 300 ms gave 35.1, 700 ms 41.5 (`check.py --live`).
+
+It works at 14 to 32 times real time with about 0.5 GB of memory. In a fake call, words were on the page within a second, and finished
+sentences 1.5 s after they ended. **Not measured:** an hour of it beside Teams, and battery use.
+
 ## Commands
 
 ```
-aforesaid models download        once, 690 MB; run it again to check and repair the files
+aforesaid tail                   follow the text during a call
+aforesaid models download        once, 890 MB; run it again to check and repair the files
 aforesaid models                 which are installed, how large and in which folder; also in `doctor` and on the Status page
 aforesaid transcript [ID]        read it, or --json
 aforesaid transcribe [ID]        make a new one; --cancel stops it
@@ -63,5 +93,7 @@ against the copy we tested, because compiling it needs Apple's Metal toolchain. 
 
 ```
 python3 -I engine/check.py MODELS_DIR     text, times and speakers of a made-up meeting (needs bench/data)
+./test-live.sh MODELS_DIR                 a fake call with real speech: engine, app, command and browser
+python3 -I engine/live.py MODELS_DIR SET   live text on the test clips, scored with bench/speech/score.py
 ./test-transcripts.sh MODELS_DIR          the queue: restart, crash, cancel, delete, damaged model
 ```

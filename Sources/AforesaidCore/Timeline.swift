@@ -18,6 +18,8 @@ public struct Timeline: Equatable, Sendable {
     /// The log or some audio is missing, so parts of the recording may be absent.
     public private(set) var problems: [String] = []
     private let pauses: [ClosedRange<Double>]
+    /// The recording has ended, so nothing will be added.
+    public private(set) var isFinished = false
 
     /// `length` returns the frames and rate of a file, or nil if it cannot be read.
     public init(log: Data, length: (String) -> (frames: Int, rate: Double)?) {
@@ -81,6 +83,7 @@ public struct Timeline: Equatable, Sendable {
         let lastSample = spans.map(\.end).max() ?? 0
         if logEnd == nil { problems.append("The recording was interrupted.") }
         end = logEnd ?? lastSample
+        isFinished = logEnd != nil
         spans = Dictionary(grouping: spans, by: \.track).sorted { $0.key < $1.key }.flatMap { _, all in
             var free = 0.0
             return all.sorted { $0.start < $1.start }.compactMap { span -> Span? in
@@ -138,6 +141,15 @@ public struct Timeline: Equatable, Sendable {
         }
         return out
     }
+
+    /// One part of a track, or nil if nothing was recorded then.
+    public func part(_ track: String, from: Double, to: Double) -> Piece? {
+        let inside = stretches(track).compactMap { Self.trim($0, from: from, to: to) }
+        return inside.isEmpty ? nil : Piece(start: from, spans: inside)
+    }
+
+    /// Where the track's sound ends so far.
+    public func end(of track: String) -> Double { spans.last { $0.track == track }?.end ?? 0 }
 
     /// The place in the audio files of one moment, or nil if nothing was recorded then.
     public func locate(_ track: String, at time: Double) -> (file: String, frame: Int)? {

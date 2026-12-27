@@ -91,6 +91,36 @@ extension PageAccessTests {
         #expect(try await s.ask("GET", "/", ["Origin": "http://evil.example"]).0.statusCode == 403)
     }
 
+    @Test func liveTextArrivesAsItIsSpoken() async throws {
+        let s = try await site(), key = s.server.access.secret
+        defer { s.server.stop() }
+        #expect(try await s.ask("GET", "/v1/recordings/latest/live/events", key: key).0.statusCode == 409)
+        try s.desk.controller.setPreferences(.init(live: true))
+        let id = try s.desk.controller.start().id, engine = try #require(s.desk.engines.last)
+        #expect(try await s.ask("GET", "/v1/recordings/\(id)/live/events").0.statusCode == 403)
+        var r = URLRequest(url: URL(string: "http://127.0.0.1:\(s.port)/v1/recordings/\(id)/live/events")!)
+        r.setValue("Bearer \(key)", forHTTPHeaderField: "Authorization")
+        let (bytes, response) = try await URLSession.shared.bytes(for: r)
+        #expect((response as? HTTPURLResponse)?.value(forHTTPHeaderField: "Content-Type") == "text/event-stream")
+        #expect(s.server.streams == 1)
+        var lines = bytes.lines.makeAsyncIterator()
+        #expect(try await lines.next() == "event: all")
+        #expect(try await lines.next() == #"data: {"segments":[]}"#)
+        let line = try JSON.decoder.decode(
+            Transcript.Line.self, from: Data(#"{"id":1,"track":"mic","speaker":"you","start":1,"end":2,"text":"Hello\nyou."}"#.utf8))
+        let part = LiveSegment(track: "mic", from: 0.5, end: 2, state: .speaking, lines: [line])
+        engine.say(.init(live: part))
+        #expect(try await lines.next() == "event: segment")
+        let data = try #require(try await lines.next())
+        #expect(try JSON.decoder.decode(LiveSegment.self, from: Data(data.dropFirst(6).utf8)) == part)  // on one line, whatever was said
+        s.desk.controller.stop(id, discard: true)
+        s.desk.recorders.last!.finish()
+        #expect(try await lines.next() == "event: end")
+        #expect(try await lines.next() == "data: {}")
+        #expect(try await lines.next() == nil)
+        try await s.desk.wait("the place is free again") { s.server.streams == 0 }
+    }
+
     @Test func onlyThePagesOwnFilesAreServed() async throws {
         let s = try await site()
         defer { s.server.stop() }

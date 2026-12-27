@@ -12,7 +12,8 @@ struct Aforesaid: AsyncParsableCommand {
         version: "0.1.0",
         subcommands: [
             Status.self, Doctor.self, Start.self, Stop.self, Pause.self, Resume.self, Discard.self, Auto.self,
-            Apps.self, List.self, Show.self, Read.self, Transcribe.self, Models.self, Config.self, Web.self, Open.self, Delete.self,
+            Apps.self, List.self, Show.self, Read.self, Tail.self, Transcribe.self, Models.self, Config.self, Web.self, Open.self,
+            Delete.self,
             Launch.self,
             Quit.self,
             Skill.self, Commands.self
@@ -300,7 +301,7 @@ struct Models: AsyncParsableCommand {
     }
     struct Download: AsyncParsableCommand {
         static let configuration = CommandConfiguration(
-            abstract: "Check the models and download what is missing or damaged from Hugging Face, 690 MB in all.")
+            abstract: "Check the models and download what is missing or damaged from Hugging Face, 890 MB in all.")
         func run() async throws {
             try await Client.run {
                 var s: AgentStatus = try await Client.call("POST", "models/download")

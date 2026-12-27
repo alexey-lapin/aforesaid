@@ -71,6 +71,14 @@ public struct StorageError: Error, LocalizedError, Equatable, Sendable {
 }
 
 public enum JSON {
+    /// One value on one line, for files and streams that grow.
+    public static func line(_ value: some Encodable) throws -> Data {
+        let e = JSONEncoder()
+        e.dateEncodingStrategy = .iso8601
+        e.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
+        return try e.encode(value) + Data("\n".utf8)
+    }
+
     public static var encoder: JSONEncoder {
         let e = JSONEncoder()
         // With fractions, so that two recordings in one second keep their order.
@@ -363,6 +371,18 @@ public struct Store: Sendable {
         try Data(t.markdown(m).utf8).write(to: url, options: .atomic)
         chmod(url.path, 0o600)
         return url
+    }
+
+    /// Live text is kept beside the transcripts and never counts as one.
+    public func liveFile(_ id: String) -> URL { folder(id).appendingPathComponent("live.jsonl") }
+
+    /// Empty if there is none. A line that a crash cut off is left out.
+    public func liveText(_ id: String) -> LiveText {
+        var text = LiveText()
+        for line in ((try? Data(contentsOf: liveFile(id))) ?? Data()).split(separator: 0x0A) {
+            if let part = try? JSON.decoder.decode(LiveSegment.self, from: line), part.isSound { text.add(part) }
+        }
+        return text
     }
 
     /// Only looks whether the files are there. The engine checks their contents when it loads them.

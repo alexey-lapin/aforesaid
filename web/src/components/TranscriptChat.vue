@@ -1,11 +1,11 @@
 <script setup lang="ts">
 import { useEventListener } from '@vueuse/core'
-import { computed, shallowRef, useTemplateRef, watch } from 'vue'
+import { computed, nextTick, shallowRef, useTemplateRef, watch } from 'vue'
 import type { Line } from '../api/types'
 import { lineAt, type Turn } from '../lib/turns'
 import TranscriptTurn from './TranscriptTurn.vue'
 
-const { turns, lines, time, playing } = defineProps<{
+const { turns, lines, time, playing, live } = defineProps<{
   turns: Turn[]
   lines: Line[]
   time: number
@@ -14,6 +14,8 @@ const { turns, lines, time, playing } = defineProps<{
   timeZone: string
   /** False once the sound is deleted. The text can then only be read. */
   playable: boolean
+  /** The text is growing. The newest line then stays in view. */
+  live?: boolean
 }>()
 const emit = defineEmits<{ play: [time: number] }>()
 
@@ -26,6 +28,7 @@ const turnOfLine = computed(() => new Map(turns.flatMap((turn, index) => turn.li
 const currentTurn = computed(() => (current.value === undefined ? undefined : turnOfLine.value.get(current.value)))
 
 function show() {
+  if (live) return area.value?.virtualizer?.scrollToIndex(turns.length - 1, { align: 'end' })
   if (currentTurn.value !== undefined) area.value?.virtualizer?.scrollToIndex(currentTurn.value, { align: 'center' })
 }
 watch(currentTurn, () => {
@@ -34,6 +37,11 @@ watch(currentTurn, () => {
 watch(() => playing, (now) => {
   if (now) follow()
 })
+watch(() => lines, async () => {
+  if (!live || !following.value) return
+  await nextTick() // the new bubble must be there first
+  show()
+}, { immediate: true })
 function follow() {
   following.value = true
   show()
@@ -53,11 +61,11 @@ const virtualize = { estimateSize: 96, paddingStart: 24, paddingEnd: 24, getItem
     <UScrollArea ref="area" v-slot="{ item, index }" :items="turns" :virtualize="virtualize" class="h-full" tabindex="0" aria-label="Transcript">
       <TranscriptTurn
         :turn="item" :current="currentTurn === index ? current : undefined" :started-at="startedAt"
-        :time-zone="timeZone" :playable="playable" @play="emit('play', $event)"
+        :time-zone="timeZone" :playable="playable" :live="live" @play="emit('play', $event)"
       />
     </UScrollArea>
     <UButton
-      v-if="playing && !following" icon="i-lucide-locate" label="Go to what is playing" color="neutral" variant="solid" size="sm"
+      v-if="(playing || live) && !following" icon="i-lucide-locate" :label="live ? 'Go to the newest' : 'Go to what is playing'" color="neutral" variant="solid" size="sm"
       class="absolute bottom-4 left-1/2 -translate-x-1/2" @click="follow"
     />
   </div>

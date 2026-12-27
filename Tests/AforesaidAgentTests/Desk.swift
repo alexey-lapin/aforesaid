@@ -25,10 +25,11 @@ final class Desk {
     var engines: [FakeEngine] = []
     var told: [String] = []
 
-    init(models: Bool = true, transcribe: Bool = true) throws {
+    init(models: Bool = true, transcribe: Bool = true, live: Bool = false) throws {
         try store.prepare()
         var settings = Settings()
         settings.transcribe = transcribe
+        settings.live = live
         try store.write(settings, to: store.settingsFile)
         if models {
             for file in ModelFile.all {

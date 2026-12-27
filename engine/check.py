@@ -1,7 +1,7 @@
 """Transcribes a made-up meeting built from the public test recordings and checks text, times and speakers.
 
 The others are five minutes of an AMI meeting. The track changes its format halfway, and ten seconds are missing.
-You are a few Russian podcast clips. Usage: python3 -I check.py MODELS_DIR   (needs bench/data, ffmpeg and engine/build.sh)
+You are a few Russian podcast clips. Usage: python3 -I check.py MODELS_DIR [--live]   (needs bench/data, ffmpeg and engine/build.sh)
 """
 import itertools, json, os, re, shutil, subprocess, sys, tempfile, time, zipfile
 import xml.etree.ElementTree as ET
@@ -53,15 +53,21 @@ def main():
             out = sys.argv[sys.argv.index("--fixture") + 1]
             for f in os.listdir(d): shutil.copy(f"{d}/{f}", out)
             return
-        request = {"work": "transcribe", "models": "file://" + models, "folder": "file://" + d, "output": f"file://{d}/out.json",
+        live = "--live" in sys.argv  # the text during the call instead of the one after it
+        request = {"work": "live" if live else "transcribe", "replay": live, "models": "file://" + models, "folder": "file://" + d, "output": f"file://{d}/out.json",
                    "recording": "check", "revision": 1, "job": "check"}
         t = time.time()
         p = subprocess.Popen([f"{here}/out/aforesaid-engine"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, cwd="/", text=True)
         p.stdin.write(json.dumps(request) + "\n"); p.stdin.flush()
-        last = p.stdout.readlines()[-1]
+        said = [json.loads(l) for l in p.stdout]
+        last = json.dumps(said[-1])
         _, _, use = os.wait4(p.pid, 0)
         print(f"{last.strip()}  {time.time() - t:.1f} s, {use.ru_maxrss / 1e9:.1f} GB")
-        out = json.load(open(f"{d}/out.json", encoding="utf8"))
+        if live:
+            pieces = {m["live"]["id"]: m["live"] for m in said if "live" in m}.values()
+            assert all(p["state"] == "done" or not p["lines"] for p in pieces), "something was never finished"
+            out = {"lines": sorted((l for p in pieces for l in p["lines"]), key=lambda l: l["start"]), "warnings": [], "partial": False}
+        else: out = json.load(open(f"{d}/out.json", encoding="utf8"))
     lines = out["lines"]
     print("warnings:", out["warnings"], " partial:", out["partial"])
     for l in lines[:14]: print(f"  {l['start']:7.2f} {l.get('speaker')} {l.get('flags') or ''} {l['text'][:110]}")

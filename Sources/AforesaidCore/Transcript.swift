@@ -137,6 +137,16 @@ public enum LineBuilder: Sendable {
         return all
     }
 
+    /// The lines of one live segment. `turns` are the speakers around it, whose numbers stay the same during the recording.
+    public static func live(_ words: [TimedWord], track: String, turns: [SpeakerTurn], remote: [TimedWord]) -> [Transcript.Line] {
+        guard track == "remote" else {
+            var lines = group(words.map { Labelled(word: $0, speaker: 0, overlap: false) }, track: track) { _ in "you" }
+            markEcho(&lines, remote: remote)
+            return lines
+        }
+        return group(label(words, turns), track: track) { speaker in speaker.map { "s\($0 + 1)" } }
+    }
+
     /// Who said each word. Where people talk at once nobody can tell from the time alone, so the word is marked. It stays with
     /// whoever was already talking, but only if they have not stopped since.
     static func label(_ words: [TimedWord], _ turns: [SpeakerTurn]) -> [Labelled] {

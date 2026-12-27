@@ -1,7 +1,7 @@
 #!/bin/bash
 # Builds "Aforesaid Probe.app" and the fake call app into build/.
 # SIGN_IDENTITY selects a certificate. Without it the app is signed ad hoc, and macOS asks for permission again after
-# every rebuild.
+# every rebuild. `build.sh fake` builds only the fake call app, so the probe keeps its permissions.
 set -euo pipefail
 cd "$(dirname "$0")"
 swift build -c release --arch arm64
@@ -18,9 +18,9 @@ bundle() { # name, executable, plist
   codesign --verify --strict "$app"
 }
 
-bundle "Aforesaid Probe" probe Info.plist
+[[ "${1:-}" == fake ]] || bundle "Aforesaid Probe" probe Info.plist
 sed -e 's/app.aforesaid.probe/app.aforesaid.fakecall/' -e 's/Aforesaid Probe/Aforesaid Fake Call/g' \
     -e 's/<string>probe</<string>fakecall</' Info.plist > build/fakecall.plist
 bundle "Aforesaid Fake Call" fakecall build/fakecall.plist
 rm build/fakecall.plist
-echo "Built: build/Aforesaid Probe.app"
+echo "Built into probe/build"

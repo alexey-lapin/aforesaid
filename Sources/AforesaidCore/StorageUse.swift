@@ -27,11 +27,12 @@ extension Store {
     /// Looks at every file, so not on the main thread of the app.
     public func use() -> StorageUse {
         let parts = [
-            (name: "GigaAM v4", purpose: "Speech to text", folder: ModelFile.speechFolder),
-            (name: "Nemotron 3", purpose: "Who is speaking", folder: ModelFile.speakerFolder)
+            (name: "GigaAM v4", purpose: "Speech to text", files: ModelFile.all.filter { $0.path.hasPrefix(ModelFile.speechFolder) }),
+            (name: "Nemotron 3", purpose: "Who is speaking", files: ModelFile.all.filter { $0.path.hasPrefix(ModelFile.speakerFolder) }),
+            (name: "Nemotron 3 fast", purpose: "Who is speaking, live", files: ModelFile.liveSpeakers)
         ]
         let found = parts.map { part in
-            let files = ModelFile.all.filter { $0.path.hasPrefix(part.folder + "/") }, there = files.filter { $0.isPresent(in: models) }
+            let files = part.files, there = files.filter { $0.isPresent(in: models) }
             // A file that is there but too short counts too, so that a broken download shows as incomplete.
             let bytes = files.reduce(0) { $0 + (Self.size(models.appendingPathComponent($1.path)) ?? 0) }
             return StorageUse.Model(

@@ -3,11 +3,12 @@ import { computed } from 'vue'
 import { clock, timeOfDay } from '../lib/time'
 import { speakerName, voiceColor, type Turn } from '../lib/turns'
 
-const { turn, startedAt, timeZone } = defineProps<{ turn: Turn; current?: number; startedAt: string; timeZone: string; playable: boolean }>()
+const { turn, startedAt, timeZone, live } = defineProps<{ turn: Turn; current?: number; startedAt: string; timeZone: string; playable: boolean; live?: boolean }>()
 const emit = defineEmits<{ play: [time: number] }>()
 
 const color = computed(() => voiceColor(turn.speaker))
-const name = computed(() => speakerName(turn.speaker) + (turn.unsure ? '?' : ''))
+/** During a call, who said it is known a moment after the words. */
+const name = computed(() => (live && !turn.speaker ? 'Others' : speakerName(turn.speaker)) + (turn.unsure ? '?' : ''))
 const hint = computed(() => (turn.unsure ? 'Several people spoke at once, so this may be someone else.' : undefined))
 const wall = computed(() => timeOfDay(startedAt, timeZone, turn.start))
 
@@ -26,7 +27,9 @@ function play(start: number) {
       <span class="text-dimmed tabular-nums">+{{ clock(turn.start) }}</span>
     </header>
     <p class="mt-1 max-w-[34rem] rounded-lg px-3 py-2 leading-relaxed text-default" :class="turn.mine ? 'bg-primary/10' : 'bg-elevated'">
-      <template v-if="!playable">{{ turn.lines.map((line) => line.text).join(' ') }}</template>
+      <template v-if="!playable">
+        <span v-for="line in turn.lines" :key="line.id" :class="{ 'text-muted italic': line.speaking }">{{ line.text }}{{ ' ' }}</span>
+      </template>
       <template v-for="line in turn.lines" v-else :key="line.id">
         <span
           role="button" tabindex="0" :aria-current="line.id === current ? 'true' : undefined" class="line" :class="{ current: line.id === current }"

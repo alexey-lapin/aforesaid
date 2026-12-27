@@ -4,7 +4,7 @@
 the internet. What each page shows is in [PLAN.md](../PLAN.md#browser-page).
 
 **Built:** recordings, the chat of one recording with its player, start, pause, stop, automatic recording, make or cancel a
-transcript, delete, settings, status. **Not yet:** live text, search, people, export.
+transcript, delete, settings, status. **Not yet:** search, people, export.
 
 ## Access
 
@@ -35,8 +35,17 @@ again when needed. The server sends parts of a file (`Range`), because without t
 | `lib/` | Plain functions, and the player |
 | `components/`, `pages/` | Vue components with `<script setup>`, Nuxt UI, and its colour names instead of fixed colours |
 
-The status is fetched every two seconds while the page is visible, and the list only when `changes` in it is another number. Live text
-will replace this with server-sent events: one connection from the app to the page, read with `fetch` so that the key stays in a header.
+The status is fetched every two seconds while the page is visible, and the list only when `changes` in it is another number.
+
+## Live text
+
+`GET /v1/recordings/ID/live/events` stays open and sends server-sent events, read with `fetch` so that the key stays in a header. `all`
+comes first and replaces everything. Then `segment` comes for each change and replaces the segment with the same `id`; one without lines
+is taken back. `end` means that the recording is over. A comment every 15 seconds keeps the connection alive.
+
+There is nothing to catch up after a lost connection: the page connects again and gets `all`. It only follows while it can be seen,
+because browsers allow six connections to one address. The app lets eight pages follow, and drops one that reads too slowly.
+`GET /v1/recordings/ID/live` gives the text of a finished recording.
 
 `npm run dev` in `web/` shows changes at once and talks to the running app. Take the address from `aforesaid web --print` and
 replace its host and port with those Vite prints.
@@ -45,6 +54,7 @@ replace its host and port with those Vite prints.
 
 - `./check.sh` builds the page and runs type check, lint and unit tests.
 - `npm run test:browser` in `web/`: a real browser against a made-up app, with a call of one hour. Seconds.
+- `./test-live.sh MODELS_DIR`: the built app, a fake call with real speech, and live text in a real browser. A minute.
 - `./test-page.sh`: the built app, a real sound file and WebKit, because the Chromium for tests cannot play AAC. Seconds.
 
 TypeScript stays at 6.0 until the Vue type checker and typescript-eslint support 7. Playwright is pinned together with its browsers.

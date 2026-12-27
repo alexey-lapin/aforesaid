@@ -1,6 +1,6 @@
 import { useQuery } from '@pinia/colada'
 import { toValue, type MaybeRefOrGetter } from 'vue'
-import type { Recording, Status, Transcript } from '../api/types'
+import type { LiveText, Recording, Status, Transcript } from '../api/types'
 import { useAccessStore } from '../stores/access'
 import { useChange } from './change'
 import { keys } from './keys'
@@ -24,6 +24,17 @@ export function useTranscript(id: MaybeRefOrGetter<string>, revision: MaybeRefOr
     key: () => [...keys.transcript(toValue(id)), toValue(revision) ?? 0],
     query: ({ signal }) => access.ask<Transcript>('GET', `${path(toValue(id))}/transcripts/${toValue(revision)}`, undefined, signal),
     enabled: () => toValue(revision) !== undefined,
+    staleTime: Infinity
+  })
+}
+
+/** The live text of a finished recording. Empty if there was none. */
+export function useSavedLive(id: MaybeRefOrGetter<string>, ready: MaybeRefOrGetter<boolean>) {
+  const access = useAccessStore()
+  return useQuery({
+    key: () => keys.live(toValue(id)),
+    query: ({ signal }) => access.ask<LiveText>('GET', `${path(toValue(id))}/live`, undefined, signal),
+    enabled: () => toValue(ready),
     staleTime: Infinity
   })
 }

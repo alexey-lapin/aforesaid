@@ -1,13 +1,14 @@
 <script setup lang="ts">
-import { computed, useTemplateRef } from 'vue'
+import { computed, shallowRef, useTemplateRef, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import PlayerBar from '../components/PlayerBar.vue'
 import RecordingMenu from '../components/RecordingMenu.vue'
 import TranscriptChat from '../components/TranscriptChat.vue'
+import { liveLines, useLive } from '../lib/live'
 import { usePlayer } from '../lib/player'
 import { day, timeOfDay } from '../lib/time'
 import { turns } from '../lib/turns'
-import { useDelete, useRecordings, useSound, useStatus, useTranscribe, useTranscript } from '../queries/recordings'
+import { useDelete, useRecordings, useSavedLive, useSound, useStatus, useTranscribe, useTranscript } from '../queries/recordings'
 
 const { id } = defineProps<{ id: string }>()
 const router = useRouter()
@@ -18,7 +19,27 @@ const recording = computed(() => recordings.value?.find((r) => r.id === id))
 const finished = computed(() => recording.value !== undefined && recording.value.state !== 'recording')
 
 const { data: transcript, error: transcriptError, isLoading } = useTranscript(() => id, () => recording.value?.transcript?.revision)
-const all = computed(() => turns(transcript.value?.lines ?? []))
+
+// During the call the text comes by itself. Afterwards it stays beside the transcript, which is better.
+const running = computed(() => recording.value?.state === 'recording')
+const { lines: spoken } = useLive(() => id, running)
+const { data: saved } = useSavedLive(() => id, finished)
+const savedLines = computed(() => liveLines(saved.value?.segments ?? []))
+const wantsLive = shallowRef(false)
+watch(() => id, () => (wantsLive.value = false))
+const hasBoth = computed(() => transcript.value !== undefined && savedLines.value.length > 0)
+const showsLive = computed(() => finished.value && savedLines.value.length > 0 && (wantsLive.value || (!transcript.value && !isLoading.value)))
+const lines = computed(() => (running.value ? spoken.value : showsLive.value ? savedLines.value : (transcript.value?.lines ?? [])))
+const all = computed(() => turns(lines.value))
+const waitingForText = computed(() => {
+  switch (status.value?.live) {
+    case 'running': return 'Listening. The text appears here while people speak.'
+    case 'starting': return 'Getting ready to write along.'
+    case 'missing': return 'The speech models are missing, so there is no live text. You can download them on the Status page.'
+    case 'failed': return 'The live text stopped working. The transcript is still made after the call.'
+    default: return 'Live text is off. The transcript is made after the call.'
+  }
+})
 
 const hasSound = computed(() => finished.value && !recording.value?.audioDeletedAt)
 const { data: sound, error: soundError } = useSound(() => id, hasSound)
@@ -66,15 +87,24 @@ const warnings = computed(() =>
           Making the transcript <UProgress :model-value="(status?.work.progress ?? 0) * 100" size="sm" class="flex-1" />
         </div>
 
+        <div v-if="hasBoth || showsLive" class="flex shrink-0 items-center gap-3 border-b border-default px-6 py-2 text-sm text-muted">
+          <template v-if="hasBoth">
+            <UButton label="Transcript" size="sm" color="neutral" :variant="showsLive ? 'ghost' : 'soft'" :aria-pressed="!showsLive" @click="wantsLive = false" />
+            <UButton label="Live text" size="sm" color="neutral" :variant="showsLive ? 'soft' : 'ghost'" :aria-pressed="showsLive" @click="wantsLive = true" />
+          </template>
+          <span v-if="showsLive">Written during the call. {{ hasBoth ? 'The transcript is more accurate.' : 'The transcript will be more accurate.' }}</span>
+        </div>
+        <p v-if="running && all.length && status?.live === 'failed'" class="shrink-0 border-b border-default px-6 py-2 text-sm text-warning">{{ waitingForText }}</p>
+
         <TranscriptChat
-          v-if="all.length" :turns="all" :lines="transcript!.lines" :time="player.time.value" :playing="player.playing.value"
+          v-if="all.length" :key="running ? 'live' : 'saved'" :live="running" :turns="all" :lines="lines" :time="player.time.value" :playing="player.playing.value"
           :started-at="recording.startedAt" :time-zone="recording.timeZone" :playable="hasSound" @play="player.playFrom"
         />
         <div v-else-if="isLoading" class="mx-auto w-full max-w-3xl space-y-4 p-6"><USkeleton v-for="n in 5" :key="n" class="h-16" /></div>
         <div v-else class="m-auto max-w-sm space-y-3 p-6 text-center text-muted">
           <p v-if="transcriptError">{{ transcriptError.message }}</p>
           <p v-else-if="transcript">No speech was found.</p>
-          <p v-else-if="!finished">The transcript is made after the call.</p>
+          <p v-else-if="running">{{ waitingForText }}</p>
           <p v-else-if="working || waiting">{{ working ? 'This takes about a minute for an hour of talk.' : 'Waiting for its turn.' }}</p>
           <template v-else>
             <p>{{ recording.transcript?.problem ?? 'This recording has no transcript.' }}</p>

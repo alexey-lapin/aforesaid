@@ -24,6 +24,19 @@ export interface Line {
   end: number
   text: string
   flags?: ('overlap' | 'echo')[]
+  /** Only in live text: still being said, so the words can change. */
+  speaking?: boolean
+}
+
+/** What was said between two pauses. Sent again whenever it changes. */
+export interface LiveSegment {
+  id: string
+  track: 'mic' | 'remote'
+  state: 'speaking' | 'naming' | 'done'
+  lines: Line[]
+}
+export interface LiveText {
+  segments: LiveSegment[]
 }
 
 export interface Transcript {
@@ -45,10 +58,13 @@ export interface Status {
   problems: string[]
   /** Another number means that some recording was changed, added or deleted. */
   changes: number
+  live: 'off' | 'missing' | 'starting' | 'running' | 'failed'
 }
 
 export interface Preferences {
   transcribe: boolean
+  /** Show the text while a call is being recorded. */
+  live: boolean
   notifications: boolean
   /** 0 keeps the sound for good. */
   keepAudioDays: number

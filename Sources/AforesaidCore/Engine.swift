@@ -4,10 +4,10 @@ import Foundation
 /// What the agent asks `aforesaid-engine` to do: one JSON line on its standard input. The engine ends when that input closes,
 /// so it never outlives the agent.
 public struct EngineRequest: Codable, Sendable {
-    public enum Work: String, Codable, Sendable { case transcribe, download }
+    public enum Work: String, Codable, Sendable { case transcribe, live, download }
     public var work: Work
     public var models: URL
-    /// The rest is for `transcribe` only.
+    /// The rest is for `transcribe` and `live`.
     public var folder: URL?
     public var output: URL?
     public var recording: String?
@@ -15,10 +15,14 @@ public struct EngineRequest: Codable, Sendable {
     public var job: String?
     /// Sound is known to be missing, so the transcript cannot be complete.
     public var incomplete: Bool?
+    /// Where `live` goes on after an interruption, for each track.
+    public var from: [String: Double]?
+    /// Only for measuring: reads a finished recording as if its sound were just arriving, but as fast as possible.
+    public var replay: Bool?
 
     public init(
         work: Work, models: URL, folder: URL? = nil, output: URL? = nil, recording: String? = nil, revision: Int? = nil, job: String? = nil,
-        incomplete: Bool? = nil
+        incomplete: Bool? = nil, from: [String: Double]? = nil
     ) {
         self.work = work
         self.models = models
@@ -28,6 +32,7 @@ public struct EngineRequest: Codable, Sendable {
         self.revision = revision
         self.job = job
         self.incomplete = incomplete
+        self.from = from
     }
 }
 
@@ -36,10 +41,12 @@ public struct EngineMessage: Codable, Equatable, Sendable {
     public var progress: Double?
     public var done: Bool?
     public var error: String?
-    public init(progress: Double? = nil, done: Bool? = nil, error: String? = nil) {
+    public var live: LiveSegment?
+    public init(progress: Double? = nil, done: Bool? = nil, error: String? = nil, live: LiveSegment? = nil) {
         self.progress = progress
         self.done = done
         self.error = error
+        self.live = live
     }
 }
 
@@ -62,6 +69,10 @@ public struct ModelFile: Sendable {
             "https://huggingface.co/FluidInference/nemotron-3-diarization-coreml/resolve/25a90f97f254428d4b30374b76af9c74fdee8327/monolithic/v2/Nemotron3Diarizer_fast128.mlmodelc/"
         ),
         (
+            speakerFolder + "/Nemotron3Diarizer_fast.mlmodelc/",
+            "https://huggingface.co/FluidInference/nemotron-3-diarization-coreml/resolve/25a90f97f254428d4b30374b76af9c74fdee8327/monolithic/v2/Nemotron3Diarizer_fast.mlmodelc/"
+        ),
+        (
             speakerFolder + "/",
             "https://huggingface.co/FluidInference/nemotron-3-diarization-coreml/resolve/25a90f97f254428d4b30374b76af9c74fdee8327/"
         )
@@ -70,6 +81,22 @@ public struct ModelFile: Sendable {
         let (folder, address) = Self.sources.first { path.hasPrefix($0.0) }!
         return URL(string: address + path.dropFirst(folder.count))!
     }
+    /// Tells the others apart during a call, after one second instead of ten. Live text also works without it.
+    public static let liveSpeakers: [ModelFile] = [
+        ModelFile(
+            path: speakerFolder + "/Nemotron3Diarizer_fast.mlmodelc/model.mil", bytes: 501600,
+            sha256: "0ead6160e1152656f8c545b113c65d0ee3b73cb88dd96b8050039cdc58904ebf"),
+        ModelFile(
+            path: speakerFolder + "/Nemotron3Diarizer_fast.mlmodelc/coremldata.bin", bytes: 752,
+            sha256: "cc3b262b0ac3028a749943bfe5b2502bd0e5d12c057b0d4d1fd2a2bbf9e4f1b2"),
+        ModelFile(
+            path: speakerFolder + "/Nemotron3Diarizer_fast.mlmodelc/analytics/coremldata.bin", bytes: 243,
+            sha256: "f874278778095b9abfc07106fcbd0e877a8fd5dc34444c7a74331735b41eee68"),
+        ModelFile(
+            path: speakerFolder + "/Nemotron3Diarizer_fast.mlmodelc/weights/weight.bin", bytes: 198560128,
+            sha256: "5efb213341eb1d772d662d852a9a9cf9f45372a599862e16035880742c491967")
+    ]
+    /// What a transcript needs.
     public static let all: [ModelFile] = [
         ModelFile(
             path: speechFolder + "/LICENSE", bytes: 1061,

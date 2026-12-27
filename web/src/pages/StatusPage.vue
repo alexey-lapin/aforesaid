@@ -14,7 +14,7 @@ const { data: status } = useStatus()
       <div class="mx-auto w-full max-w-2xl space-y-10 py-2">
         <TranscriptWork v-if="status" :work="status.work" />
         <RecordingCheck />
-        <StorageOverview v-if="status" :changes="`${status.changes} ${status.work.models}`" />
+        <StorageOverview v-if="status" :changes="`${status.changes} ${status.work.models}`" :downloading="status.work.models === 'downloading'" />
       </div>
     </template>
   </UDashboardPanel>

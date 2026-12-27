@@ -70,11 +70,21 @@ public struct AgentStatus: Codable, Sendable {
     public var problems: [String]
     /// Another number means that some recording was changed, added or deleted.
     public var changes: Int
+    public var live: LiveState
+    public enum LiveState: String, Codable, Sendable {
+        /// Switched off, or nothing is being recorded.
+        case off
+        /// The speech models are not installed.
+        case missing
+        case starting, running
+        /// It failed several times and is left alone. The transcript after the call does not depend on it.
+        case failed
+    }
 
     public init(
         state: State, automatic: Bool, suspendedUntil: Date?, apps: [App], recording: Recording?, mic: Sound?, remote: Sound?,
         micDevice: String?, work: Work, problems: [String],
-        changes: Int
+        changes: Int, live: LiveState
     ) {
         self.state = state
         self.automatic = automatic
@@ -87,6 +97,7 @@ public struct AgentStatus: Codable, Sendable {
         self.work = work
         self.problems = problems
         self.changes = changes
+        self.live = live
     }
 
     public var calls: [App] { apps.filter(\.inCall) }
@@ -129,12 +140,14 @@ public struct AppRequest: Codable, Sendable {
 /// The settings that are not about call apps.
 public struct Preferences: Codable, Equatable, Sendable {
     public var transcribe: Bool
+    public var live: Bool
     public var notifications: Bool
     /// 0 keeps the sound for good.
     public var keepAudioDays: Int
     public var openAtLogin: Bool
     public init(_ settings: Settings, openAtLogin: Bool) {
         transcribe = settings.transcribe
+        live = settings.live
         notifications = settings.notifications
         keepAudioDays = settings.keepAudioDays
         self.openAtLogin = openAtLogin
@@ -144,13 +157,16 @@ public struct Preferences: Codable, Equatable, Sendable {
 /// Changes only what is named.
 public struct PreferencesRequest: Codable, Sendable {
     public var transcribe: Bool?
+    public var live: Bool?
     public var notifications: Bool?
     public var keepAudioDays: Int?
     /// What the user saw when choosing. If it is no longer so, the change is refused.
     public var keepAudioDaysBefore: Int?
     public var openAtLogin: Bool?
-    public init(transcribe: Bool? = nil, notifications: Bool? = nil, keepAudioDays: Int? = nil, openAtLogin: Bool? = nil) {
+    public init(transcribe: Bool? = nil, live: Bool? = nil, notifications: Bool? = nil, keepAudioDays: Int? = nil, openAtLogin: Bool? = nil)
+    {
         self.transcribe = transcribe
+        self.live = live
         self.notifications = notifications
         self.keepAudioDays = keepAudioDays
         self.openAtLogin = openAtLogin

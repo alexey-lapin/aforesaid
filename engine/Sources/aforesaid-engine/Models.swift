@@ -9,9 +9,10 @@ struct Models {
 
     /// Checks every file and gets the missing or damaged ones. A file appears in its place only after it was checked.
     func download(_ progress: @escaping @Sendable (Double) -> Void) async throws {
-        let total = Double(ModelFile.all.reduce(0) { $0 + $1.bytes })
+        let files = ModelFile.all + ModelFile.liveSpeakers
+        let total = Double(files.reduce(0) { $0 + $1.bytes })
         var done = 0.0
-        for file in ModelFile.all {
+        for file in files {
             if (try? file.check(in: folder)) == nil {
                 let before = done
                 let temporary = try await fetch(file.source) { progress((before + Double($0)) / total) }
@@ -63,9 +64,10 @@ struct Models {
         return try await Transcriber(model: .v4RNNT, store: ModelStore(directory: folder.appendingPathComponent("gigaam")))
     }
 
-    func loadSpeakers() async throws -> Nemotron3Diarizer {
-        for file in ModelFile.all where file.path.hasPrefix(ModelFile.speakerFolder) { try file.check(in: folder) }
-        let config = Nemotron3Config.preset(named: "fast128")!
+    func loadSpeakers(live: Bool = false) async throws -> Nemotron3Diarizer {
+        let files = ModelFile.all.filter { $0.path.hasPrefix(ModelFile.speakerFolder) && !(live && $0.path.contains(".mlmodelc/")) }
+        for file in files + (live ? ModelFile.liveSpeakers : []) { try file.check(in: folder) }
+        let config = Nemotron3Config.preset(named: live ? "fast" : "fast128")!
         return Nemotron3Diarizer(
             config: config,
             models: try await Nemotron3Models.load(config: config, directory: folder.appendingPathComponent(ModelFile.speakerFolder)))

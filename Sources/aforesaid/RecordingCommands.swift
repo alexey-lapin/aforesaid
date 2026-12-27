@@ -49,6 +49,46 @@ struct Show: AsyncParsableCommand {
     }
 }
 
+struct Tail: AsyncParsableCommand {
+    static let configuration = CommandConfiguration(
+        abstract: "Follow the live text of the current recording.",
+        discussion: "Prints each sentence once it is finished. With --json, one object per line for every change, as it happens.")
+    @Flag(help: "Print JSON.") var json = false
+    func run() async throws {
+        try await Client.run {
+            let status: AgentStatus = try await Client.call("GET", "status")
+            guard let m = status.recording else { throw APIError("Nothing is being recorded.") }
+            if status.live == .missing { throw APIError("The speech models are missing. Get them with: aforesaid models download") }
+            var last: Transcript.Line?
+            func show(_ part: LiveSegment) {
+                guard part.state == .done else { return }
+                for l in part.lines {
+                    if last?.speaker != l.speaker || last?.track != l.track {
+                        print("\n\(Transcript.name(l.speaker)) · \(Transcript.clock(l.start))")
+                    }
+                    print(l.text)
+                    last = l
+                }
+                fflush(stdout)
+            }
+            try await Client.follow("recordings/\(m.id)/live/events") { name, data in
+                if json {
+                    print(#"{"event":"\#(name)","data":\#(String(decoding: data, as: UTF8.self))}"#)
+                    fflush(stdout)
+                } else if name == "all" {
+                    // After an interruption everything comes again.
+                    for part in try JSON.decoder.decode(LiveText.self, from: data).segments
+                    where (part.lines.first?.start ?? 0) > (last?.start ?? -1) {
+                        show(part)
+                    }
+                } else if name == "segment" {
+                    show(try JSON.decoder.decode(LiveSegment.self, from: data))
+                }
+            }
+        }
+    }
+}
+
 struct Read: AsyncParsableCommand {
     static let configuration = CommandConfiguration(commandName: "transcript", abstract: "Print a recording's transcript.")
     @Argument var recording = "latest"

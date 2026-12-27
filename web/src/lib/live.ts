@@ -1,0 +1,60 @@
+import { useDocumentVisibility } from '@vueuse/core'
+import { computed, onScopeDispose, shallowRef, toValue, watch, type MaybeRefOrGetter } from 'vue'
+import type { Line, LiveSegment, LiveText } from '../api/types'
+import { useAccessStore } from '../stores/access'
+
+/** Puts a segment in the place of its earlier version. The order is that of time. */
+export function place(segments: LiveSegment[], segment: LiveSegment): LiveSegment[] {
+  const others = segments.filter((s) => s.id !== segment.id)
+  if (!segment.lines.length) return others
+  const start = segment.lines[0]!.start
+  const at = others.findLastIndex((s) => s.lines[0]!.start <= start) + 1
+  return others.toSpliced(at, 0, segment)
+}
+
+export function liveLines(segments: LiveSegment[]): Line[] {
+  return segments
+    .flatMap((s) => (s.state === 'speaking' ? s.lines.map((line) => ({ ...line, speaking: true })) : s.lines))
+    .sort((a, b) => a.start - b.start)
+}
+
+const AGAIN = 1000
+
+/** The text of a recording that is still running. Follows only while the page can be seen, and comes back by itself. */
+export function useLive(id: MaybeRefOrGetter<string>, active: MaybeRefOrGetter<boolean>) {
+  const access = useAccessStore()
+  const visible = useDocumentVisibility()
+  const segments = shallowRef<LiveSegment[]>([])
+  let stop = new AbortController()
+  let timer: ReturnType<typeof setTimeout> | undefined
+
+  async function follow(recording: string, signal: AbortSignal) {
+    let over = false
+    try {
+      for await (const event of access.follow(`recordings/${encodeURIComponent(recording)}/live/events`, signal)) {
+        if (signal.aborted) return
+        if (event.name === 'all') segments.value = (JSON.parse(event.data) as LiveText).segments
+        else if (event.name === 'segment') segments.value = place(segments.value, JSON.parse(event.data) as LiveSegment)
+        else if (event.name === 'end') over = true
+      }
+    } catch {
+      // Not there yet, or the connection was lost. Either way it is tried again, and then everything comes again.
+    }
+    if (!signal.aborted && !over) timer = setTimeout(() => void follow(recording, signal), AGAIN)
+  }
+  function end() {
+    stop.abort()
+    clearTimeout(timer)
+  }
+
+  watch(() => toValue(id), () => (segments.value = []))
+  watch([() => toValue(id), () => toValue(active) && visible.value === 'visible'], ([recording, wanted]) => {
+    end()
+    if (!wanted) return
+    stop = new AbortController()
+    void follow(recording, stop.signal)
+  }, { immediate: true })
+  onScopeDispose(end)
+
+  return { lines: computed(() => liveLines(segments.value)) }
+}

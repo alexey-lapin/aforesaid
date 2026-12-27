@@ -16,17 +16,17 @@ struct Answer {
         Answer(code: code, type: "application/json", content: .data(try JSON.encoder.encode(value)))
     }
 
-    static func head(_ code: Int, _ type: String, _ length: Int, _ more: [String] = []) -> Data {
+    static func head(_ code: Int, _ type: String, _ length: Int?, _ more: [String] = []) -> Data {
         let names = [200: "OK", 206: "Partial Content", 416: "Range Not Satisfiable"]
         let lines =
             [
-                "HTTP/1.1 \(code) \(names[code] ?? "Error")", "Content-Type: \(type)", "Content-Length: \(length)", "Connection: close",
+                "HTTP/1.1 \(code) \(names[code] ?? "Error")", "Content-Type: \(type)", "Connection: close",
                 "Cache-Control: no-store", "X-Content-Type-Options: nosniff", "Referrer-Policy: no-referrer",
                 "Cross-Origin-Resource-Policy: same-origin",
                 // The page may load nothing from anywhere else, and no other page may show it.
                 "Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; "
                     + "font-src 'self'; connect-src 'self'; media-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
-            ] + more
+            ] + (length.map { ["Content-Length: \($0)"] } ?? []) + more
         return Data((lines.joined(separator: "\r\n") + "\r\n\r\n").utf8)
     }
 }

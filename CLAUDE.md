@@ -46,7 +46,7 @@ Records calls on this Mac and makes transcripts, all locally. `AGENTS.md` is a l
    data and commits. `timing.jsonl` is not a log but part of the recording.
 10. **A fixed bug leaves a test** that failed before the fix. What the app decides is tested through the real `Controller` with `Desk`, the
     parts below it directly.
-11. **Models and libraries are pinned**, models also by checksum. npm packages may run no install scripts. After changing one, run `engine/check.py MODELS_DIR` and compare with
+11. **Models and libraries are pinned**, models also by checksum. npm packages may run no install scripts. After changing one, run `engine/check.py MODELS_DIR`, also with `--live`, and compare with
     docs/transcripts.md.
 
 ## Before a commit
@@ -59,6 +59,7 @@ being recorded, then `build/aforesaid quit`, `./build.sh`, and:
 - `./test-recorder.sh`: a minute, plays and records fake calls. Needs `probe/build.sh` once.
 - `./test-page.sh`: seconds, plays a recording in a real browser. Also after changing `web/` or the server, and then `npm run test:browser`
   in `web/` as well.
+- `./test-live.sh MODELS_DIR`: a minute, records a fake call with real speech and follows its live text. Needs `probe/build.sh fake` once.
 - `./test-transcripts.sh MODELS_DIR`: runs the speech models, one at a time so that the Mac stays quiet.
 
 Finish with `build/aforesaid launch`. Say which of these were not run. A passing fake call says nothing about a real one.

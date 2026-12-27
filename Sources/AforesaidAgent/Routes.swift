@@ -40,7 +40,7 @@ extension Server {
     }
 
     /// Needs a key.
-    func answer(_ r: HTTPRequest, _ c: NWConnection, key: String) {
+    func answer(_ r: HTTPRequest, _ c: NWConnection, key: String, _ request: Request) {
         let parts = r.path.split(separator: "/").map { $0.removingPercentEncoding ?? "" }
         let finished: @MainActor (Result<Recording, any Error>) -> Void = { result in
             switch result {
@@ -91,6 +91,10 @@ extension Server {
             case ("GET", ["v1", "recordings"]): send(c, 200, try controller.store.list())
             case ("GET", _) where parts.count == 3 && parts[0] == "v1" && parts[1] == "recordings":
                 send(c, 200, try controller.store.find(parts[2]))
+            case ("GET", _) where parts.count == 4 && parts[0] == "v1" && parts[1] == "recordings" && parts[3] == "live":
+                send(c, 200, controller.live.text(of: try controller.store.find(parts[2]).id))
+            case ("GET", _) where parts.count == 5 && parts[0] == "v1" && parts[1] == "recordings" && parts[3...] == ["live", "events"]:
+                try follow(try controller.store.find(parts[2]).id, c, request)
             case ("DELETE", _) where parts.count == 3 && parts[0] == "v1" && parts[1] == "recordings":
                 controller.delete(parts[2]) { result in
                     switch result {
@@ -132,6 +136,29 @@ extension Server {
             default: send(c, 404, APIError("There is no \(r.method) \(r.path)"))
             }
         } catch { send(c, 409, APIError(error.localizedDescription)) }
+    }
+
+    /// Live text as it is spoken, until the recording is over.
+    private func follow(_ id: String, _ c: NWConnection, _ request: Request) throws {
+        guard controller.live.isBusy else { throw APIError("There is no live text right now.") }
+        guard reserve(request) else { return send(c, 503, APIError("Too many pages are open.")) }
+        let watcher = UUID()
+        var stream: EventStream?
+        let live: Live = controller.live
+        let accepted = live.watch(id, watcher) { [weak live] event in
+            guard !request.isClosed else {
+                live?.forget(watcher)
+                return
+            }
+            if stream == nil { stream = EventStream(c) }
+            switch event {
+            case .all(let text): stream?.send("all", text)
+            case .segment(let part): stream?.send("segment", part)
+            case .quiet: stream?.beat()
+            case .end: stream?.end()
+            }
+        }
+        if !accepted { send(c, 409, APIError("There is no live text to follow, or too many pages follow it.")) }
     }
 
     private func recording(_ r: HTTPRequest) throws -> String { try JSON.decoder.decode(RecordingRequest.self, from: r.body).id }

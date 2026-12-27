@@ -108,7 +108,7 @@ final class Server {
             guard r.isLocal(port: port) else { return send(c, 403, APIError("Not allowed")) }
             if r.path.hasPrefix("/v1/") {
                 guard let key = access.key(of: r, at: PageAccess.now) else { return send(c, 403, APIError("Not allowed")) }
-                answer(r, c, key: key)
+                answer(r, c, key: key, request)
             } else {
                 answerPage(r, c, request)
             }

@@ -12,6 +12,12 @@ func say(_ message: EngineMessage) {
     try? FileHandle.standardOutput.write(contentsOf: data + Data("\n".utf8))
 }
 
+func readTimeline(_ folder: URL) throws -> Timeline {
+    Timeline(log: try Data(contentsOf: folder.appendingPathComponent("timing.jsonl"))) { name in
+        (try? AVAudioFile(forReading: folder.appendingPathComponent(name))).map { (Int($0.length), $0.fileFormat.sampleRate) }
+    }
+}
+
 func words(_ track: String, _ timeline: Timeline, _ folder: URL, _ speech: Transcriber, _ progress: @escaping @Sendable (Double) -> Void)
     async throws -> [TimedWord]
 {
@@ -63,9 +69,7 @@ func turns(_ timeline: Timeline, _ folder: URL, _ diarizer: Nemotron3Diarizer, _
 func transcribe(_ r: EngineRequest) async throws {
     guard let folder = r.folder, let output = r.output, let recording = r.recording, let revision = r.revision, let job = r.job
     else { throw StorageError("The request is incomplete.") }
-    let timeline = Timeline(log: try Data(contentsOf: folder.appendingPathComponent("timing.jsonl"))) { name in
-        (try? AVAudioFile(forReading: folder.appendingPathComponent(name))).map { (Int($0.length), $0.fileFormat.sampleRate) }
-    }
+    let timeline = try readTimeline(folder)
     let models = Models(folder: r.models)
     var incomplete = !timeline.problems.isEmpty || timeline.spans.isEmpty || r.incomplete == true
     var warnings = timeline.problems, mic: [TimedWord] = [], remote: [TimedWord] = [], who: [SpeakerTurn] = []
@@ -123,6 +127,7 @@ do {
     switch request.work {
     case .download: try await Models(folder: request.models).download { say(.init(progress: $0)) }
     case .transcribe: try await transcribe(request)
+    case .live: try await live(request)
     }
     say(.init(done: true))
     exit(0)

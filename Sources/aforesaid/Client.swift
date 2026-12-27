@@ -21,15 +21,20 @@ enum Client {
         return nil
     }
 
-    static func call<T: Decodable>(
-        _ method: String, _ path: String, body: (any Encodable)? = nil, timeout: Double = 60, as: T.Type = T.self
-    ) async throws -> T {
+    private static func request(_ method: String, _ path: String, timeout: Double) throws -> URLRequest {
         guard let data = try? Data(contentsOf: store.agentFile), let info = try? JSON.decoder.decode(AgentInfo.self, from: data),
             kill(info.pid, 0) == 0
         else { throw NotRunning() }
         var r = URLRequest(url: URL(string: "http://127.0.0.1:\(info.port)/v1/\(path)")!, timeoutInterval: timeout)
         r.httpMethod = method
         r.setValue("Bearer \(info.token)", forHTTPHeaderField: "Authorization")
+        return r
+    }
+
+    static func call<T: Decodable>(
+        _ method: String, _ path: String, body: (any Encodable)? = nil, timeout: Double = 60, as: T.Type = T.self
+    ) async throws -> T {
+        var r = try request(method, path, timeout: timeout)
         if let body { r.httpBody = try JSON.encoder.encode(body) }
         let answer: Data, response: URLResponse
         do { (answer, response) = try await URLSession(configuration: .ephemeral).data(for: r) } catch let e as URLError {
@@ -43,6 +48,22 @@ enum Client {
             throw (try? JSON.decoder.decode(APIError.self, from: answer)) ?? APIError("Aforesaid gave an unexpected answer.")
         }
         return try JSON.decoder.decode(T.self, from: answer)
+    }
+
+    /// Calls `event` for each piece of news until the app has no more.
+    static func follow(_ path: String, _ event: (_ name: String, _ data: Data) throws -> Void) async throws {
+        let r = try request("GET", path, timeout: 60)  // the app says something at least every 15 seconds
+        let (bytes, response) = try await URLSession(configuration: .ephemeral).bytes(for: r)
+        guard (response as? HTTPURLResponse)?.statusCode == 200 else {
+            var answer = Data()
+            for try await b in bytes { answer.append(b) }
+            throw (try? JSON.decoder.decode(APIError.self, from: answer)) ?? APIError("Aforesaid gave an unexpected answer.")
+        }
+        var name = ""
+        for try await line in bytes.lines {
+            if line.hasPrefix("event: ") { name = String(line.dropFirst(7)) }
+            if line.hasPrefix("data: ") { try event(name, Data(line.dropFirst(6).utf8)) }
+        }
     }
 
     /// Starts the agent through LaunchServices, so that macOS checks Aforesaid's own permissions.

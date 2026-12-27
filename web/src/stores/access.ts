@@ -1,6 +1,7 @@
 import { defineStore } from 'pinia'
 import { computed, shallowRef } from 'vue'
 import { ApiError, request } from '../api/client'
+import { events, type ServerEvent } from '../api/events'
 
 const KEPT = 'aforesaid-key'
 
@@ -46,5 +47,13 @@ export const useAccessStore = defineStore('access', () => {
     }
   }
 
-  return { key, problem, allowed, enter, ask }
+  /** News from the app, until it has no more or the connection ends. */
+  async function* follow(path: string, signal: AbortSignal): AsyncGenerator<ServerEvent> {
+    const response = await fetch(`/v1/${path}`, { headers: { Authorization: `Bearer ${key.value}` }, signal })
+    if (response.status === 403) set(null)
+    if (!response.ok || !response.body) throw new ApiError(`Unexpected answer ${response.status}.`, response.status)
+    yield* events(response.body)
+  }
+
+  return { key, problem, allowed, enter, ask, follow }
 })

@@ -25,6 +25,7 @@ final class Controller {
     private var asleepSince: Double?
     private let oldSound: OldSound
     private(set) var jobs: Jobs!
+    private(set) var live: Live!
     let playback: Playback
     var onChange: () -> Void = {}
     /// `recording` is set when the notification is about the current recording.
@@ -41,7 +42,10 @@ final class Controller {
         // From now on, a missing file means that the user's choices were lost.
         if !FileManager.default.fileExists(atPath: store.settingsFile.path) { try store.write(settings, to: store.settingsFile) }
         policy = CallPolicy(apps: settings.apps)
-        jobs = Jobs(store: store, engine: mac.engine, clock: mac.clock) { [weak self] in self.map { !$0.isBusy && !$0.quitting } ?? false }
+        jobs = Jobs(store: store, engine: mac.engine, clock: mac.clock) { [weak self] in
+            self.map { !$0.isBusy && !$0.quitting && !$0.live.isBusy } ?? false
+        }
+        live = Live(store: store, engine: mac.engine, clock: mac.clock) { [weak self] in self?.jobs.status.models == .ready }
         jobs.onChange = { [weak self] in self?.onChange() }
         jobs.notify = { [weak self] in self?.notify($0, $1, nil) }
         let interrupted = try store.recover(transcribe: settings.transcribe)
@@ -85,7 +89,7 @@ final class Controller {
             },
             recording: recording, mic: sound(s?.micPeak, s?.micReceiving), remote: sound(s?.remotePeak, s?.remoteReceiving),
             micDevice: s?.micDevice, work: jobs.status, problems: problems + (s?.warnings ?? []),
-            changes: store.changes)
+            changes: store.changes, live: live.state)
     }
 
     private var clock: Double { mac.clock() }
@@ -102,6 +106,7 @@ final class Controller {
             finish("the disk could not be written")
         }
         jobs.watch()
+        live.tick()
         if let recorder, let id = recording?.id {
             examine(recorder.snapshot, id)
         } else {
@@ -192,6 +197,7 @@ final class Controller {
         }
         Log.calls.notice("Recording starts: \(app == nil ? "by hand" : "call", privacy: .public)")
         jobs.makeRoom()
+        if settings.live { live.begin(m.id) }
         recording = m
         kind = new
         told = []
@@ -213,6 +219,7 @@ final class Controller {
         m.stoppedBecause = why
         Log.calls.notice("Recording stops: \(why, privacy: .public)")
         if discard {
+            live.end()
             m.state = .discarding
             attempt(Log.calls, "Noting a deletion") { try store.save(m) }
         }
@@ -231,6 +238,7 @@ final class Controller {
                 if discard {
                     try store.remove(m.id)
                 } else {
+                    live.recordingIsOver(m.id)
                     try store.save(m)
                     jobs.queued(m)
                     // So that it is ready when someone wants to listen. Not while the next call is being recorded.
@@ -332,6 +340,7 @@ final class Controller {
         if let on = request.openAtLogin, on != mac.opensAtLogin() { try mac.setOpensAtLogin(on) }
         if request.keepAudioDays != nil { try oldSound.restart() }
         try change { $0 = new }
+        if !new.live { live.end() } else if let recording { live.begin(recording.id) }
     }
     func removeApp(_ id: String) throws {
         if kind == .call(app: id) { throw APIError("A call of this app is being recorded.") }
@@ -371,6 +380,7 @@ final class Controller {
     func finishBeforeQuitting(_ done: @escaping () -> Void) {
         quitting = true
         jobs.quit()
+        live.end()
         if recorder != nil { finish("Aforesaid was closed") }
         if closing.isEmpty { done() } else { whenClosed.append(done) }
     }

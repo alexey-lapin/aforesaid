@@ -19,6 +19,11 @@ const { mutate: set } = useSetPreferences()
         <CallAppsSetting v-if="status" :apps="status.apps" :automatic="status.automatic" />
         <p v-if="error" class="text-error">{{ error.message }}</p>
         <template v-else-if="preferences">
+          <PageSection title="During a recording">
+            <SettingRow title="Live text" description="Shows what is being said. Uses some battery during calls.">
+              <USwitch :model-value="preferences.live" aria-label="Live text" @update:model-value="set({ live: $event })" />
+            </SettingRow>
+          </PageSection>
           <PageSection title="After a recording">
             <SettingRow title="Make a transcript" description="On this Mac. Nothing is sent anywhere.">
               <USwitch :model-value="preferences.transcribe" aria-label="Make a transcript" @update:model-value="set({ transcribe: $event })" />

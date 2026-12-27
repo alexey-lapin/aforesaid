@@ -1,5 +1,5 @@
 // Pretends to be a call app: holds the same kind of call marker as Teams and plays sound.
-// Usage: fakecall [calls] [seconds per call] [seconds between calls]
+// Usage: fakecall [calls] [seconds per call] [seconds between calls] [sound file, played quietly instead of tones]
 import AVFoundation
 import Foundation
 import IOKit.pwr_mgt
@@ -22,14 +22,26 @@ let source = AVAudioSourceNode(format: format) { _, _, frames, list in
     }
     return noErr
 }
-engine.attach(source)
-engine.connect(source, to: engine.mainMixerNode, format: format)
+let speech = try CommandLine.arguments.dropFirst(4).first.map { try AVAudioFile(forReading: URL(fileURLWithPath: $0)) }
+let player = AVAudioPlayerNode()
+if let speech {
+    engine.attach(player)
+    engine.connect(player, to: engine.mainMixerNode, format: speech.processingFormat)
+    player.volume = 0.1
+} else {
+    engine.attach(source)
+    engine.connect(source, to: engine.mainMixerNode, format: format)
+}
 
 for n in 1...max(calls, 1) {
     var id = IOPMAssertionID(0)
     IOPMAssertionCreateWithName(kIOPMAssertionTypePreventUserIdleSystemSleep as CFString,
                                 IOPMAssertionLevel(kIOPMAssertionLevelOn), "Call in progress" as CFString, &id)
     try engine.start()
+    if let speech {
+        player.scheduleFile(speech, at: nil)
+        player.play()
+    }
     Thread.sleep(forTimeInterval: length)
     engine.stop()
     IOPMAssertionRelease(id)

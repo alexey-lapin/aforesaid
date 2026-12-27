@@ -11,6 +11,8 @@ public struct Settings: Codable, Equatable, Sendable {
     public var customApps: [CallApp] = []
     /// Make a transcript after every recording.
     public var transcribe = true
+    /// Show the text while a call is being recorded.
+    public var live = true
     public var notifications = true
     /// Days until the sound of a transcribed recording is deleted. 0 keeps it for good.
     public var keepAudioDays = 30
@@ -26,6 +28,7 @@ public struct Settings: Codable, Equatable, Sendable {
         appAutomatic = try c.decodeIfPresent([String: Bool].self, forKey: .appAutomatic) ?? appAutomatic
         customApps = try c.decodeIfPresent([CallApp].self, forKey: .customApps) ?? customApps
         transcribe = try c.decodeIfPresent(Bool.self, forKey: .transcribe) ?? transcribe
+        live = try c.decodeIfPresent(Bool.self, forKey: .live) ?? live
         notifications = try c.decodeIfPresent(Bool.self, forKey: .notifications) ?? notifications
         keepAudioDays = try c.decodeIfPresent(Int.self, forKey: .keepAudioDays) ?? keepAudioDays
     }
@@ -78,6 +81,7 @@ public struct Settings: Codable, Equatable, Sendable {
             keepAudioDays = days
         }
         transcribe = request.transcribe ?? transcribe
+        live = request.live ?? live
         notifications = request.notifications ?? notifications
     }
 
