@@ -89,8 +89,7 @@ or a new call at this point costs only the suggestions.
   deleted.
 - `aforesaid people export` takes names and up to three voices of each person to another Mac, and nothing else. There they are kept in
   `people/<id>.json`, and voices heard on that Mac come first. The same ID or name is the same person. A name given there stays.
-- Transcripts from before this feature have no voices. A new transcript adds them, as long as the originals exist.
-  Listening to a person works without: the People page then plays the longest sentence during which nobody else speaks.
+- To listen to a person, the People page plays the longest sentence during which nobody else speaks. That needs no measured voice.
 - The two model files (15 MB) come from pyannote's Community-1, with WeSpeaker, by way of Fluid Inference, CC BY 4.0.
 
 ## Translation
@@ -140,8 +139,7 @@ name: Claude Code, Codex and OpenCode are only examples to copy (`SummaryExample
   update of Codex drops one of these names, expect it to refuse to start. Repeat the trial after changing the arguments.
 - **OpenCode 2** was tried on 27 December 2026 (2.6.6) against a fake model on this computer that logs the tools it is offered and then asks to
   read a file. Without the example: 12 tools, and it got the file. With the example: none, and the file was refused. The `policies` are needed
-  too, because the denying agent alone still started an MCP server and a plugin. The old `permission` of version 1 was converted and also
-  offered none; `share` is gone. `OPENCODE_CONFIG_CONTENT` and `OPENCODE_CONFIG_PROJECT_DISABLE` are read by the program but were not in the
+  too, because the denying agent alone still started an MCP server and a plugin. `OPENCODE_CONFIG_CONTENT` and `OPENCODE_CONFIG_PROJECT_DISABLE` are read by the program but were not in the
   documentation, so check them again after an update. OpenCode keeps the session, transcript included, in its own database.
   It still reads the user's global `AGENTS.md` and instructions from the global settings, and sends them along; `CLAUDE.md` is left out. It also
   looks through the global skills, and fetches those that the settings name by address, before the policy hides them from the model.

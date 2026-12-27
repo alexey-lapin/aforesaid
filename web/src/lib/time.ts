@@ -1,4 +1,4 @@
-/** A zone from an older or damaged recording may be unknown here. Its time is then shown as UTC, and the list still works. */
+/** A zone may be unknown to this browser. Its time is then shown as UTC, and the list still works. */
 function known(timeZone?: string): string | undefined {
   try {
     new Intl.DateTimeFormat('en-GB', { timeZone })

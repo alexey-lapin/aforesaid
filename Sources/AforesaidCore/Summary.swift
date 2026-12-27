@@ -4,7 +4,6 @@ import Foundation
 /// What was said, in short. Written by a program that the user chose, or by hand.
 public struct Summary: Codable, Equatable, Sendable {
     public enum State: String, Codable, Sendable { case queued, done, failed }
-    public var version = 1
     public var state: State
     /// The transcript that `text` was made from.
     public var revision: Int?
@@ -30,32 +29,6 @@ public struct SummarySettings: Codable, Equatable, Sendable {
     /// Instead of `Summary.standardInstructions`.
     public var instructions: String?
     public init() {}
-
-    public init(from decoder: any Decoder) throws {
-        let c = try decoder.container(keyedBy: CodingKeys.self)
-        command = try c.decodeIfPresent(String.self, forKey: .command)
-        automatic = try c.decodeIfPresent(Bool.self, forKey: .automatic) ?? false
-        instructions = try c.decodeIfPresent(String.self, forKey: .instructions)
-        // There was a list of programs, where a command was only one choice, and wishes that were added to the instructions.
-        let old = try decoder.container(keyedBy: OldKeys.self)
-        if let wishes = try old.decodeIfPresent(String.self, forKey: .wishes), instructions == nil {
-            instructions = Summary.standardInstructions + "\n\n" + wishes
-        }
-        if !c.contains(.version) {
-            let tool = try old.decodeIfPresent(String.self, forKey: .tool)
-            // Without a choice, a command that was set once is not in use and must not come back.
-            if tool != "command" {
-                command = SummaryExample.all.first { $0.id == tool }?.command
-                // The shell may find another copy of the program than before, so sending everything is asked for again.
-                automatic = false
-            }
-        }
-        if command == nil { automatic = false }
-    }
-    /// Tells this from the older format.
-    private var version = 2
-    private enum CodingKeys: String, CodingKey { case version, command, automatic, instructions }
-    private enum OldKeys: String, CodingKey { case tool, wishes }
 
     /// Who would get a text now. Only a digest, because a command can hold a password.
     public var receiver: String? { Self.receiver(command) }

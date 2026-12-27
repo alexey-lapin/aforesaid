@@ -254,10 +254,6 @@ private struct Desk {
         try s.removeApp("us.zoom.xos")
         #expect(s.apps.count == 2)
     }
-    @Test func missingKeysGetDefaults() throws {
-        let s = try JSON.decoder.decode(Settings.self, from: Data(#"{"automatic":false}"#.utf8))
-        #expect(!s.automatic && s.apps == CallApp.builtIn)
-    }
 }
 
 @Suite struct StoreTests {
@@ -303,13 +299,6 @@ private struct Desk {
         try FileManager.default.copyItem(
             at: store.folder(m.id).appendingPathComponent("transcripts"), to: store.folder(other.id).appendingPathComponent("transcripts"))
         #expect(throws: StorageError.self) { try store.transcript(other.id, 1) }
-    }
-    @Test func losingTheSettingDoesNotTurnRecordingOn() throws {
-        defer { try? FileManager.default.removeItem(at: store.root) }
-        try store.prepare()
-        #expect(try store.loadSettings().automatic)  // the very first start
-        try Data("{}".utf8).write(to: store.settingsFile)
-        #expect(try store.loadSettings().automaticApps(at: Date()).isEmpty)
     }
     @Test func latestIsTheLastEvenWithinOneSecond() throws {
         defer { try? FileManager.default.removeItem(at: store.root) }
@@ -365,8 +354,12 @@ private struct Desk {
     @Test func damagedSettingsAreAnError() throws {
         defer { try? FileManager.default.removeItem(at: store.root) }
         try store.prepare()
-        try Data("{".utf8).write(to: store.settingsFile)
-        #expect(throws: StorageError.self) { try store.loadSettings() }
+        #expect(try store.loadSettings().automatic)  // the very first start
+        // Nothing is guessed: that could turn recording on again.
+        for text in ["{", "{}", #"{"automatic":true}"#] {
+            try Data(text.utf8).write(to: store.settingsFile)
+            #expect(throws: StorageError.self) { try store.loadSettings() }
+        }
     }
 }
 

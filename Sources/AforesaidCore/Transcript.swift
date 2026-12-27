@@ -22,7 +22,6 @@ public struct Transcript: Codable, Equatable, Sendable {
         public var flags: [Flag]?
     }
 
-    public var version = 1
     public var recording: String
     public var revision: Int
     public var job: String
@@ -51,7 +50,7 @@ public struct Transcript: Codable, Equatable, Sendable {
 
     /// Checked before a result is accepted, because it comes from another program.
     public var isSound: Bool {
-        version == 1 && revision > 0 && (0...1_000_000).contains(duration) && Set(lines.map(\.id)).count == lines.count
+        revision > 0 && (0...1_000_000).contains(duration) && Set(lines.map(\.id)).count == lines.count
             && lines.allSatisfy {
                 ["mic", "remote"].contains($0.track) && $0.start.isFinite && $0.end.isFinite && $0.start >= 0 && $0.start <= $0.end
                     && $0.end <= duration + 1 && !$0.text.isEmpty

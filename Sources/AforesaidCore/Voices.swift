@@ -4,7 +4,7 @@ import Foundation
 public struct Voices: Codable, Equatable, Sendable {
     public struct Voice: Codable, Equatable, Sendable {
         public var vector: [Float]
-        /// Where this speaker is heard alone, for listening to them.
+        /// The longest part that it was measured in.
         public var start: Double
         public var end: Double
         public init(vector: [Float], start: Double, end: Double) {
@@ -13,7 +13,6 @@ public struct Voices: Codable, Equatable, Sendable {
             self.end = end
         }
     }
-    public var version = 1
     public var revision: Int
     /// Vectors of different models cannot be compared.
     public var model: String
@@ -110,7 +109,7 @@ enum VoiceMatch {
 extension Store {
     private func voiceFile(_ id: String, _ revision: Int) -> URL { folder(id).appendingPathComponent("voices/\(revision).json") }
 
-    /// Nil if there are none. Older recordings have none, and everything works without them.
+    /// Nil if there are none. Measuring them can fail, and everything else works without them.
     func voices(_ id: String, _ revision: Int) -> Voices? {
         guard let data = try? Data(contentsOf: voiceFile(id, revision)), let v = try? JSON.decoder.decode(Voices.self, from: data),
             v.isSound
@@ -138,12 +137,12 @@ extension Store {
 
     /// The newest voices of everyone whom the user has named. A voice that was only guessed is not among them.
     /// Reads whole transcripts, but only as many as are needed.
-    func knownVoices(model: String? = nil, without: String? = nil, where fits: (Recording) -> Bool = { _ in true }) throws
+    func knownVoices(model: String? = nil, without: String? = nil) throws
         -> [String: [KnownVoice]]
     {
         let people = people()
         var out: [String: [KnownVoice]] = [:]
-        for m in try list().sorted(by: { $0.startedAt > $1.startedAt }) where m.id != without && fits(m) {
+        for m in try list().sorted(by: { $0.startedAt > $1.startedAt }) where m.id != without {
             guard let revision = m.transcript?.revision, let namings = try? namings(m.id), let voices = voices(m.id, revision),
                 model == nil || voices.model == model,
                 namings.contains(where: { n in people[n.person].map { out[$0.id, default: []].count < VoiceMatch.perPerson } ?? false }),

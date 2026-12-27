@@ -107,7 +107,6 @@ public struct Store: Sendable {
         do {
             let data = try Data(contentsOf: settingsFile)
             settings = try JSON.decoder.decode(Settings.self, from: data)
-            if try !Settings.hasKeeping(data), !isNew { settings.keeping = .forGood }
             if !settings.keeping.isValid { settings.keeping = .forGood }
             return settings
         } catch {

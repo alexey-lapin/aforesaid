@@ -43,16 +43,13 @@ final class Playback {
         let final = url(id)
         waiting[id, default: []].append(done)
         guard waiting[id]!.count == 1 else { return }
-        queue.async { [store, mix, hasOriginals = m.originalsGone == nil] in
+        queue.async { [store, mix, hasOriginals = m.originalsDeletedAt == nil] in
             let temporary = store.work.appendingPathComponent("\(UUID().uuidString).m4a")
             let result = Result {
                 let problems = hasOriginals ? soundProblems(store.folder(id)) : []
                 if let size = try? FileManager.default.attributesOfItem(atPath: final.path)[.size] as? Int, size > 0 {
                     return Sound(url: final, problems: problems)
                 }
-                // It may still have what can no longer be read.
-                let old = store.folder(id).appendingPathComponent(Store.oldMergedFile)
-                if !problems.isEmpty, FileManager.default.fileExists(atPath: old.path) { return Sound(url: old, problems: problems) }
                 guard hasOriginals else { throw APIError("The merged sound of \(id) is missing, and the originals were deleted.") }
                 try FileManager.default.createDirectory(
                     at: store.work, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])

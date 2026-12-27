@@ -7,12 +7,10 @@ public struct PeopleFile: Codable, Equatable, Sendable {
         public var name: String
         public var voices: [Person.Voice]
     }
-    public var version = 1
     public var people: [Entry]
 
     /// Everything is looked at before anything is saved.
     func check() throws {
-        guard version == 1 else { throw StorageError("This file was made by a newer Aforesaid.") }
         for p in people {
             guard UUID(uuidString: p.id) != nil, p.voices.count <= Person.most,
                 p.voices.allSatisfy({

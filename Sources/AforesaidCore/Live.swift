@@ -15,8 +15,8 @@ public struct LiveSegment: Codable, Equatable, Sendable {
     public var state: State
     /// Everything on this track up to here has been read, or was taken for silence because no sound had arrived.
     public var end: Double
-    /// How much of that was really sound. Work goes on from here after an interruption. Missing in the first files.
-    public var heard: Double?
+    /// How much of that was really sound. Work goes on from here after an interruption.
+    public var heard: Double
     /// Empty if it turned out not to be speech.
     public var lines: [Transcript.Line]
 
@@ -27,7 +27,7 @@ public struct LiveSegment: Codable, Equatable, Sendable {
         self.track = track
         self.state = state
         self.end = end
-        self.heard = heard.map { min($0, end) }
+        self.heard = min(heard ?? end, end)
         self.lines = lines
         for i in lines.indices { self.lines[i].id = (place * 2 + (track == "mic" ? 0 : 1)) * 1000 + i }
     }
@@ -41,7 +41,7 @@ public struct LiveSegment: Codable, Equatable, Sendable {
 
     /// Checked before it is kept, because it comes from another program.
     public var isSound: Bool {
-        ["mic", "remote"].contains(track) && end.isFinite && end >= 0 && (heard ?? 0).isFinite && (heard ?? 0) >= 0
+        ["mic", "remote"].contains(track) && end.isFinite && end >= 0 && heard.isFinite && heard >= 0
             && lines.allSatisfy {
                 $0.track == track && $0.start.isFinite && $0.end.isFinite && $0.start >= 0 && $0.start <= $0.end && !$0.text.isEmpty
             }
@@ -62,7 +62,7 @@ public struct LiveText: Codable, Equatable, Sendable {
 
     /// Where each track goes on after an interruption.
     public var resume: [String: Double] {
-        Dictionary(segments.map { ($0.track, $0.heard ?? $0.end) }, uniquingKeysWith: max)
+        Dictionary(segments.map { ($0.track, $0.heard) }, uniquingKeysWith: max)
     }
 
     /// Whose words and numbers stay as they are. Until the speakers are known, a sentence can still be divided.

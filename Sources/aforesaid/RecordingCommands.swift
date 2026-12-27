@@ -41,7 +41,7 @@ struct Show: AsyncParsableCommand {
             if let t = m.transcript {
                 print("Transcript: \(t.state.text)\(t.problem.map { ". \($0)" } ?? "")")
             }
-            if let gone = m.originalsGone {
+            if let gone = m.originalsDeletedAt {
                 print(
                     "The \(m.audioDeletedAt == nil ? "original sound" : "sound") was deleted on \(gone.formatted(date: .long, time: .omitted)). No new transcript can be made."
                 )

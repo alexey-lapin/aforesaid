@@ -82,21 +82,18 @@ extension Recording {
         }
         let originals = after(keeping.originals, keepOriginals)
         guard let merged = after(keeping.merged, keepMerged) else { return (originals, nil) }
-        if originalsGone != nil { return (originals, merged) }
+        if originalsDeletedAt != nil { return (originals, merged) }
         return (originals, originals.map { max($0, merged) })
     }
 }
 
 extension Store {
     public static let mergedFile = "merged.m4a"
-    /// Its name before there were two periods. It had both voices in one channel.
-    public static let oldMergedFile = "playback.m4a"
 
     /// The files the recorder wrote, by its own log, and the merged file. Anything else in the folder belongs to the user.
-    /// The old merged file goes with the originals, because by then the new one was compared with them. Once they are gone, a file with one
-    /// of these names was put back by the user.
+    /// Once the originals are gone, a file with one of their names was put back by the user.
     private func sound(_ m: Recording, _ kind: SoundKind) throws -> [String] {
-        let originals = m.originalsGone == nil ? try originalNames(m.id).union([Self.oldMergedFile]) : []
+        let originals = m.originalsDeletedAt == nil ? try originalNames(m.id) : []
         return try FileManager.default.contentsOfDirectory(at: folder(m.id), includingPropertiesForKeys: [.isRegularFileKey]).filter {
             guard originals.contains($0.lastPathComponent) || kind == .all && $0.lastPathComponent == Self.mergedFile else { return false }
             return try $0.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile == true
@@ -128,7 +125,7 @@ extension Store {
         let goes = m.soundGoes(keeping), kind: SoundKind
         if let merged = goes.merged, merged <= now {
             kind = .all
-        } else if m.originalsGone == nil, let originals = goes.originals, originals <= now {
+        } else if m.originalsDeletedAt == nil, let originals = goes.originals, originals <= now {
             kind = .originals
         } else {
             return nil
@@ -243,7 +240,7 @@ extension Store {
             let kind: RecordingFiles.File.Kind =
                 originals.contains(name)
                 ? .original
-                : [Self.mergedFile, Self.oldMergedFile].contains(name)
+                : name == Self.mergedFile
                     ? .merged
                     : ["json", "jsonl", "md"].contains(url.pathExtension) ? .text : .other
             return .init(name: name, kind: kind, bytes: v.fileSize ?? 0)
@@ -253,13 +250,13 @@ extension Store {
     }
 
     private func plan(_ m: Recording, _ kind: SoundKind, _ keeping: Keeping, _ now: Date) -> SoundPlan {
-        if let gone = kind == .all ? m.audioDeletedAt : m.originalsGone {
+        if let gone = kind == .all ? m.audioDeletedAt : m.originalsDeletedAt {
             return .init(.deleted, gone)
         }
         if m.state == .recording { return .init(.recording) }
         let goes = m.soundGoes(keeping)
         guard let at = kind == .all ? goes.merged : goes.originals else {
-            let alone = kind == .all && m.originalsGone == nil && m.keepMerged != true && keeping.merged > 0
+            let alone = kind == .all && m.originalsDeletedAt == nil && m.keepMerged != true && keeping.merged > 0
             return .init(alone ? .withOriginals : .kept)
         }
         return hasGoodTranscript(m) ? .init(at <= now ? .due : .until, at) : .init(.needsTranscript)

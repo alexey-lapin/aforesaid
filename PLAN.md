@@ -179,7 +179,7 @@ aforesaid models | config | skill
 aforesaid commands --json                    every command, option and output format, for agents
 ```
 
-- Every reading command has `--json` with a version number. Data goes to stdout, messages to stderr, and exit codes are documented.
+- Every reading command has `--json`. Data goes to stdout, messages to stderr, and exit codes are documented.
 - `latest` and `current` work wherever a recording ID does.
 - `delete` and `people forget` ask first, or need `--yes`.
 - **Skill:** `aforesaid skill install` writes a short file that says when to use the tool, to begin with

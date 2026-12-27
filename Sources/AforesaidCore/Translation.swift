@@ -12,7 +12,6 @@ public struct TranslationChoice: Codable, Equatable, Sendable {
             self.to = to
         }
     }
-    public var version = 1
     public private(set) var changes: [Change]
     /// The transcript whose sentences are all translated, so that not every text has to be read when the app opens. 0 is the live text.
     public var complete: Int?

@@ -108,7 +108,7 @@ export interface SummaryGuide {
 }
 
 /** Only passed on. */
-export interface PeopleFile { version: number; people: unknown[] }
+export interface PeopleFile { people: unknown[] }
 
 export interface SearchHit {
   recording: string

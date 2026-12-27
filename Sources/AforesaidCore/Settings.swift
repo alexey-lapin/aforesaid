@@ -22,42 +22,6 @@ public struct Settings: Codable, Equatable, Sendable {
 
     public init() {}
 
-    public init(from decoder: any Decoder) throws {
-        let c = try decoder.container(keyedBy: CodingKeys.self)
-        // A settings file without this answer has lost it. Recording must not come back on by itself.
-        automatic = try c.decodeIfPresent(Bool.self, forKey: .automatic) ?? false
-        suspendedUntil = try c.decodeIfPresent(Date.self, forKey: .suspendedUntil)
-        appAutomatic = try c.decodeIfPresent([String: Bool].self, forKey: .appAutomatic) ?? appAutomatic
-        customApps = try c.decodeIfPresent([CallApp].self, forKey: .customApps) ?? customApps
-        transcribe = try c.decodeIfPresent(Bool.self, forKey: .transcribe) ?? transcribe
-        live = try c.decodeIfPresent(Bool.self, forKey: .live) ?? live
-        notifications = try c.decodeIfPresent(Bool.self, forKey: .notifications) ?? notifications
-        translateTo = try c.decodeIfPresent(String.self, forKey: .translateTo)
-        summary = try c.decodeIfPresent(SummarySettings.self, forKey: .summary) ?? .init()
-        if let new = try c.decodeIfPresent(Keeping.self, forKey: .keeping) {
-            keeping = new
-        } else if let days = try decoder.container(keyedBy: OldKeys.self).decodeIfPresent(Int.self, forKey: .keepAudioDays) {
-            // There was one period for all sound. The originals now go earlier, but the voices can be heard for as long as before.
-            keeping = Keeping(originals: min(days, keeping.originals), merged: days)
-        }
-    }
-
-    private enum OldKeys: String, CodingKey { case keepAudioDays }
-    private enum Keys: String, CodingKey { case keeping, keepAudioDays }
-    /// Whether the user's choice is in this file, now or in the way it was written before.
-    static func hasKeeping(_ data: Data) throws -> Bool {
-        struct Choice: Decodable {
-            var isThere: Bool
-            init(from decoder: any Decoder) throws {
-                let c = try decoder.container(keyedBy: Keys.self)
-                isThere =
-                    try c.decodeIfPresent(Keeping.self, forKey: .keeping) != nil
-                    || c.decodeIfPresent(Int.self, forKey: .keepAudioDays) != nil
-            }
-        }
-        return try JSON.decoder.decode(Choice.self, from: data).isThere
-    }
-
     /// Built-in apps come first and cannot be replaced.
     public var apps: [CallApp] {
         var all = CallApp.builtIn

@@ -93,7 +93,7 @@ import Testing
         #expect(try asked(second) == nil)
         try d.controller.name(first, .init(revision: 1, speaker: "s1", name: "Tom"))
         let tom = try #require(d.store.peopleList(samples: true).first)
-        #expect(tom.sample == .init(recording: first, start: 2, end: 8))
+        #expect(tom.sample == .init(recording: first, start: 0, end: 10))
         #expect(try asked(second) == .init(person: tom.id, name: "Tom", source: .suggested))
         #expect(try d.store.names(second, 1).isEmpty && !copy(d, second).contains("Tom"))  // nothing says it as a fact
 
@@ -117,7 +117,7 @@ import Testing
     }
 
     /// The name is given during a call, and nothing of the text is on the disk yet.
-    @Test func somebodyWithoutAMeasuredVoiceCanBeHeard() async throws {
+    @Test func aSampleIsTheLongestSentenceOfOnePersonAlone() async throws {
         let d = try Desk(), id = try d.record()
         var you = lines("you", 24, 26)[0]
         you.track = "mic"

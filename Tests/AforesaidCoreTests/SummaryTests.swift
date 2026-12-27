@@ -4,12 +4,8 @@ import Testing
 @testable import AforesaidCore
 
 @Suite struct SummarySettingsTests {
-    private func read(_ summary: String) throws -> SummarySettings {
-        try JSON.decoder.decode(Settings.self, from: Data(#"{"summary":\#(summary)}"#.utf8)).summary
-    }
-
     @Test func nothingIsSentUntilThereIsACommand() throws {
-        var s = try JSON.decoder.decode(Settings.self, from: Data("{}".utf8)).summary
+        var s = SummarySettings()
         #expect(s.command == nil && !s.automatic && s.receiver == nil)
         #expect(throws: (any Error).self) { try s.apply(.init(automatic: true)) }
         s = .init()
@@ -38,16 +34,6 @@ import Testing
         #expect(!s.automatic)
         try s.apply(.init(automatic: true, commandBefore: "b"))
         #expect(s.automatic)
-    }
-
-    @Test func olderSettingsKeepTheirMeaning() throws {
-        let claude = try read(#"{"automatic":true,"tool":"claude","command":"old","wishes":"In Russian."}"#)
-        #expect(claude.command == SummaryExample.all[0].command && !claude.automatic)
-        #expect(claude.instructions == Summary.standardInstructions + "\n\nIn Russian.")
-        #expect(try read(#"{"automatic":true,"tool":"command","command":"mine"}"#).command == "mine")
-        // It was there but not in use.
-        let unused = try read(#"{"automatic":false,"command":"mine"}"#)
-        #expect(unused.command == nil && !unused.automatic && unused.instructions == nil)
     }
 
     @Test func aTranscriptCannotEndItself() {

@@ -36,7 +36,6 @@ public struct Recording: Codable, Equatable, Sendable {
         }
     }
 
-    public var version = 1
     public var id: String
     public var title: String
     public var app: String
@@ -58,13 +57,10 @@ public struct Recording: Codable, Equatable, Sendable {
     /// The user wants this sound to stay, however old it is.
     public var keepOriginals: Bool?
     public var keepMerged: Bool?
-    /// Set right before the two original tracks are deleted. The merged file stays.
+    /// Set right before the two original tracks are deleted. The merged file may stay.
     public var originalsDeletedAt: Date?
-    /// Set right before the last sound is deleted. The transcript stays.
+    /// Set right before the last sound is deleted. The transcript stays. Never without the date above.
     public var audioDeletedAt: Date?
-
-    /// Recordings from before there were two periods lost all sound at once.
-    public var originalsGone: Date? { originalsDeletedAt ?? audioDeletedAt }
 
     public var seconds: Double? { endedAt.map { $0.timeIntervalSince(startedAt) } }
 }

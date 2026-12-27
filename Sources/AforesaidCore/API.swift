@@ -56,7 +56,6 @@ public struct AgentStatus: Codable, Sendable {
             self.problem = problem
         }
     }
-    public var version = 1
     public var state: State
     /// The user's switch for all apps. It stays as it is while automatic recording is suspended.
     public var automatic: Bool

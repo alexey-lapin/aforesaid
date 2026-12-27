@@ -110,7 +110,7 @@ test('takes people to another computer', async ({ page, app }) => {
   }
   await choose(file)
   await expect(page.getByRole('list', { name: 'People' }).getByText('Eve')).toBeVisible()
-  expect(app.sent).toEqual({ version: 1, people: [{ id: 'ann', name: 'Ann', voices: [] }] })
+  expect(app.sent).toEqual({ people: [{ id: 'ann', name: 'Ann', voices: [] }] })
   await choose({ name: 'x.json', mimeType: 'application/json', buffer: Buffer.from('no') })
   await expect(page.getByText('This is not a file with people from Aforesaid.', { exact: true })).toBeVisible()
 })

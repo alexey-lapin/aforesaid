@@ -85,7 +85,7 @@ import Testing
         d.comparing.value.withLock { $0 = false }
         d.date += 8 * day
         try await hours(d, 30)
-        #expect(try hasSound(d, id) && d.store.find(id).originalsGone == nil)
+        #expect(try hasSound(d, id) && d.store.find(id).originalsDeletedAt == nil)
         // Made again if it is missing.
         d.comparing.value.withLock { $0 = true }
         try FileManager.default.removeItem(at: d.store.folder(id).appendingPathComponent("merged.m4a"))
@@ -187,7 +187,7 @@ import Testing
         try FileManager.default.removeItem(at: d.store.settingsFile)
         try d.restart()
         #expect(try contents(folder) == before && !d.store.hasUnfinishedDeletion(id))
-        #expect(try d.store.find(id).originalsGone == nil && d.controller.preferences.keeping == .forGood)
+        #expect(try d.store.find(id).originalsDeletedAt == nil && d.controller.preferences.keeping == .forGood)
     }
 
     @Test func aFinishedDeletionIsCleanedUpAtTheStart() async throws {
@@ -285,20 +285,6 @@ import Testing
         #expect(try hasSound(d, id))
     }
 
-    /// Files from before the merged file had two sides.
-    @Test func theOldMergedFileStaysUntilTheNewOneWasCompared() async throws {
-        let d = try Desk(), id = try await transcribed(d), folder = d.store.folder(id)
-        try FileManager.default.moveItem(at: folder.appendingPathComponent("merged.m4a"), to: folder.appendingPathComponent("playback.m4a"))
-        try Data("damaged".utf8).write(to: folder.appendingPathComponent("remote-01.caf"))
-        var answer: Result<Playback.Sound, any Error>?
-        d.controller.playback.file(id, ahead: true) { answer = $0 }
-        try await d.wait("answered") { answer != nil }
-        #expect(try answer?.get().url.lastPathComponent == "playback.m4a")  // it still has both voices
-        d.date += 8 * day
-        try await hours(d, 26)
-        #expect(try files(d, id).contains("playback.m4a") && hasSound(d, id))
-    }
-
     @Test func aWrongDateDeletesNothing() async throws {
         let d = try Desk(), id = try await transcribed(d)
         for _ in 0..<3 {
@@ -330,18 +316,14 @@ import Testing
 
     @Test func lostSettingsKeepTheSound() async throws {
         let d = try Desk(), id = try await transcribed(d)
-        for text in [
-            nil, #"{"automatic":true}"#, #"{"keepAudioDays":-5}"#, #"{"keepAudioDays":null}"#, #"{"keeping":null}"#,
-            #"{"keeping":{"originals":1,"merged":-1}}"#
-        ] {
-            if let text {
-                try Data(text.utf8).write(to: d.store.settingsFile)
-            } else {
-                try FileManager.default.removeItem(at: d.store.settingsFile)
-            }
-            try d.restart()
-            #expect(d.controller.preferences.keeping == .forGood, "\(text ?? "no file")")
-        }
+        try FileManager.default.removeItem(at: d.store.settingsFile)
+        try d.restart()
+        #expect(d.controller.preferences.keeping == .forGood)
+        var wrong = Settings()
+        wrong.keeping = .init(originals: 1, merged: -1)
+        try d.store.write(wrong, to: d.store.settingsFile)
+        try d.restart()
+        #expect(d.controller.preferences.keeping == .forGood)
         d.date += 400 * day
         try await hours(d, 30)
         #expect(try hasSound(d, id))
@@ -455,22 +437,6 @@ import Testing
         stale.keepingBefore = .init(originals: 7, merged: 30)
         try d.controller.setPreferences(stale)
         #expect(d.controller.preferences.keeping.merged == 7)
-    }
-
-    @Test func oldSettingsWithoutRecordingsGetTheDefault() throws {
-        let old = try JSON.decoder.decode(Settings.self, from: Data(#"{"automatic":true,"transcribe":false}"#.utf8))
-        #expect(old.keeping == Keeping(originals: 7, merged: 30) && !old.transcribe && old.automatic)
-    }
-
-    /// There was one period for all sound.
-    @Test func theOldPeriodBecomesTheOneForTheMergedSound() throws {
-        for (days, keeping) in [(30, Keeping(originals: 7, merged: 30)), (3, .init(originals: 3, merged: 3)), (0, .forGood)] {
-            #expect(try JSON.decoder.decode(Settings.self, from: Data(#"{"keepAudioDays":\#(days)}"#.utf8)).keeping == keeping)
-        }
-        let old =
-            #"{"version":1,"id":"a","title":"A","app":"a","startedAt":"2026-01-01T00:00:00Z","endedAt":"2026-01-01T01:00:00Z","timeZone":"UTC","state":"recorded","startedBy":"x","heardMic":true,"heardRemote":true,"warnings":[],"audioDeletedAt":"2026-02-01T00:00:00Z"}"#
-        let m = try JSON.decoder.decode(Recording.self, from: Data(old.utf8))
-        #expect(m.originalsGone == m.audioDeletedAt && m.originalsGone != nil)
     }
 }
 

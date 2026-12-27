@@ -70,7 +70,7 @@ import Testing
         #expect(t.resume == ["remote": 2])
         t.add(LiveSegment(track: "remote", from: 2, end: 6, heard: 8, state: .done, lines: [line]))
         #expect(t.resume == ["remote": 6])  // heard further, but not read yet
-        t.add(LiveSegment(track: "mic", from: 0, end: 3, state: .done, lines: [line]))  // written before this was noted
+        t.add(LiveSegment(track: "mic", from: 0, end: 3, state: .done, lines: [line]))  // all of it was sound
         #expect(t.resume["mic"] == 3)
     }
 

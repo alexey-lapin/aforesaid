@@ -265,9 +265,9 @@ extension Server {
         }
     }
 
-    /// A page always says which command it showed. One that does not is older than this app. The terminal shows none, so it may leave it out.
+    /// A page has to say which command it showed. The terminal shows none, so it may leave it out.
     private func sawCommand(_ command: String?, _ key: String) throws {
-        guard command != nil || key == access.secret else { throw APIError("This page is out of date. Reload it, then try again.") }
+        guard command != nil || key == access.secret else { throw APIError("The request does not say which command was shown.") }
     }
 
     private func recording(_ r: HTTPRequest) throws -> String { try JSON.decoder.decode(RecordingRequest.self, from: r.body).id }

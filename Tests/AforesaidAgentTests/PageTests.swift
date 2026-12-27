@@ -158,7 +158,7 @@ extension PageAccessTests {
         let id = try s.desk.record()
         let (_, refusal) = try await s.ask("POST", "/v1/recordings/\(id)/summary", key: key, body: #"{"command":"typed"}"#)
         #expect(String(decoding: refusal, as: UTF8.self).contains("changed meanwhile"))
-        // One from before the app was updated says nothing about it.
+        // Nor does one that does not say what it showed.
         #expect(try await s.ask("POST", "/v1/recordings/\(id)/summary", key: key).0.statusCode == 409)
         for silent in [#"{"automatic":true}"#, #"{"command":""}"#, #"{"command":"x"}"#] { #expect(try await send(silent, key) == 409) }
         #expect(command() == "newer" && !s.desk.controller.settings.summary.automatic && s.desk.questions.count == 3)

@@ -2,7 +2,6 @@ import Foundation
 
 /// Someone who speaks in recordings. The ID never changes and is never shown. A person can lose the name and stay the same person.
 public struct Person: Codable, Equatable, Sendable {
-    public var version = 1
     public var id: String
     public var name: String?
     public var createdAt: Date
