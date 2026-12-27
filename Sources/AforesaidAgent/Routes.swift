@@ -78,10 +78,7 @@ extension Server {
                 try controller.setPreferences(change)
                 send(c, 200, controller.preferences)
             case ("GET", ["v1", "storage"]):
-                DispatchQueue.global(qos: .userInitiated).async { @Sendable [store = controller.store] in
-                    let use = store.use()
-                    DispatchQueue.main.async { self.send(c, 200, use) }
-                }
+                answer(c) { [store = controller.store] in try await inBackground { store.use() } }
             case ("POST", ["v1", "show"]):
                 let wanted = try JSON.decoder.decode(ShowRequest.self, from: r.body), store = controller.store
                 let url =
@@ -96,34 +93,18 @@ extension Server {
             case ("GET", ["v1", "summary-tools"]): send(c, 200, SummaryTool.all.map(SummaryToolState.init))
             case ("POST", ["v1", "search"]):
                 let request = try JSON.decoder.decode(SearchRequest.self, from: r.body), search: Search = controller.search
-                Task {
-                    do { self.send(c, 200, try await search.find(request)) } catch {
-                        self.send(c, 409, APIError(error.localizedDescription))
-                    }
-                }
+                answer(c) { try await search.find(request) }
             case ("POST", ["v1", "search", "rebuild"]):
                 let search: Search = controller.search
-                Task {
-                    do {
-                        try await search.rebuild()
-                        self.send(c, 200, [String: String]())
-                    } catch { self.send(c, 409, APIError(error.localizedDescription)) }
+                answer(c) {
+                    try await search.rebuild()
+                    return [String: String]()
                 }
-            case ("GET", ["v1", "languages"]):
-                Task { self.send(c, 200, await AppleTranslation.languages()) }
-            case ("GET", ["v1", "programs"]):
-                DispatchQueue.global(qos: .userInitiated).async { @Sendable in
-                    let programs = installedPrograms()
-                    DispatchQueue.main.async { self.send(c, 200, programs) }
-                }
+            case ("GET", ["v1", "languages"]): answer(c) { await AppleTranslation.languages() }
+            case ("GET", ["v1", "programs"]): answer(c) { try await inBackground { installedPrograms() } }
             case ("GET", ["v1", "recordings"]): send(c, 200, try controller.store.list())
             case ("GET", ["v1", "people"]):
-                DispatchQueue.global(qos: .userInitiated).async { @Sendable [store = controller.store] in
-                    let people = Result { try store.peopleList(samples: true) }
-                    DispatchQueue.main.async {
-                        do { self.send(c, 200, try people.get()) } catch { self.send(c, 409, APIError(error.localizedDescription)) }
-                    }
-                }
+                answer(c) { [store = controller.store] in try await inBackground { try store.peopleList(samples: true) } }
             case (_, _) where parts.count > 2 && parts.starts(with: ["v1", "people"]):
                 switch (r.method, Array(parts[3...])) {
                 case ("POST", []): try controller.rename(person: parts[2], JSON.decoder.decode(PersonChange.self, from: r.body).name)
@@ -155,22 +136,11 @@ extension Server {
         case ("POST", []):
             send(c, 200, try controller.change(id, JSON.decoder.decode(RecordingChange.self, from: r.body)))
         case ("GET", ["files"]):
-            DispatchQueue.global(qos: .userInitiated).async {
-                @Sendable [store = controller.store, keeping = controller.settings.keeping, now = controller.today] in
-                let files = Result { try store.files(id, keeping, at: now) }
-                DispatchQueue.main.async {
-                    do { self.send(c, 200, try files.get()) } catch { self.send(c, 409, APIError(error.localizedDescription)) }
-                }
-            }
+            let store = controller.store, keeping = controller.settings.keeping, now = controller.today
+            answer(c) { try await inBackground { try store.files(id, keeping, at: now) } }
         case ("GET", ["speakers"]):
-            // Reads whole transcripts.
-            let id = try controller.store.find(id).id
-            DispatchQueue.global(qos: .userInitiated).async { @Sendable [store = controller.store, live = controller.live.text(of: id)] in
-                let speakers = Result { try store.speakers(id, live: live) }
-                DispatchQueue.main.async {
-                    do { self.send(c, 200, try speakers.get()) } catch { self.send(c, 409, APIError(error.localizedDescription)) }
-                }
-            }
+            let store = controller.store, id = try store.find(id).id, live = controller.live.text(of: id)
+            answer(c) { try await inBackground { try store.speakers(id, live: live) } }
         case ("POST", ["speakers"]):
             try controller.name(id, JSON.decoder.decode(SpeakerChange.self, from: r.body))
             send(c, 200, [String: String]())
@@ -188,18 +158,13 @@ extension Server {
             try controller.summaries.cancel(id)
             send(c, 200, try controller.store.summary(id))
         case ("GET", ["translations"]):
-            // Reads whole transcripts.
-            let id = try controller.store.find(id).id, live = controller.live.text(of: id)
-            DispatchQueue.global(qos: .userInitiated).async { @Sendable [store = controller.store] in
-                let all = Result { try store.translations(id, live: live) }
-                DispatchQueue.main.async {
-                    do {
-                        var all = try all.get()
-                        all.isWorking = self.controller.translations.isWorking(on: id)
-                        all.problem = self.controller.translations.problem(for: id, all)
-                        self.send(c, 200, all)
-                    } catch { self.send(c, 409, APIError(error.localizedDescription)) }
-                }
+            let store = controller.store, id = try store.find(id).id, live = controller.live.text(of: id)
+            let translations: Translations = controller.translations
+            answer(c) {
+                var all = try await inBackground { try store.translations(id, live: live) }
+                all.isWorking = translations.isWorking(on: id)
+                all.problem = translations.problem(for: id, all)
+                return all
             }
         case ("POST", ["translations"]):
             let to = try JSON.decoder.decode(TranslationRequest.self, from: r.body).to
@@ -271,5 +236,19 @@ extension Server {
         if !accepted { send(c, 409, APIError("There is no live text to follow, or too many pages follow it.")) }
     }
 
+    /// An answer that takes a while.
+    private func answer<T: Encodable>(_ c: NWConnection, _ work: @escaping @MainActor () async throws -> T) {
+        Task {
+            do { send(c, 200, try await work()) } catch { send(c, 409, APIError(error.localizedDescription)) }
+        }
+    }
+
     private func recording(_ r: HTTPRequest) throws -> String { try JSON.decoder.decode(RecordingRequest.self, from: r.body).id }
+}
+
+/// For work that reads many files, which would hold up the main thread.
+func inBackground<T: Sendable>(_ work: @escaping @Sendable () throws -> T) async throws -> T {
+    try await withCheckedThrowingContinuation { c in
+        DispatchQueue.global(qos: .userInitiated).async { c.resume(with: Result { try work() }) }
+    }
 }

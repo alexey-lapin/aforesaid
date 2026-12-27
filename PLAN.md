@@ -9,7 +9,7 @@ The code follows the rules in [CLAUDE.md](CLAUDE.md), checked by `./check.sh`.
 We have measured speech and speaker models on public recordings: [speech](bench/speech/results.md), [speakers](bench/speakers/results.md).
 
 This file says what we will build. The research behind it is in [docs](docs): [decisions](docs/decisions.md),
-[recording on macOS](docs/capture.md), [models](docs/models.md), [similar apps](docs/rivals.md) [lessons](docs/lessons.md) and the
+[recording on macOS](docs/capture.md), [models](docs/models.md), [similar apps](docs/rivals.md), [lessons](docs/lessons.md)
 and [search](docs/search.md).
 
 ## Words

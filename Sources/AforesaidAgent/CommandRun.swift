@@ -44,6 +44,10 @@ final class CommandRun: CommandRunning {
     ) throws {
         self.done = done
         folder = FileManager.default.temporaryDirectory.appendingPathComponent("aforesaid-\(UUID().uuidString)")
+        // Otherwise writing to a program that has already ended would end this one too.
+        guard fcntl(input.fileHandleForWriting.fileDescriptor, F_SETNOSIGPIPE, 1) == 0 else {
+            throw StorageError("The connection to it could not be prepared.")
+        }
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
         process.executableURL = program
         process.arguments = arguments
@@ -54,10 +58,6 @@ final class CommandRun: CommandRunning {
         process.standardInput = input
         process.standardOutput = output
         process.standardError = errors
-        // Otherwise writing to a program that has already ended would end this one too.
-        guard fcntl(input.fileHandleForWriting.fileDescriptor, F_SETNOSIGPIPE, 1) == 0 else {
-            throw StorageError("The connection to it could not be prepared.")
-        }
         // These handlers keep this object alive until the program has ended.
         read(output) { $0.printed.append($1) }
         read(errors) { $0.complaints = ($0.complaints + $1).suffix(4000) }

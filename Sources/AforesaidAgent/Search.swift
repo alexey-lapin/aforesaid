@@ -102,13 +102,6 @@ final class Search {
     }
 }
 
-/// Reads files, so not on the main thread.
-private func inBackground<T: Sendable>(_ work: @escaping @Sendable () throws -> T) async throws -> T {
-    try await withCheckedThrowingContinuation { c in
-        DispatchQueue.global(qos: .userInitiated).async { c.resume(with: Result { try work() }) }
-    }
-}
-
 /// Which speakers of which recordings are this person.
 private func voices(of person: String, _ store: Store) throws -> [(recording: String, speaker: String)] {
     if person.lowercased() == "you" { return try store.list().map { ($0.id, "you") } }
