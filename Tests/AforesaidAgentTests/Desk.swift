@@ -10,6 +10,7 @@ final class Desk {
     let store = Store(root: FileManager.default.temporaryDirectory.appendingPathComponent("aforesaid-test-\(UUID().uuidString)"))
     private(set) var controller: Controller!
     var time = 1000.0
+    private let mixGate = DispatchSemaphore(value: 1)
     /// Apps that are in a call.
     var calls: Set<String> = []
     /// Apps that use only the microphone or only the speakers. This keeps a call going but does not begin one.
@@ -59,13 +60,21 @@ final class Desk {
                     return recorders.last!
                 },
                 testSound: { $0(true, Check("System audio", true, "")) },
-                mix: { _, output in try Data("sound".utf8).write(to: output) },
+                mix: { [mixGate] _, output in
+                    mixGate.wait()
+                    mixGate.signal()
+                    try Data("sound".utf8).write(to: output)
+                },
                 engine: { [unowned self] request, event in
                     engines.append(FakeEngine(request, event))
                     return engines.last!
                 }))
         controller.notify = { [unowned self] title, _, _ in told.append(title) }
     }
+
+    /// Holds up the making of sound files until `releaseSound`.
+    func holdSound() { mixGate.wait() }
+    func releaseSound() { mixGate.signal() }
 
     func pass(_ seconds: Int) {
         for _ in 0..<seconds {

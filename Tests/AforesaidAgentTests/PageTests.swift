@@ -124,6 +124,23 @@ extension PageAccessTests {
         #expect(try await s.ask("GET", "/").0.statusCode == 404)
     }
 
+    @Test func aPlayerThatLeavesWhileWaitingGivesItsPlaceBack() async throws {
+        let s = try await site()
+        defer { s.server.stop() }
+        s.desk.holdSound()
+        let id = try s.desk.record(), link = try s.server.access.link(to: id, for: s.server.access.secret)
+        let player = Task { try await s.ask("GET", "/audio/\(link)") }
+        try await s.desk.wait("it has a place while it waits") { s.server.streams == 1 }
+        player.cancel()
+        // The server only learns that a client is gone when it writes, or from its own limit.
+        s.desk.releaseSound()
+        try await s.desk.wait("both places are free") { s.server.streams == 0 && s.server.open == 0 }
+
+        let gone = Server.Request()
+        gone.isClosed = true
+        #expect(!s.server.reserve(gone) && s.server.streams == 0)
+    }
+
     @Test func soundCanBePlayedFromAnyPlace() async throws {
         let s = try await site()
         defer { s.server.stop() }

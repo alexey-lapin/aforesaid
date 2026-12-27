@@ -11,13 +11,14 @@ final class Server {
     let files: WebFiles
     private let listener: NWListener
     private(set) var port: UInt16 = 0
-    private var open = 0
+    private(set) var open = 0
     /// Players may take all places but these, so that a recording can always be stopped.
-    private var streams = 0
+    private(set) var streams = 0
     private static let places = 32, forStreams = 24
     @MainActor final class Request {
         var isComplete = false
         var isStream = false
+        var isClosed = false
     }
 
     init(controller: Controller, files: WebFiles) throws {
@@ -60,6 +61,7 @@ final class Server {
                 c.cancel()
                 MainActor.assumeIsolated {
                     self?.open -= 1
+                    request.isClosed = true
                     if request.isStream { self?.streams -= 1 }
                 }
             default: break
@@ -72,6 +74,17 @@ final class Server {
         // A file being sent has its own limit, because someone may listen for hours.
         DispatchQueue.main.asyncAfter(deadline: .now() + 300) { [weak c] in if !request.isStream { c?.cancel() } }
         receive(c, Data(), request)
+    }
+
+    /// Takes a place for sending a file, until the connection closes. A connection that is closed already gets none, because
+    /// nobody would give it back.
+    func reserve(_ request: Request) -> Bool {
+        if request.isClosed { return false }
+        if request.isStream { return true }
+        guard streams < Self.forStreams else { return false }
+        request.isStream = true
+        streams += 1
+        return true
     }
 
     func stop() {
@@ -120,12 +133,10 @@ final class Server {
                     MainActor.assumeIsolated { then() }
                 })
         case .file(let url, let range):
-            guard let request, streams < Self.forStreams else { return send(c, 503, APIError("Too many players are open.")) }
+            guard let request, reserve(request) else { return send(c, 503, APIError("Too many players are open.")) }
             guard let sender = attempt(Log.server, "Opening a file", { try FileSender(url, range, type: answer.type, to: c) }) else {
                 return send(c, 404, APIError("The file cannot be read."))
             }
-            request.isStream = true
-            streams += 1
             sender.start()
         }
     }

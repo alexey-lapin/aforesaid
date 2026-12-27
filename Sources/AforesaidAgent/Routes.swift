@@ -15,6 +15,8 @@ extension Server {
                 guard let id = access.recording(of: String(path.dropFirst(7)), at: PageAccess.now) else {
                     return send(c, 404, APIError("There is no such sound."))
                 }
+                // Before waiting for the sound, so that waiting players do not take the places of everything else.
+                guard reserve(request) else { return send(c, 503, APIError("Too many players are open.")) }
                 controller.playback.file(id) { [self] result in
                     do {
                         let url = try result.get().url, size = try url.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0
