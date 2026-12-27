@@ -9,6 +9,7 @@ Records calls on this Mac and makes transcripts, all locally. `AGENTS.md` is a l
 - Touching sound, devices or call detection: [docs/capture.md](docs/capture.md), then [docs/recorder.md](docs/recorder.md).
 - Touching models, the engine or transcripts: [docs/transcripts.md](docs/transcripts.md).
 - Touching the browser page, its access or the local server: [docs/web.md](docs/web.md).
+- Changing the version, packaging or the workflows: [docs/release.md](docs/release.md).
 - Wondering why something is the way it is, or about to undo it: [docs/decisions.md](docs/decisions.md).
 - Adding a feature that other apps have: [docs/lessons.md](docs/lessons.md).
 

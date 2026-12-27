@@ -12,6 +12,11 @@ enum Client {
     static let store = Store.standard
 
     /// The app bundle this tool was installed with.
+    /// Written only in the app's Info.plist.
+    static var version: String {
+        bundle.flatMap { Bundle(url: $0) }?.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "not inside the app"
+    }
+
     static var bundle: URL? {
         var url = URL(fileURLWithPath: Bundle.main.executablePath ?? "").resolvingSymlinksInPath()
         while url.path != "/" {

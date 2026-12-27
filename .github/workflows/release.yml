@@ -1,0 +1,130 @@
+name: Release
+
+# Started by hand on main. The version is the one in App/Info.plist: raise it first. A version such as 0.2.0-rc.1 becomes a prerelease
+# and does not reach the Homebrew tap. A trial builds and tests everything, and publishes nothing.
+#
+# Secrets:
+#   SIGNING_CERTIFICATE, SIGNING_PASSWORD   the certificate "Aforesaid Signing" with its key, as base64 of a .p12 file
+#   TAP_GITHUB_TOKEN                        fine-grained token, Contents: read and write on alexey-lapin/homebrew-tap
+
+on:
+  workflow_dispatch:
+    inputs:
+      trial:
+        description: Only try it, publish nothing
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  plan:
+    runs-on: macos-26
+    outputs:
+      version: ${{ steps.plan.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TRIAL: ${{ inputs.trial }}
+        run: |
+          set -euo pipefail
+          version="$(plutil -extract CFBundleShortVersionString raw App/Info.plist)"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          [[ "$TRIAL" == true ]] && exit 0
+          [[ "$GITHUB_REF" == refs/heads/main ]] || { echo "Release from main."; exit 1; }
+          if gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/v$version" >/dev/null 2>&1; then
+            echo "v$version exists already. Raise the version in App/Info.plist."; exit 1
+          fi
+
+  check:
+    needs: plan
+    uses: ./.github/workflows/check.yml
+
+  build:
+    needs: [plan, check]
+    runs-on: macos-26
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+      # Everything is built before the certificate is there, so that no build tool can read it.
+      - run: scripts/build.sh
+      - name: Sign with the certificate
+        env:
+          CERTIFICATE: ${{ secrets.SIGNING_CERTIFICATE }}
+          PASSWORD: ${{ secrets.SIGNING_PASSWORD }}
+          TRIAL: ${{ inputs.trial }}
+        run: |
+          set -euo pipefail
+          if [[ -z "$CERTIFICATE" ]]; then
+            [[ "$TRIAL" == true ]] || { echo "The secret SIGNING_CERTIFICATE is missing."; exit 1; }
+            echo "ALLOW_OTHER_SIGNATURE=yes" >> "$GITHUB_ENV"; exit 0
+          fi
+          keychain="$RUNNER_TEMP/signing.keychain-db"; secret="$(uuidgen)"
+          security create-keychain -p "$secret" "$keychain"
+          security unlock-keychain -p "$secret" "$keychain"
+          base64 -D <<< "$CERTIFICATE" > "$RUNNER_TEMP/signing.p12"
+          security import "$RUNNER_TEMP/signing.p12" -k "$keychain" -P "$PASSWORD" -T /usr/bin/codesign
+          rm "$RUNNER_TEMP/signing.p12"
+          security set-key-partition-list -S apple-tool:,apple: -s -k "$secret" "$keychain" >/dev/null
+          security list-keychains -d user -s "$keychain" login.keychain-db
+          SIGN_IDENTITY="Aforesaid Signing" scripts/sign.sh build/Aforesaid.app
+          security delete-keychain "$keychain"
+      - run: scripts/package.sh
+      - name: Test the packed app
+        run: |
+          set -euo pipefail
+          rm -rf build/Aforesaid.app
+          tar -xzf build/release/aforesaid_*.tar.gz -C build Aforesaid.app
+          (cd web && npx playwright install webkit)
+          scripts/test-page.sh
+      - uses: actions/upload-artifact@v7
+        with:
+          name: release
+          path: build/release
+          if-no-files-found: error
+
+  publish:
+    needs: [plan, build]
+    if: ${{ !inputs.trial }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      VERSION: ${{ needs.plan.outputs.version }}
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: release
+          path: release
+      - name: Create the tag and the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          (cd release && sha256sum --check checksums.txt)
+          kind=(); [[ "$VERSION" == *-* ]] && kind=(--prerelease)
+          gh release create "v$VERSION" release/*.tar.gz release/checksums.txt --target "$GITHUB_SHA" --title "$VERSION" --generate-notes "${kind[@]}"
+      - name: Update the Homebrew tap
+        if: ${{ !contains(needs.plan.outputs.version, '-') }}
+        env:
+          GH_TOKEN: ${{ secrets.TAP_GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          file=repos/alexey-lapin/homebrew-tap/contents/Formula/aforesaid.rb
+          old=(); if sha="$(gh api "$file" --jq .sha 2>/dev/null)"; then old=(-f "sha=$sha"); fi
+          gh api -X PUT "$file" -f "message=aforesaid v$VERSION" -f "content=$(base64 -w0 release/aforesaid.rb)" "${old[@]}" --jq .commit.html_url

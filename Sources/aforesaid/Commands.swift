@@ -9,7 +9,7 @@ struct Aforesaid: AsyncParsableCommand {
         commandName: "aforesaid", abstract: "Records and transcribes calls on this computer.",
         discussion: "RECORDING is an ID from `aforesaid list`, or `latest`, or `current`.\n"
             + "Exit codes: 0 worked, 1 failed, 2 Aforesaid is not running, 64 wrong usage.",
-        version: "0.1.0",
+        version: Client.version,
         subcommands: [
             Status.self, Doctor.self, Start.self, Stop.self, Pause.self, Resume.self, Discard.self, Auto.self,
             Apps.self, List.self, Show.self, Read.self, Search.self, Tail.self, Transcribe.self, Translate.self, ReadSummary.self,
