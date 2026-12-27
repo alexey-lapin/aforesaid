@@ -449,11 +449,13 @@ final class Controller {
             // Its text is in there too. Also if only the last step of deleting failed.
             guard (try? store.find(id)) == nil else { return finished(result) }
             Task {
-                let isGone = await Result { try await search.forget(id) }
-                finished(
-                    result.flatMap {
-                        isGone.mapError { APIError("It is deleted, but the search still has its text: \($0.localizedDescription)") }
-                    })
+                do {
+                    try await search.forget(id)
+                    finished(result)
+                } catch {
+                    let problem = APIError("It is deleted, but the search still has its text: \(error.localizedDescription)")
+                    finished(result.flatMap { .failure(problem) })
+                }
             }
         }
     }

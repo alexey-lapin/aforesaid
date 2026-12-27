@@ -175,7 +175,6 @@ private final class TrackReader {
         let file: AVAudioFile
         let converter: AVAudioConverter
         var left: Int
-        var failure: (any Error)?
         init(_ span: Timeline.Span, _ folder: URL) throws {
             file = try AVAudioFile(
                 forReading: folder.appendingPathComponent(span.file), commonFormat: .pcmFormatFloat32, interleaved: false)
@@ -212,26 +211,29 @@ private final class TrackReader {
     }
 
     private func pull(_ s: Source, _ count: Int, _ out: UnsafeMutableBufferPointer<Float>) throws {
+        let file = s.file
         var got = 0
         while got < count {
+            var left = s.left, failure: (any Error)?
             let part = AVAudioPCMBuffer(pcmFormat: s.converter.outputFormat, frameCapacity: AVAudioFrameCount(count - got))!
             var error: NSError?
             let status = s.converter.convert(to: part, error: &error) { wanted, state in
-                let n = AVAudioFrameCount(min(Int(wanted), s.left))
-                guard n > 0, let b = AVAudioPCMBuffer(pcmFormat: s.file.processingFormat, frameCapacity: n) else {
+                let n = AVAudioFrameCount(min(Int(wanted), left))
+                guard n > 0, let b = AVAudioPCMBuffer(pcmFormat: file.processingFormat, frameCapacity: n) else {
                     state.pointee = .endOfStream
                     return nil
                 }
-                do { try s.file.read(into: b, frameCount: n) } catch { s.failure = error }
-                guard s.failure == nil, b.frameLength > 0 else {
+                do { try file.read(into: b, frameCount: n) } catch let e { failure = e }
+                guard failure == nil, b.frameLength > 0 else {
                     state.pointee = .endOfStream
                     return nil
                 }
-                s.left -= Int(b.frameLength)
+                left -= Int(b.frameLength)
                 state.pointee = .haveData
                 return b
             }
-            if let error = error ?? s.failure { throw error }
+            s.left = left
+            if let error = error ?? failure { throw error }
             for i in 0..<Int(part.frameLength) { out[got + i] += part.floatChannelData![0][i] }
             got += Int(part.frameLength)
             guard status == .endOfStream || part.frameLength == 0 else { continue }

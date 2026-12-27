@@ -1,15 +1,14 @@
-import AforesaidCore
 import Foundation
 import Testing
+
+@testable import AforesaidCore
 
 @Suite struct SpeechChoiceTests {
     private func line(_ speaker: String?, _ start: Double, _ words: Int, _ word: String = "word", track: String = "remote")
         -> Transcript.Line
     {
         let text = Array(repeating: word, count: words).joined(separator: " ")
-        let who = speaker.map { #""speaker":"\#($0)","# } ?? ""
-        let json = #"{"id":0,"track":"\#(track)",\#(who)"start":\#(start),"end":\#(start + 10),"text":"\#(text)"}"#
-        return try! JSON.decoder.decode(Transcript.Line.self, from: Data(json.utf8))
+        return .init(id: 0, track: track, speaker: speaker, start: start, end: start + 10, text: text)
     }
     private func decide(_ lines: [Transcript.Line], installed: Bool = true) -> SpeechDecision {
         SpeechChoice.automatic.decide(live: lines, isParakeetInstalled: installed)

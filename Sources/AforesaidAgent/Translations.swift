@@ -209,7 +209,7 @@ final class Translations {
         }
         guard now.changes == choice.changes else { return queue.append(id) }  // changed while it was read
         self.known[id, default: [:]].merge(known) { a, _ in a }
-        let work = missing.compactMap { work($0, choice, id, isLive: false) }
+        let work = missing.compactMap { self.work($0, choice, id, isLive: false) }
         final += work
         // Either all is there, or the rest cannot be had right now.
         guard work.isEmpty, choices[id] == nil else { return }  // or more can be said

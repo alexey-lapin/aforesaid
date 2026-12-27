@@ -124,8 +124,9 @@ actor TrackWriter {
     nonisolated func readLevel(reset: Bool) -> Level {
         sync {
             $0.drain()
-            defer { if reset { $0.level.peak = 0 } }
-            return $0.level
+            let level = $0.level
+            if reset { $0.level.peak = 0 }
+            return level
         }
     }
 
