@@ -31,7 +31,9 @@ final class Summaries {
     }
 
     func recover() throws {
-        for m in try store.list() where (try? store.summary(m.id))?.state == .queued { queue.append((m.id, false)) }
+        for m in try store.list() {
+            if let s = try? store.summary(m.id), s.state == .queued { queue.append((m.id, false)) }
+        }
     }
 
     // MARK: What is wanted
@@ -43,7 +45,7 @@ final class Summaries {
         }
         guard try store.find(id).transcript?.revision != nil else { throw APIError("\(id) has no transcript yet.") }
         if running?.recording == id { return }
-        try want(id)
+        try want(id, automatic: false)
         queue.removeAll { $0.recording == id }
         queue.insert((id, true), at: 0)
         run()
@@ -52,16 +54,18 @@ final class Summaries {
     /// There is a new transcript. A summary that is there already may have been read or changed, so it stays.
     func transcribed(_ id: String) {
         guard settings().automatic, settings().tool != nil, (try? store.summary(id)) == nil else { return }
-        guard attempt(Log.summaries, "Noting that a summary is wanted", { try want(id) }) != nil else { return }
+        guard attempt(Log.summaries, "Noting that a summary is wanted", { try want(id, automatic: true) }) != nil else { return }
         queue.append((id, false))
         run()
     }
 
-    private func want(_ id: String) throws {
+    private func want(_ id: String, automatic: Bool) throws {
         var s = try store.summary(id) ?? Summary(state: .queued)
         s.state = .queued
         s.problem = nil
         s.begun = nil
+        s.tool = settings().tool
+        s.automatic = automatic ? true : nil
         try store.save(s, for: id)
     }
 
@@ -115,10 +119,12 @@ final class Summaries {
         let id = queue.remove(at: at).recording, settings = settings()
         guard var s = try? store.summary(id), s.state == .queued else { return run() }
         guard s.begun ?? 0 < Self.tries else { return failed(id, "Aforesaid was closed while it was being written.") }
+        if let changed = changed(s, settings) { return failed(id, changed) }
         s.begun = (s.begun ?? 0) + 1
-        attempt(Log.summaries, "Noting that a summary begins") { try store.save(s, for: id) }
+        // Without this note, every start of the app could send the text again.
+        do { try store.save(s, for: id) } catch { return failed(id, error.localizedDescription) }
         running = Running(recording: id, since: mac.clock())
-        let job = running!.job
+        let job = running!.job, wanted = s
         background.async { [store, weak self] in
             let text = Result { () -> (revision: Int, input: String) in
                 let m = try store.find(id)
@@ -127,13 +133,23 @@ final class Summaries {
                 guard !transcript.lines.isEmpty else { throw StorageError("Nothing was said in this recording.") }
                 return (revision, Summary.instructions(transcript.markdown(m, try store.names(id, revision)), wishes: settings.wishes))
             }
-            DispatchQueue.main.async { self?.start(text, settings, id, job) }
+            DispatchQueue.main.async { self?.start(text, wanted, settings, id, job) }
         }
     }
 
-    private func start(_ text: Result<(revision: Int, input: String), any Error>, _ settings: SummarySettings, _ id: String, _ job: UUID) {
+    /// The user chose who gets the text. If that is no longer so, nobody does.
+    private func changed(_ wanted: Summary, _ then: SummarySettings) -> String? {
+        let now = settings()
+        if wanted.automatic == true, !now.automatic { return "Automatic summaries were switched off before it began." }
+        return wanted.tool == now.tool && then.command == now.command ? nil : "The program for summaries was changed before it began."
+    }
+
+    private func start(
+        _ text: Result<(revision: Int, input: String), any Error>, _ wanted: Summary, _ settings: SummarySettings, _ id: String, _ job: UUID
+    ) {
         guard running?.job == job else { return }
         do {
+            if let changed = changed(wanted, settings) { throw StorageError(changed) }
             let (revision, input) = try text.get()
             let name = SummaryTool.all.first { $0.id == settings.tool }?.name ?? "your command"
             running!.run = try mac.summarize(settings, input) { [weak self] result in

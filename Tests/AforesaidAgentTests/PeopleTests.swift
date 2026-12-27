@@ -186,6 +186,14 @@ import Testing
         #expect(try d.controller.importPeople(.init(people: twice)) == .init(added: 1, known: 1))
         #expect(d.store.people().values.first { $0.name == "Bob" }?.voices?.count == 2)
 
+        // A voice that cannot be compared does not get in the way of the others.
+        try d.controller.forget(person: d.store.people().values.first { $0.name == "Bob" }!.id)
+        let mixed = [[Float](arrayLiteral: 1, 0), [1, 0, 0]].map { Person.Voice(model: "test", vector: $0) }
+        let eve = PeopleFile.Entry(id: UUID().uuidString, name: "Eve", voices: mixed)
+        _ = try d.controller.importPeople(.init(people: [eve]))
+        let next = try await recording(d, voices: ["s1": [1, 0, 0]])
+        #expect(try d.store.speakers(next).transcript["s1"]?.name == "Eve")
+
         // A merge keeps the voices.
         _ = try d.controller.importPeople(.init(people: [.init(id: UUID().uuidString, name: "Ann", voices: [])]))
         let ann = try #require(d.store.peopleList().first { $0.name == "Ann" })
@@ -193,7 +201,7 @@ import Testing
         #expect(d.store.people()[ann.id]?.voices == [voice])
 
         // One bad entry, and nothing is saved.
-        let before = d.store.people(), good = PeopleFile.Entry(id: UUID().uuidString, name: "Eve", voices: [])
+        let before = d.store.people(), good = PeopleFile.Entry(id: UUID().uuidString, name: "Zoe", voices: [])
         for bad in [
             PeopleFile.Entry(id: "../settings", name: "X", voices: []), .init(id: other, name: " ", voices: []),
             .init(id: other, name: "X", voices: [.init(model: "test", vector: [0, 0])])

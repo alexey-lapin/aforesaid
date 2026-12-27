@@ -45,7 +45,7 @@ export function useText(id: MaybeRefOrGetter<string>, recording: MaybeRefOrGette
   const { data: translated } = useTranslations(id, isLive)
   /** A translation waits for its own text, like a name. */
   const translations = computed(() => {
-    if (isLive.value) return { ...translated.value?.live, ...spokenTranslations.value }
+    if (isLive.value) return spokenTranslations.value // they come with the text and never late
     if (tab.value === 'live' || !transcript.value) return translated.value?.live ?? {}
     return (translated.value?.revision === transcript.value.revision && translated.value.transcript) || {}
   })

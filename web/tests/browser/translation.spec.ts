@@ -12,7 +12,7 @@ test('a translation appears below its sentences and can be chosen for each recor
   await expect(page.getByRole('option', { name: 'German' })).toContainText('Needs a download by macOS')
   await page.getByRole('option', { name: 'Russian' }).click()
   await expect(page.getByLabel('Translation')).toHaveText(['Доброе утро, всем слышно?'])
-  expect(app.sent).toEqual({ to: 'ru' })
+  expect(app.sent).toEqual({ to: 'ru', isLive: false })
 
   // The rest comes by itself.
   app.translations = { ...app.translations, transcript: { ...app.translations.transcript, 2: { to: 'ru', text: 'Да, отлично.' } }, left: 0, isWorking: false }

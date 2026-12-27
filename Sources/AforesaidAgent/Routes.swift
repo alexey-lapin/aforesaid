@@ -168,14 +168,15 @@ extension Server {
             let store = controller.store, id = try store.find(id).id, live = controller.live.text(of: id)
             let translations: Translations = controller.translations
             answer(c) {
+                let wasWorking = translations.isWorking(on: id)  // then the last ones may not be in what was read
                 var all = try await inBackground { try store.translations(id, live: live) }
-                all.isWorking = translations.isWorking(on: id)
+                all.isWorking = wasWorking || translations.isWorking(on: id)
                 all.problem = translations.problem(for: id, all)
                 return all
             }
         case ("POST", ["translations"]):
-            let to = try JSON.decoder.decode(TranslationRequest.self, from: r.body).to
-            try controller.translate(id, to: to)
+            let wanted = try JSON.decoder.decode(TranslationRequest.self, from: r.body)
+            try controller.translate(id, to: wanted.to, isLive: wanted.isLive)
             send(c, 200, [String: String]())
         case ("GET", ["live"]):
             send(c, 200, controller.live.text(of: try controller.store.find(id).id))

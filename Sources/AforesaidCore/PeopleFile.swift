@@ -14,7 +14,7 @@ public struct PeopleFile: Codable, Equatable, Sendable {
     func check() throws {
         guard version == 1 else { throw StorageError("This file was made by a newer Aforesaid.") }
         for p in people {
-            guard UUID(uuidString: p.id) != nil, p.voices.count <= 20,
+            guard UUID(uuidString: p.id) != nil, p.voices.count <= Person.most,
                 p.voices.allSatisfy({
                     (1...4096).contains($0.vector.count) && $0.vector.allSatisfy(\.isFinite) && $0.vector.contains { $0 != 0 }
                 })
@@ -66,6 +66,8 @@ extension Store {
             } else {
                 person = Person(name: name, at: now)
                 person.id = id
+                // Forgetting them may have been interrupted here. What was said about them then does not count again.
+                try removeNamings(of: id)
                 result.added += 1
             }
             person.voices = Person.newest(entry.voices + (person.voices ?? []))

@@ -106,7 +106,10 @@ final class Live {
         let id = s.recording, job = UUID()
         unsaved[id] = (job, text)
         writing.async { [weak self] in
-            DispatchQueue.main.async { if self?.unsaved[id]?.job == job { self?.unsaved[id] = nil } }
+            DispatchQueue.main.async {
+                if self?.unsaved[id]?.job == job { self?.unsaved[id] = nil }
+                self?.store.changed()  // the search reads the file
+            }
         }
         tell(.end)
         watchers = [:]
@@ -135,7 +138,7 @@ final class Live {
         session!.run = nil
         run.kill()
         session!.text.dropUnfinished()
-        tell(.all(session!.text))
+        watchers.values.forEach(sendAll)
     }
 
     /// Once a second.
@@ -200,18 +203,22 @@ final class Live {
         session!.failures += 1
         session!.startAt = clock() + 5
         session!.text.dropUnfinished()
-        tell(.all(session!.text))
+        watchers.values.forEach(sendAll)
     }
 
     // MARK: Watching
 
     /// Sends everything so far and then every change. False if there is nothing to follow or too many follow already.
     func watch(_ id: String, _ watcher: UUID, _ send: @escaping (Event) -> Void) -> Bool {
-        guard let s = session, s.recording == id, watchers.count < Self.places else { return false }
+        guard session?.recording == id, watchers.count < Self.places else { return false }
         watchers[watcher] = send
-        send(.all(s.text))
-        send(.translated(translations(id, s.text)))
+        sendAll(send)
         return true
+    }
+    private func sendAll(_ send: (Event) -> Void) {
+        guard let s = session else { return }
+        send(.all(s.text))
+        send(.translated(translations(s.recording, s.text)))
     }
     /// Only for the line that still says this.
     func translated(_ id: String, _ line: Int, _ original: String, _ result: LineTranslation) {

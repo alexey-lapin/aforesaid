@@ -90,7 +90,8 @@ import Testing
         d.controller.delete(id) { _ in done = true }
         #expect(FileManager.default.fileExists(atPath: d.store.folder(id).path))
         d.engines[0].end(3)
-        #expect(done && !FileManager.default.fileExists(atPath: d.store.folder(id).path))
+        #expect(!FileManager.default.fileExists(atPath: d.store.folder(id).path))
+        try await d.wait("done") { done }
 
         let other = try d.record()
         try d.engines[1].succeed()

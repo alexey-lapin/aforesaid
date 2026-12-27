@@ -21,7 +21,8 @@ final class CommandRun: CommandRunning {
     private let folder: URL
     private var done: (@MainActor (Result<String, any Error>) -> Void)?
     private var printed = Data(), complaints = Data()
-    private var open = 3  // both outputs and the program itself
+    private var open = 4  // the input, both outputs and the program itself
+    private var hasReadAll = false, isFinished = false
 
     static func launch(
         _ settings: SummarySettings, _ input: String, _ done: @escaping @MainActor (Result<String, any Error>) -> Void
@@ -77,9 +78,13 @@ final class CommandRun: CommandRunning {
         }
         // A long text does not fit into the pipe at once, so this waits for the program to read it. If it does not, it says itself why.
         DispatchQueue.global(qos: .utility).async { [handle = input.fileHandleForWriting] in
-            attempt(Log.summaries, "Handing over a text") {
+            let done: Void? = attempt(Log.summaries, "Handing over a text") {
                 try handle.write(contentsOf: Data(text.utf8))
                 try handle.close()
+            }
+            DispatchQueue.main.async {
+                self.hasReadAll = done != nil
+                self.closed()
             }
         }
     }
@@ -102,13 +107,15 @@ final class CommandRun: CommandRunning {
         stop()
     }
 
-    /// Asks first, so that it can end what it has started itself.
+    /// Asks first. macOS gives the program a group of its own, so this also reaches what it has started.
     private func stop() {
         guard process.isRunning else { return }
-        process.terminate()
-        DispatchQueue.main.asyncAfter(deadline: .now() + 3) {
-            if self.process.isRunning { Darwin.kill(self.process.processIdentifier, SIGKILL) }
-        }
+        signal(SIGTERM)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 3) { if self.process.isRunning { self.signal(SIGKILL) } }
+    }
+    private func signal(_ signal: Int32) {
+        let id = process.processIdentifier
+        if id > 1, getpgid(id) == id || !process.isRunning { Darwin.kill(-id, signal) } else { process.terminate() }
     }
 
     private func closed() {
@@ -117,11 +124,17 @@ final class CommandRun: CommandRunning {
     }
 
     private func finish() {
+        guard !isFinished else { return }
+        isFinished = true
+        signal(SIGTERM)  // what it left behind
         output.fileHandleForReading.readabilityHandler = nil
         errors.fileHandleForReading.readabilityHandler = nil
         try? FileManager.default.removeItem(at: folder)
         let text = String(decoding: printed, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
-        if process.terminationStatus == 0, !text.isEmpty { return end(.success(text)) }
+        if process.terminationStatus == 0, !text.isEmpty {
+            // Otherwise a summary of the first half would look like one of everything.
+            return end(hasReadAll ? .success(text) : .failure(StorageError("It ended before it had read the whole transcript.")))
+        }
         // Programs say last what went wrong.
         let last = String(decoding: complaints, as: UTF8.self).split(whereSeparator: \.isNewline).last { !$0.allSatisfy(\.isWhitespace) }
         end(.failure(StorageError(last.map { String($0.prefix(300)) } ?? "It ended without a summary.")))

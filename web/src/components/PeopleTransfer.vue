@@ -25,6 +25,7 @@ const { open, onChange } = useFileDialog({ accept: 'application/json,.json', mul
 onChange(async (files) => {
   const file = files?.[0]
   if (!file) return
+  if (file.size > 16 * 1024 * 1024) return fail('This file is too large.')
   try {
     add(JSON.parse(await file.text()) as PeopleFile) // the app checks it
   } catch {

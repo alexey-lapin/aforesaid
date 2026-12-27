@@ -1,16 +1,14 @@
 <script setup lang="ts">
+import { storeToRefs } from 'pinia'
 import { computed, shallowRef, watch } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
 import { byRecording, parts } from '../lib/search'
 import { clock, day, timeOfDay } from '../lib/time'
 import { usePeople } from '../queries/people'
 import { useSearch } from '../queries/search'
+import { useSearchStore } from '../stores/search'
 
-const route = useRoute()
-const router = useRouter()
-const query = (name: string) => computed(() => (typeof route.query[name] === 'string' ? route.query[name] : ''))
-const text = query('q')
-const person = query('person')
+const search = useSearchStore()
+const { text, person } = storeToRefs(search)
 const limit = shallowRef(50)
 watch([text, person], () => (limit.value = 50))
 
@@ -23,7 +21,7 @@ const choices = computed(() => [
   { label: 'Said by anyone', value: EVERYONE }, { label: 'You', value: 'you' },
   ...(people.value ?? []).flatMap((p) => (p.name ? [{ label: p.name, value: p.name }] : []))
 ])
-const choose = (value: string) => router.replace({ query: { ...route.query, person: value === EVERYONE ? undefined : value } })
+const choose = (value: string) => search.change({ person: value === EVERYONE ? '' : value })
 </script>
 
 <template>

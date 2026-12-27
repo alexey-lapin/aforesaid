@@ -6,7 +6,7 @@ import Foundation
 @MainActor
 final class Controller {
     let store: Store
-    private let mac: Mac
+    let mac: Mac
     private(set) var settings: Settings
     private var policy: CallPolicy
     private var recorder: (any RecordingRun)?
@@ -56,7 +56,7 @@ final class Controller {
         live.onEnd = { [weak self] in self?.translations.spokenEnd($0) }
         live.translations = { [weak self] in self?.translations.live($1, of: $0) ?? [:] }
         translations.onLive = { [weak self] in self?.live.translated($0, $1, $2, $3) }
-        translations.onComplete = { [weak self] in self?.jobs.refreshCopy($0) }
+        translations.onSettled = { [weak self] in self?.jobs.refreshCopy($0) }
         summaries = Summaries(store: store, mac: mac, settings: { [weak self] in self?.settings.summary ?? .init() }) { [weak self] in
             self.map { !$0.isBusy } ?? false
         }
@@ -72,6 +72,10 @@ final class Controller {
             if attempt(Log.sound, "Settling an interrupted deletion", { try store.settleDeletion(m.id) }) == nil {
                 problems.append("Some sound of \(m.id) could not be put back. It is in a hidden folder in the recording's folder.")
             }
+        }
+        for m in try store.list() {
+            // It can have ended between saving voices and looking for those of forgotten people.
+            attempt(Log.transcripts, "Removing forgotten voices") { try store.removeForgottenVoices(m.id) }
         }
         let interrupted = try store.recover(transcribe: settings.transcribe)
         try jobs.recover()
@@ -411,60 +415,34 @@ final class Controller {
     // MARK: Translation
 
     /// Empty is no translation. During a recording it counts from the next sentence on, afterwards for all of it.
-    func translate(_ id: String, to language: String) throws {
+    /// `isLive` is what the user saw. It can be over by now.
+    func translate(_ id: String, to language: String, isLive: Bool? = nil) throws {
         let m = try store.find(id)
+        guard !closing.contains(m.id), isLive != true || recording?.id == m.id else {
+            throw APIError("The recording has just ended. Choose again in a moment, then it counts for all of it.")
+        }
         try translations.choose(try Translating.checked(language), for: m.id, at: recording?.id == m.id ? clock - begunAt : nil)
         if m.transcript?.revision != nil { jobs.refreshCopy(m.id) }
         onChange()
     }
 
-    // MARK: People
-
-    func name(_ id: String, _ change: SpeakerChange) throws {
-        let m = try store.find(id)
-        // The name of a person can change with it, and that shows in other recordings.
-        try changePeople(in: m.id) { try store.name(m.id, change, live: live.text(of: m.id), at: mac.date()) }
-    }
-    func rename(person id: String, _ name: String) throws { try changePeople { try store.setName(of: id, name) } }
-    func merge(person id: String, into other: String) throws { try changePeople { try store.merge(id, into: other) } }
-    func importPeople(_ file: PeopleFile) throws -> PeopleImport {
-        var result = PeopleImport(added: 0, known: 0)
-        try changePeople { result = try store.importPeople(file, at: mac.date()) }
-        return result
-    }
-    func forget(person id: String) throws { try changePeople { try store.forget(id) { live.text(of: $0) } } }
-
-    /// The copies for reading show names too, so those that would now say something else are written again.
-    private func changePeople(in recording: String? = nil, _ work: () throws -> Void) throws {
-        func named() throws -> [String: Set<String>] {
-            try store.peopleList().reduce(into: [:]) { all, person in
-                for r in person.recordings { all[r.id, default: []].insert(person.id + (person.name ?? "")) }
-            }
-        }
-        let before = try named(), result = Result { try work() }  // even if it failed halfway, copies show what is saved
-        let after = try named()
-        for id in Set(before.keys).union(after.keys).union([recording].compactMap(\.self)) where before[id] != after[id] || id == recording
-        {
-            if try store.find(id).transcript?.revision != nil { jobs.refreshCopy(id) }
-        }
-        onChange()
-        try result.get()
-    }
-
     func delete(_ id: String, _ done: @escaping (Result<Void, Error>) -> Void) {
         do { try checkDelete(id) } catch { return done(.failure(error)) }
         jobs.cancel(id, deleting: true) { [self] result in
-            done(
-                result.flatMap {
-                    Result {
-                        try checkDelete(id)
-                        live.forget(recording: id)
-                        translations.forget(id)
-                        summaries.forget(id)
-                        try store.delete(id)
-                        search.forget(id)
-                    }
-                })
+            let result = result.flatMap {
+                Result {
+                    try checkDelete(id)
+                    live.forget(recording: id)
+                    translations.forget(id)
+                    summaries.forget(id)
+                    try store.delete(id)
+                }
+            }
+            Task {
+                // Its text is in there too. Also if only the last step of deleting failed.
+                if (try? store.find(id)) == nil { await search.forget(id) }
+                done(result)
+            }
         }
     }
 

@@ -148,7 +148,8 @@ import Testing
         d.engines[0].say(try part("mic", 1, "Before.", .done))
         var deleted = false
         d.controller.delete(id) { if case .success = $0 { deleted = true } }
-        #expect(deleted && d.engines[0].killed && !d.controller.live.isBusy)
+        #expect(d.engines[0].killed && !d.controller.live.isBusy)
+        try await d.wait("deleted") { deleted }
         d.engines[0].say(try part("mic", 3, "AFTER DELETE", .done))
         #expect(events == ["Before.", "end"])
         #expect(texts(d.controller.live.text(of: id)).isEmpty)

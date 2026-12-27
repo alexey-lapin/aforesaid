@@ -21,7 +21,7 @@ export function useTranslations(id: MaybeRefOrGetter<string>, isLive: MaybeRefOr
 
 /** An empty language is no translation. */
 export const useTranslate = () =>
-  useChange<{ id: string; to: string }>((access, { id, to }) => access.ask('POST', `recordings/${encodeURIComponent(id)}/translations`, { to }), keys.translations)
+  useChange<{ id: string; to: string; /** What the reader saw. */ isLive: boolean }>((access, { id, ...wanted }) => access.ask('POST', `recordings/${encodeURIComponent(id)}/translations`, wanted), keys.translations)
 
 export function useLanguages() {
   const access = useAccessStore()

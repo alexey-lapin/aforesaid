@@ -65,9 +65,9 @@ import Testing
         var isGone = false
         d.controller.delete(id) { _ in isGone = true }
         try await d.wait("deleted") { isGone }
-        #expect(try await texts(d, "mango").isEmpty)
         let file = try Data(contentsOf: d.store.indexFile)
         for word in ["pineapple", "mango", "ango"] { #expect(file.range(of: Data(word.utf8)) == nil) }
+        #expect(try await texts(d, "mango").isEmpty)
     }
 
     @Test func aDamagedIndexIsMadeAgain() async throws {
@@ -83,6 +83,9 @@ import Testing
         try file.seek(toOffset: 0)
         try file.write(contentsOf: Data(repeating: 7, count: 100_000))
         #expect(try await texts(d, "build").count == 1)
+        // Somebody deletes it.
+        try FileManager.default.removeItem(at: d.store.indexFile)
+        #expect(try await texts(d, "build").count == 1)
         try await d.controller.search.rebuild()
         #expect(try await texts(d, "build").count == 1)
     }
@@ -94,5 +97,9 @@ import Testing
         #expect(try await texts(d, "build").count == 1)
         _ = try d.controller.start()
         #expect(try await texts(d, "build").count == 1)
+        try FileManager.default.removeItem(at: d.store.indexFile)
+        #expect(try await d.controller.search.find(.init(text: "build")).left == 1)
+        await #expect(throws: (any Error).self) { try await d.controller.search.rebuild() }
+        await #expect(throws: (any Error).self) { try await texts(d, String(repeating: "build ", count: 31)) }
     }
 }

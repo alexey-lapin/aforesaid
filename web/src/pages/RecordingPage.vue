@@ -93,7 +93,7 @@ const warnings = computed(() =>
         </template>
         <template #trailing><span class="truncate text-sm text-muted">{{ when }}</span></template>
         <template #right>
-          <LanguageSelect v-if="recording && translated" :language="translated.to" label="Translate into" @change="translate({ id, to: $event })" />
+          <LanguageSelect v-if="recording && translated" :language="translated.to" label="Translate into" @change="translate({ id, to: $event, isLive })" />
           <RecordingMenu v-if="recording" :recording="recording" :busy="working || waiting" @rename="renaming = true" @delete="deleteIt" />
         </template>
       </UDashboardNavbar>

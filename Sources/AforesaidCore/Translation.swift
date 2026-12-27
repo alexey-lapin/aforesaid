@@ -82,7 +82,12 @@ public struct RecordingTranslations: Codable, Equatable, Sendable {
 public struct TranslationRequest: Codable, Sendable {
     /// Empty for no translation.
     public var to: String
-    public init(to: String) { self.to = to }
+    /// Whoever sent it saw a recording that was still running. A late one must not change the finished text.
+    public var isLive: Bool?
+    public init(to: String, isLive: Bool? = nil) {
+        self.to = to
+        self.isLive = isLive
+    }
 }
 
 /// A language that macOS can translate into.

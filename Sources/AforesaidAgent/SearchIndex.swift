@@ -11,8 +11,10 @@ actor SearchIndex {
         var start: Double
         var speaker: String?
         var text: String
+        /// The found words: first and one past the last character, counted in UTF-16.
+        var marks: [[Int]]
     }
-    private static let layout: Int32 = 1
+    private static let layout: Int32 = 1, mostWords = 30
 
     private nonisolated let queue = DispatchSerialQueue(label: "aforesaid.search", qos: .utility)
     nonisolated var unownedExecutor: UnownedSerialExecutor { queue.asUnownedSerialExecutor() }
@@ -20,6 +22,16 @@ actor SearchIndex {
     private var db: OpaquePointer?
     private var words = Words()
     private var isDamaged = false
+    /// Which file is open. Somebody can delete it or put another one there.
+    private var opened: FileID?
+    private struct FileID: Equatable {
+        var device: dev_t, inode: ino_t
+        init?(_ url: URL) {
+            var s = stat()
+            guard stat(url.path, &s) == 0 else { return nil }
+            (device, inode) = (s.st_dev, s.st_ino)
+        }
+    }
 
     init(store: Store) { self.store = store }
     isolated deinit { sqlite3_close_v2(db) }
@@ -73,9 +85,10 @@ actor SearchIndex {
     func find(_ r: SearchRequest, speakers: [(recording: String, speaker: String)]?, limit: Int) throws -> [Found] {
         try open()
         let ranges = Words.split(r.text)
+        guard ranges.count <= Self.mostWords else { throw StorageError("Search for \(Self.mostWords) words at most.") }
         guard !ranges.isEmpty, speakers?.isEmpty != true else { return [] }
         var conditions: [String] = [], values: [Any?] = []
-        for range in ranges.prefix(20) {
+        for range in ranges {
             let wanted = Wanted(String(r.text[range]), &words)
             var either = "l.id IN (SELECT rowid FROM forms WHERE forms MATCH ?)"
             values.append(wanted.forms.sorted().map(Self.quoted).joined(separator: " OR "))
@@ -118,15 +131,15 @@ actor SearchIndex {
                 Found(
                     recording: text($0, 0), revision: sqlite3_column_type($0, 1) == SQLITE_NULL ? nil : Int(sqlite3_column_int64($0, 1)),
                     line: Int(sqlite3_column_int64($0, 2)), start: sqlite3_column_double($0, 3),
-                    speaker: sqlite3_column_type($0, 4) == SQLITE_NULL ? nil : text($0, 4), text: text($0, 5)))
+                    speaker: sqlite3_column_type($0, 4) == SQLITE_NULL ? nil : text($0, 4), text: text($0, 5), marks: []))
         }
+        let wanted = ranges.map { Wanted(String(r.text[$0]), &words) }
+        for i in out.indices { out[i].marks = marks(wanted, in: out[i].text) }
         return out
     }
 
-    /// Where the found words are, for showing them.
-    func marks(_ query: String, in text: String) -> [[Int]] {
-        let wanted = Words.split(query).map { Wanted(String(query[$0]), &words) }
-        return Words.split(text).filter { range in wanted.contains { $0.fits(String(text[range]), &words) } }
+    private func marks(_ wanted: [Wanted], in text: String) -> [[Int]] {
+        Words.split(text).filter { range in wanted.contains { $0.fits(String(text[range]), &words) } }
             .map { [$0.lowerBound.utf16Offset(in: text), $0.upperBound.utf16Offset(in: text)] }
     }
 
@@ -134,8 +147,11 @@ actor SearchIndex {
 
     // MARK: SQLite
 
+    /// False if everything has to be read in again.
+    func isIntact() -> Bool { db != nil && !isDamaged && opened == FileID(store.indexFile) }
+
     private func open() throws {
-        if isDamaged { return try reset() }
+        if db != nil, !isIntact() { return try reset() }
         guard db == nil else { return }
         do { try connect() } catch {
             // Damaged. Nothing in it is worth saving.
@@ -161,6 +177,7 @@ actor SearchIndex {
         }
         do {
             guard sqlite3_open_v2(store.indexFile.path, &db, SQLITE_OPEN_READWRITE, nil) == SQLITE_OK else { throw failure() }
+            opened = FileID(store.indexFile)
             var layout: Int32 = 0
             try rows("PRAGMA user_version") { layout = sqlite3_column_int($0, 0) }
             guard layout == 0 || layout == Self.layout else { throw StorageError("An index of another version") }

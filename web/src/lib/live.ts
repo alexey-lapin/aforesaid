@@ -12,6 +12,15 @@ export function place(segments: LiveSegment[], segment: LiveSegment): LiveSegmen
   return others.toSpliced(at, 0, segment)
 }
 
+/** Without those of sentences that say something else now. */
+export function stillTrue(translations: Translations, before: LiveSegment | undefined, after: LiveSegment): Translations {
+  const changed = (before?.lines ?? []).filter((line) => after.lines.find((l) => l.id === line.id)?.text !== line.text)
+  if (!changed.some((line) => line.id in translations)) return translations
+  const left = { ...translations }
+  for (const line of changed) delete left[line.id]
+  return left
+}
+
 export function liveLines(segments: LiveSegment[]): Line[] {
   return segments
     .flatMap((s) => (s.state === 'speaking' ? s.lines.map((line) => ({ ...line, speaking: true })) : s.lines))
@@ -33,9 +42,16 @@ export function useLive(id: MaybeRefOrGetter<string>, active: MaybeRefOrGetter<b
     try {
       for await (const event of access.follow(`recordings/${encodeURIComponent(recording)}/live/events`, signal)) {
         if (signal.aborted) return
-        if (event.name === 'all') segments.value = (JSON.parse(event.data) as LiveText).segments
+        if (event.name === 'all') {
+          segments.value = (JSON.parse(event.data) as LiveText).segments
+          translations.value = {} // they come right after it
+        }
         else if (event.name === 'translated') translations.value = { ...translations.value, ...(JSON.parse(event.data) as Translations) }
-        else if (event.name === 'segment') segments.value = place(segments.value, JSON.parse(event.data) as LiveSegment)
+        else if (event.name === 'segment') {
+          const segment = JSON.parse(event.data) as LiveSegment
+          translations.value = stillTrue(translations.value, segments.value.find((s) => s.id === segment.id), segment)
+          segments.value = place(segments.value, segment)
+        }
       }
     } catch {
       // Not there yet, or the connection was lost. Either way it is tried again, and then everything comes again.

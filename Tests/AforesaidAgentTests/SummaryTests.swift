@@ -75,6 +75,32 @@ import Testing
         #expect(try d.store.summary(id)?.state == .failed && d.commands.count == 2)
     }
 
+    @Test func nobodyGetsATextThatWasMeantForSomebodyElse() async throws {
+        let d = try Desk()
+        try on(d, automatic: true)
+        let id = try d.record()
+        try d.engines.last!.write()
+        d.engines.last!.say(.init(written: true))
+        let call = try d.controller.start()  // so that it waits
+        d.engines.last!.end(3)
+        try await d.wait("queued") { (try? d.store.summary(id))?.state == .queued }
+        // Another program is chosen before it is its turn.
+        try d.controller.setPreferences(.init(summary: .init(tool: "codex")))
+        d.controller.stop(call.id)
+        d.recorders.last!.finish()
+        d.pass(2)
+        #expect(try d.commands.isEmpty && d.store.summary(id)?.problem?.contains("changed") == true)
+        // Asked for again, it goes there.
+        try d.controller.summaries.add(id)
+        try await d.wait("begun") { d.commands.count == 1 }
+        // Changed while the transcript was being read.
+        try d.controller.summaries.cancel(id)
+        try d.controller.summaries.add(id)  // nothing has gone out yet in this very moment
+        try d.controller.setPreferences(.init(summary: .init(tool: "claude")))
+        try await d.wait("given up") { (try? d.store.summary(id))?.state == .failed }
+        #expect(d.commands.count == 1)
+    }
+
     @Test func canBeCancelledAndEndsWithItsRecording() async throws {
         let d = try Desk(), id = try await transcribed(d), s: Summaries = d.controller.summaries
         try on(d)
@@ -116,6 +142,18 @@ import Testing
         await #expect(throws: StorageError("It wrote far more than a summary.")) { try await run("yes").get() }
 
         // Something that stays in the background does not hold it up.
-        #expect(try await run("sleep 30 & echo done").get() == "done")
+        #expect(try await run("sleep 31.4159 & echo done").get() == "done")
+        // And ends with it.
+        let look = Process()
+        look.executableURL = URL(fileURLWithPath: "/usr/bin/pgrep")
+        look.arguments = ["-f", "sleep 31.4159"]
+        look.standardOutput = FileHandle.nullDevice
+        try await Task.sleep(for: .milliseconds(200))
+        try look.run()
+        look.waitUntilExit()
+        #expect(look.terminationStatus == 1)
+        await #expect(throws: StorageError("It ended before it had read the whole transcript.")) {
+            try await run("head -c 5", long).get()
+        }
     }
 }

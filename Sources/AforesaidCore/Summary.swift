@@ -14,6 +14,10 @@ public struct Summary: Codable, Equatable, Sendable {
     public var problem: String?
     /// How often it was begun. The app can end in the middle, and must not try for ever.
     public var begun: Int?
+    /// Which program was to get the text when this was asked for. No other one gets it.
+    public var tool: String?
+    /// Nobody asked for this one by hand.
+    public var automatic: Bool?
     public init(state: State) { self.state = state }
 }
 
@@ -93,8 +97,13 @@ public struct SummaryTool: Sendable {
             id: "codex", name: "Codex", program: "codex",
             arguments: [
                 "exec", "--sandbox", "read-only", "--skip-git-repo-check", "--ephemeral", "--ignore-user-config", "--ignore-rules",
-                "--web-search", "disabled", "--color", "never", "-"
-            ],
+                "--web-search", "disabled", "--color", "never"
+            ]
+                // The sandbox only forbids writing. Without these it can read files and use every app that the account is connected to.
+                + [
+                    "shell_tool", "unified_exec", "view_image", "apps", "plugins", "hooks", "browser_use", "computer_use",
+                    "image_generation", "multi_agent", "goals"
+                ].flatMap { ["--disable", $0] } + ["-"],
             receiver: "OpenAI"),
         SummaryTool(
             id: "opencode", name: "OpenCode", program: "opencode", arguments: ["run", "--standalone"],
@@ -164,9 +173,9 @@ extension Store {
     /// Also writes `summary.md`, which is only for reading.
     public func save(_ summary: Summary, for id: String) throws {
         try write(summary, to: summaryFile(id))
-        if let text = summary.text {
-            try Data((text + "\n").utf8).write(to: folder(id).appendingPathComponent("summary.md"), options: .atomic)
-        }
         changed()
+        guard let text = summary.text else { return }
+        // Only a copy. The summary itself is saved.
+        try? Data((text + "\n").utf8).write(to: folder(id).appendingPathComponent("summary.md"), options: .atomic)
     }
 }

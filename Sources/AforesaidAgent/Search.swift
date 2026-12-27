@@ -32,35 +32,43 @@ final class Search {
     private func update() {
         let state = store.changes
         working = Task { [index, weak self] in
-            var isComplete = false
+            var isComplete = false, failed = 0
             do {
                 let all = try await index.outdated()
                 self?.left = all.count
                 for id in all {
                     guard let self, self.mayWork() else { break }
                     // One text that cannot be read must not keep the others from being found.
-                    do { try await index.add(id) } catch {
+                    do {
+                        try await index.add(id)
+                        self.left -= 1
+                    } catch {
+                        failed += 1
                         Log.server.error("A text was not added to the search: \(Log.kind(error), privacy: .public)")
                     }
-                    self.left -= 1
                 }
                 isComplete = self?.left == 0
             } catch { Log.server.error("The search was not brought up to date: \(Log.kind(error), privacy: .public)") }
             if isComplete { self?.seen = state }
+            if failed > 0, let self { restUntil = clock() + 60 }
             self?.working = nil
         }
     }
 
     /// At once, because the text is in there too.
-    func forget(_ id: String) {
-        Task { [index] in
-            do { try await index.forget(id) } catch {
+    func forget(_ id: String) async {
+        do { try await index.forget(id) } catch {
+            // Then all of it goes. It is made again from the recordings that are left.
+            seen = nil
+            do { try await index.reset() } catch {
                 Log.server.error("A deleted text is still in the search: \(Log.kind(error), privacy: .public)")
             }
         }
     }
 
     func rebuild() async throws {
+        guard mayWork() else { throw APIError("Not while something is being recorded.") }
+        await working?.value
         try await index.reset()
         seen = nil
         restUntil = -Double.infinity
@@ -69,7 +77,10 @@ final class Search {
 
     func find(_ r: SearchRequest) async throws -> SearchResult {
         guard r.text.count <= 500 else { throw APIError("This is too long to search for.") }
+        if !(await index.isIntact()) { seen = nil }
         await catchUp()
+        // Texts wait during a call, but whoever searches should know that some are missing.
+        if seen != store.changes, let missing = try? await index.outdated() { left = missing.count }
         let limit = min(max(r.limit ?? 50, 1), 500), store = store
         let speakers = try await inBackground { try r.person.map { try voices(of: $0, store) } }
         var found: [SearchIndex.Found]
@@ -85,11 +96,11 @@ final class Search {
         let context = try await inBackground { try Self.context(ids, store) }
         var hits: [SearchHit] = []
         for f in found {
-            guard let (m, names) = context[f.recording] else { continue }  // deleted a moment ago
+            guard let (m, names) = context[f.recording] else { continue }
             hits.append(
                 SearchHit(
                     recording: m.id, title: m.title, startedAt: m.startedAt, timeZone: m.timeZone, line: f.line, start: f.start,
-                    speaker: Transcript.name(f.speaker, names), text: f.text, marks: await index.marks(r.text, in: f.text)))
+                    speaker: Transcript.name(f.speaker, names), text: f.text, marks: f.marks))
         }
         return SearchResult(hits: hits, more: more, left: left)
     }
@@ -105,7 +116,8 @@ final class Search {
     private nonisolated static func context(_ ids: [String: Int?], _ store: Store) throws -> [String: (Recording, [String: String])] {
         var out: [String: (Recording, [String: String])] = [:]
         for (id, revision) in ids {
-            guard let m = try? store.find(id) else { continue }
+            // Deleted a moment ago, or there is a newer text.
+            guard let m = try? store.find(id), m.transcript?.revision == revision else { continue }
             out[id] = (m, try store.names(id, revision))
         }
         return out

@@ -119,6 +119,45 @@ import Testing
         #expect(t.problem(for: id, try shown(d, id)) == nil)
     }
 
+    /// What happens with one recording does not keep another from being translated.
+    @Test func recordingsDoNotGetInEachOthersWay() async throws {
+        let d = try Desk(), t: Translations = d.controller.translations
+        let first = try await transcribed(d, [line(1, "First of all.", 0)]),
+            second = try await transcribed(d, [line(1, "First of all.", 0)])
+        try d.controller.translate(first, to: "de")
+        try await d.wait("given up") { !t.isWorking(on: first) }
+        // A call without translation, and another language for another recording.
+        let call = try d.controller.start()
+        d.controller.stop(call.id)
+        d.recorders.last!.finish()
+        #expect(!d.controller.isBusy)
+        try d.controller.translate(second, to: "ru")
+        try await d.wait("second") { (try? shown(d, second))?.left == 0 }
+        d.translating.languages.withLock { _ = $0.insert("de") }
+        d.pass(70)
+        try await d.wait("first") { (try? shown(d, first))?.left == 0 }
+    }
+
+    @Test func aLateChoiceFromTheLivePageChangesNothing() async throws {
+        let d = try Desk(), id = try await transcribed(d, [line(1, "First of all.", 0)])
+        try d.controller.translate(id, to: "ru")
+        #expect(throws: (any Error).self) { try d.controller.translate(id, to: "", isLive: true) }
+        #expect(try d.store.translationChoice(id)?.current == "ru")
+        let next = try d.controller.start().id
+        d.controller.stop(next)
+        #expect(throws: (any Error).self) { try d.controller.translate(next, to: "") }  // its sound is still being saved
+        d.recorders.last!.finish()
+        try d.controller.translate(next, to: "")
+    }
+
+    /// Thousands of the same sentence are one translation, and no deep chain of calls.
+    @Test func theSameWordsAreTranslatedOnce() async throws {
+        let d = try Desk(), id = try await transcribed(d, (1...20_000).map { line($0, "Yes, that is right.", Double($0)) })
+        try d.controller.translate(id, to: "ru")
+        try await d.wait("complete") { (try? d.store.translationChoice(id))??.complete == 1 }
+        #expect(asked(d).count == 1)
+    }
+
     @Test func whatHangsIsGivenUpAndADeletedRecordingStaysDeleted() async throws {
         let d = try Desk(), id = try await transcribed(d, [line(1, "First of all.", 0), line(2, "Second of all.", 2)])
         let t: Translations = d.controller.translations

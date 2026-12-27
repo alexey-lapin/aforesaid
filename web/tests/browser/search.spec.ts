@@ -9,7 +9,7 @@ test('finds sentences, shows the words, and leads to the moment and back', async
   await page.keyboard.press('Meta+k')
   await expect(page.getByLabel('Search what was said')).toBeFocused()
   await page.keyboard.type('releases')
-  await expect(page).toHaveURL(/\/search\?q=releases$/)
+  await expect(page).toHaveURL(/\/search$/) // the words stay out of the browser's history
   await expect(page.locator('mark')).toHaveText(['release', 'release'])
   expect(app.sent).toEqual({ text: 'releases', limit: 50 })
   await page.getByLabel('Said by').click()

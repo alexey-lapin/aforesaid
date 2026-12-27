@@ -231,12 +231,12 @@ public struct HTTPRequest: Equatable, Sendable {
 
     public enum Parsed: Equatable, Sendable { case incomplete, invalid, request(HTTPRequest) }
 
-    /// Of what comes before the body.
     public static let limit = 64 * 1024
     /// Enough for the voices of a thousand people.
-    public static let bodyLimit = 16 * 1024 * 1024
+    public static let largeLimit = 16 * 1024 * 1024
 
-    public static func parse(_ data: Data) -> Parsed {
+    /// `mayBeLarge` is asked before a large body is waited for. The request has no body yet then.
+    public static func parse(_ data: Data, mayBeLarge: (HTTPRequest) -> Bool = { _ in false }) -> Parsed {
         guard let end = data.range(of: Data("\r\n\r\n".utf8)) else { return data.count > limit ? .invalid : .incomplete }
         guard data.distance(from: data.startIndex, to: end.lowerBound) <= limit else { return .invalid }
         guard let head = String(data: data[data.startIndex..<end.lowerBound], encoding: .utf8) else { return .invalid }
@@ -250,11 +250,15 @@ public struct HTTPRequest: Equatable, Sendable {
             guard headers[name] == nil else { return .invalid }  // a repeated Host or length is never legitimate here
             headers[name] = line[line.index(after: colon)...].trimmingCharacters(in: .whitespaces)
         }
-        guard headers["transfer-encoding"] == nil, let length = Int(headers["content-length"] ?? "0"), (0...bodyLimit).contains(length)
+        guard headers["transfer-encoding"] == nil, let length = Int(headers["content-length"] ?? "0"), (0...largeLimit).contains(length)
         else { return .invalid }
+        let request = HTTPRequest(method: String(first[0]), path: String(first[1]), headers: headers, body: Data())
+        guard length <= limit || mayBeLarge(request) else { return .invalid }
         let body = data[end.upperBound...]
         guard body.count >= length else { return .incomplete }
-        return .request(HTTPRequest(method: String(first[0]), path: String(first[1]), headers: headers, body: Data(body.prefix(length))))
+        var whole = request
+        whole.body = Data(body.prefix(length))
+        return .request(whole)
     }
 
     /// Any website can send requests to 127.0.0.1, or give that address a name of its own. Neither may get an answer.

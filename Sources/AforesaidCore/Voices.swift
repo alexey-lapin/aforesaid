@@ -170,7 +170,8 @@ extension Store {
                 known = ((try? knownVoices(model: voices.model, without: id)) ?? [:]).mapValues { $0.map(\.voice.vector) }
                 // What was heard on this Mac comes first.
                 for person in people.values {
-                    let imported = (person.voices ?? []).filter { $0.model == voices.model }.map(\.vector)
+                    let imported = (person.voices ?? []).filter { $0.model == voices.model && $0.vector.count == voice.vector.count }
+                        .map(\.vector)
                     if !imported.isEmpty {
                         known![person.id] = Array((known![person.id, default: []] + imported).prefix(VoiceMatch.perPerson))
                     }
@@ -182,7 +183,7 @@ extension Store {
     }
 
     /// Voices from times in which somebody spoke who was forgotten. What cannot be read could be theirs, so it goes too.
-    func removeForgottenVoices(_ id: String) throws {
+    public func removeForgottenVoices(_ id: String) throws {
         let forgotten = try forgottenSpeech(id), folder = folder(id).appendingPathComponent("voices")
         guard !forgotten.isEmpty, FileManager.default.fileExists(atPath: folder.path) else { return }
         for file in try FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil) {

@@ -1,20 +1,23 @@
 <script setup lang="ts">
 import { refDebounced } from '@vueuse/core'
-import { computed, shallowRef, useTemplateRef, watch } from 'vue'
+import { storeToRefs } from 'pinia'
+import { shallowRef, useTemplateRef, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import { useSearchStore } from '../stores/search'
 
-/** The address holds what is looked for, so that going back from a recording leads to the same results. */
 const route = useRoute()
 const router = useRouter()
-const asked = computed(() => (route.name === 'search' && typeof route.query.q === 'string' ? route.query.q : ''))
+const search = useSearchStore()
+const { text: asked } = storeToRefs(search)
 const text = shallowRef('')
 const settled = refDebounced(text, 250)
 
 watch(settled, (value) => {
-  const q = value.trim()
-  if (q === asked.value) return
-  if (q) void (route.name === 'search' ? router.replace : router.push)({ name: 'search', query: { ...(route.name === 'search' ? route.query : {}), q } })
-  else if (route.name === 'search') void router.push('/recordings')
+  const wanted = value.trim()
+  if (wanted === asked.value) return
+  if (route.name !== 'search') void router.push({ name: 'search', state: { text: wanted } })
+  else if (wanted) search.change({ text: wanted })
+  else void router.push('/recordings')
 })
 // Also after going back, or on to a recording.
 watch(asked, (now) => {

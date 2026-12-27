@@ -22,9 +22,10 @@ A sentence is found if it has all the words, each in either way. The exact text 
 - macOS does not know words like "деплой". Their last letter is left out when looking for parts, which finds "задеплоили".
 - **The index can be deleted at any time** and is made again from the recordings, also when it is damaged or of another version
   (`aforesaid search --rebuild`). Names are not in it. They are looked up for each result, so a renamed person needs no new index.
-- A deleted recording leaves it at once. SQLite then overwrites the text in the file, and a test looks for the words in the bytes.
+- A deleted recording leaves it before the app says that it is deleted. SQLite then overwrites the text in the file, and a test looks for the words in the bytes.
 - New texts are added in quiet moments, never while something is being recorded. A search during a call finds what was known before it.
-- What is searched for goes into the body of a request, never into an address or a log.
+- What is searched for goes into the body of a request, never into an address or a log. The page keeps it in
+  the history of its tab, not in the browser's.
 
 Measured on an M4 Pro with 300 made-up recordings of an hour, 270,000 sentences: 10 seconds to build, 178 MB, and 0.03 to 0.14 seconds for a
 search with the command.

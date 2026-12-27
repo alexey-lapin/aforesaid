@@ -25,19 +25,24 @@ final class Translations {
     /// What was translated for the recordings at hand.
     private var known: [String: [Translated.Key: String]] = [:]
     private var choices: [String: TranslationChoice] = [:]
-    private var failures: [Translated.Key: Int] = [:]
+    private struct Sentence: Hashable {
+        var recording: String
+        var key: Translated.Key
+    }
+    private var failures: [Sentence: Int] = [:]
     /// Pairs like "en>ru" that macOS has no language for. Asked again when the user changes something.
     private var unavailable: Set<String> = []
     /// After several failures in a row, something is wrong with more than one sentence.
     private var failedInRow = 0, restUntil = -Double.infinity
-    private var askedAgainAt = 0.0
+    private var askedAgainAt = 0.0, isAsking = false
+    private var isRunning = false
     /// Live text that is over, but not yet translated to its end.
     private var ended: Set<String> = []
     private let disk = DispatchQueue(label: "aforesaid.translations", qos: .utility)
     /// A live sentence got its translation.
     var onLive: (_ recording: String, _ line: Int, _ original: String, LineTranslation) -> Void = { _, _, _, _ in }
-    /// All of a transcript is translated, so its copy for reading can be written.
-    var onComplete: (_ recording: String) -> Void = { _ in }
+    /// Nothing more comes for a transcript right now, so its copy for reading can be written.
+    var onSettled: (_ recording: String) -> Void = { _ in }
 
     static let patience = 30.0, tries = 2, rest = 60.0
     static let missingLanguage =
@@ -60,7 +65,6 @@ final class Translations {
     // MARK: What is wanted
 
     func begin(_ id: String, to language: String?) {
-        startAfresh()
         guard let language else { return }
         let choice = TranslationChoice(to: language)
         choices[id] = choice
@@ -69,7 +73,7 @@ final class Translations {
 
     /// `at` is how far a recording is that still runs. Later sentences follow. A finished recording is translated as a whole.
     func choose(_ language: String?, for id: String, at time: Double?) throws {
-        startAfresh()
+        try startAfresh(id)
         var choice = try choices[id] ?? store.translationChoice(id) ?? TranslationChoice(to: nil)
         if let time { choice.change(to: language, from: time) } else { choice = TranslationChoice(to: language) }
         try store.save(choice, for: id)
@@ -83,11 +87,14 @@ final class Translations {
         run()
     }
 
-    private func startAfresh() {
-        unavailable = []
-        failures = [:]
+    /// The user wants something, so whatever failed is tried again.
+    private func startAfresh(_ id: String) throws {
+        failures = failures.filter { $0.key.recording != id }
         failedInRow = 0
         restUntil = -Double.infinity
+        guard !unavailable.isEmpty else { return }
+        unavailable = []
+        try recover()  // others wait for these languages too
     }
 
     /// Something was said, or is still being said.
@@ -139,8 +146,8 @@ final class Translations {
     }
 
     func problem(for id: String, _ all: RecordingTranslations) -> String? {
-        guard let to = all.to, all.left > 0 else { return nil }
-        if unavailable.contains(where: { $0.hasSuffix(">" + to) }) { return Self.missingLanguage }
+        guard all.left > 0 else { return nil }
+        if unavailable.contains(where: { pair in all.to.map { pair.hasSuffix(">" + $0) } ?? true }) { return Self.missingLanguage }
         return isWorking(on: id) ? nil : "Some sentences could not be translated."
     }
 
@@ -149,23 +156,26 @@ final class Translations {
     private func work(_ line: Transcript.Line, _ choice: TranslationChoice, _ id: String, isLive: Bool) -> Work? {
         guard let to = choice.target(at: line.start), let from = Translating.source(of: line, to: to),
             !unavailable.contains(from + ">" + to),
-            failures[.init(line.text, to: to), default: 0] < Self.tries
+            failures[.init(recording: id, key: .init(line.text, to: to)), default: 0] < Self.tries
         else { return nil }
         return Work(recording: id, line: line.id, key: .init(line.text, to: to), from: from, isLive: isLive)
     }
 
     func run() {
-        guard running == nil, mac.clock() >= restUntil else { return }
-        if let next = spoken.first {
-            spoken.removeFirst()
-            return start(next)
+        // What is known already is done at once, and its end calls this again. A loop, because there can be thousands.
+        guard !isRunning else { return }
+        isRunning = true
+        defer { isRunning = false }
+        while running == nil, mac.clock() >= restUntil {
+            if !spoken.isEmpty {
+                start(spoken.removeFirst())
+            } else if mayCatchUp(), !final.isEmpty {
+                start(final.removeFirst())
+            } else {
+                if mayCatchUp() { lookThrough() }
+                return
+            }
         }
-        guard mayCatchUp() else { return }
-        if let next = final.first {
-            final.removeFirst()
-            return start(next)
-        }
-        lookThrough()
     }
 
     /// Compares one text with what is there. On another queue, because these files can be large.
@@ -195,16 +205,18 @@ final class Translations {
         guard let (choice, revision, known, missing) = try? result.get(), let now = try? store.translationChoice(id) else { return }
         guard now.changes == choice.changes else { return queue.append(id) }  // changed while it was read
         self.known[id, default: [:]].merge(known) { a, _ in a }
-        final += missing.compactMap { work($0, choice, id, isLive: false) }
+        let work = missing.compactMap { work($0, choice, id, isLive: false) }
+        final += work
+        // Either all is there, or the rest cannot be had right now.
+        guard work.isEmpty, choices[id] == nil else { return }  // or more can be said
+        self.known[id] = nil
+        guard now.complete != revision else { return }
         if missing.isEmpty {
-            guard choices[id] == nil else { return }  // more can be said
-            self.known[id] = nil
-            guard now.complete != revision else { return }
             var done = now
             done.complete = revision
             attempt(Log.translation, "Noting that a text is translated") { try store.save(done, for: id) }
-            if revision > 0 { onComplete(id) }
         }
+        if revision > 0 { onSettled(id) }
     }
 
     private func start(_ work: Work) {
@@ -248,31 +260,39 @@ final class Translations {
     /// Not tried again at once, which would only go on until there is room on the disk.
     private func wasNotSaved(_ work: Work) {
         known[work.recording]?[work.key] = nil
-        failures[work.key] = Self.tries
+        failures[.init(recording: work.recording, key: work.key)] = Self.tries
     }
 
     private func failed(_ work: Work, _ languageIsThere: Bool) {
         if languageIsThere {
-            failures[work.key, default: 0] += 1
+            let sentence = Sentence(recording: work.recording, key: work.key)
+            failures[sentence, default: 0] += 1
             failedInRow += 1
             if failedInRow >= 3 { restUntil = mac.clock() + Self.rest }
             Log.translation.error("A sentence was not translated")
-            if failures[work.key]! < Self.tries { if work.isLive { spoken.append(work) } else { final.append(work) } }
+            if failures[sentence]! < Self.tries { if work.isLive { spoken.append(work) } else { final.append(work) } }
         } else {
             let pair = work.from + ">" + work.key.to
             Log.translation.error("A language is missing")
             unavailable.insert(pair)
-            spoken.removeAll { $0.from + ">" + $0.key.to == pair }
-            final.removeAll { $0.from + ">" + $0.key.to == pair }
+            func isGone(_ w: Work) -> Bool { w.from + ">" + w.key.to == pair }
+            let others = Set((spoken + final).filter(isGone).map(\.recording)).subtracting([work.recording])
+            spoken.removeAll(where: isGone)
+            final.removeAll(where: isGone)
+            others.forEach(settle)
         }
         next(work.recording)
     }
 
     private func next(_ id: String) {
+        settle(id)
+        run()
+    }
+
+    private func settle(_ id: String) {
         if ended.contains(id) { spokenEnd(id) }
         // Everything that was found missing has been tried. Looking again tells whether it is complete.
         if choices[id] == nil, !final.contains(where: { $0.recording == id }), !queue.contains(id) { queue.append(id) }
-        run()
     }
 
     /// Once a second.
@@ -283,18 +303,21 @@ final class Translations {
             drop()
             failed(work, true)
         }
-        if !unavailable.isEmpty, mac.clock() - askedAgainAt > Self.rest { askAgain() }
+        if !unavailable.isEmpty, !isAsking, mac.clock() - askedAgainAt > Self.rest { askAgain() }
         run()
     }
 
     /// The user may have downloaded the language in the meantime.
     private func askAgain() {
         askedAgainAt = mac.clock()
+        isAsking = true
         Task { [mac, pairs = unavailable, weak self] in
+            defer { self?.isAsking = false }
             for pair in pairs {
                 let languages = pair.split(separator: ">").map(String.init)
                 guard await mac.canTranslate(languages[0], languages[1]), let self, unavailable.remove(pair) != nil else { continue }
                 attempt(Log.translation, "Looking for texts to translate") { try self.recover() }
+                store.changed()  // so that a page looks again
                 run()
             }
         }

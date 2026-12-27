@@ -102,7 +102,10 @@ final class Server {
     }
 
     private func received(_ c: NWConnection, _ all: Data, over: Bool, _ request: Request) {
-        switch HTTPRequest.parse(all) {
+        let parsed = HTTPRequest.parse(all) { [self] in
+            $0.path == "/v1/people/import" && $0.isLocal(port: port) && access.key(of: $0, at: PageAccess.now) != nil
+        }
+        switch parsed {
         case .incomplete: if over { c.cancel() } else { receive(c, all, request) }
         case .invalid: send(c, 400, APIError("Bad request"))
         case .request(let r):
