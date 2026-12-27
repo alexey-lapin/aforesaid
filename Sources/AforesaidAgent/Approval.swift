@@ -14,7 +14,8 @@ final class Approval {
 
     func ask(_ command: String, _ done: @escaping @MainActor (Result<Void, any Error>) -> Void) throws {
         guard SummaryChange(command: command).isReadable else {
-            throw APIError("Write it on one line, without invisible characters. The terminal takes any: aforesaid config --summary-command")
+            throw APIError(
+                "This command has characters that cannot be shown reliably. Set it in the terminal: aforesaid config --summary-command")
         }
         guard !isAsking else { throw APIError("Aforesaid is still asking about another command. Answer that first.") }
         isAsking = true

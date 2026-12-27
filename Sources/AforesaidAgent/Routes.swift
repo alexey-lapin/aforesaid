@@ -71,6 +71,9 @@ extension Server {
             case ("GET", ["v1", "settings"]): send(c, 200, controller.preferences)
             case ("POST", ["v1", "settings"]):
                 let change = try JSON.decoder.decode(PreferencesRequest.self, from: r.body)
+                if let summary = change.summary, summary.command != nil || summary.automatic != nil {
+                    try sawCommand(summary.commandBefore, key)
+                }
                 // Whoever can set it can run programs. A flaw in the page must not be enough for that, so the app itself asks the user.
                 if let command = change.summary?.command, !command.isEmpty, key != access.secret {
                     let before = controller.settings.summary.command ?? ""
@@ -166,6 +169,7 @@ extension Server {
             if let text = request.text {
                 try controller.summaries.keep(text, for: id)
             } else {
+                try sawCommand(request.command, key)
                 try controller.settings.summary.check(seen: request.command)
                 try controller.summaries.add(id)
             }
@@ -259,6 +263,11 @@ extension Server {
         Task {
             do { send(c, 200, try await work()) } catch { send(c, 409, APIError(error.localizedDescription)) }
         }
+    }
+
+    /// A page always says which command it showed. One that does not is older than this app. The terminal shows none, so it may leave it out.
+    private func sawCommand(_ command: String?, _ key: String) throws {
+        guard command != nil || key == access.secret else { throw APIError("This page is out of date. Reload it, then try again.") }
     }
 
     private func recording(_ r: HTTPRequest) throws -> String { try JSON.decoder.decode(RecordingRequest.self, from: r.body).id }

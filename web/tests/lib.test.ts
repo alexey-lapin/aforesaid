@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Line, Recording } from '../src/api/types'
-import { keepingLabel, oldEnough, planText } from '../src/lib/keeping'
+import { keepingLabel, losing, planText } from '../src/lib/keeping'
 import { size } from '../src/lib/size'
 import { clock, day, duration, timeOfDay } from '../src/lib/time'
 import { speakerName, suggestedName } from '../src/lib/people'
@@ -46,18 +46,24 @@ describe('names and colours', () => {
 describe('keeping sound', () => {
   const now = Date.parse('2026-03-31T00:00:00Z')
   const recording = (more: Partial<Recording>) => ({ endedAt: '2026-03-01T00:00:00Z', ...more }) as Recording
-  const count = (r: Partial<Recording>, originals: number, merged: number) =>
-    [oldEnough([recording(r)], 'originals', { originals, merged }, now), oldEnough([recording(r)], 'merged', { originals, merged }, now)]
+  const forGood = { originals: 0, merged: 0 }
+  const count = (r: Partial<Recording>, originals: number, merged: number) => losing([recording(r)], forGood, { originals, merged }, now)
   it('counts only sound that is old and still there', () => {
-    expect(count({}, 7, 30)).toEqual([1, 1])
-    expect(count({}, 7, 31)).toEqual([1, 0])
-    expect(count({ audioDeletedAt: '2026-03-20T00:00:00Z' }, 7, 7)).toEqual([0, 0])
-    expect(count({ endedAt: undefined }, 7, 7)).toEqual([0, 0])
+    expect(count({}, 7, 30)).toBe(1)
+    expect(count({}, 31, 7)).toBe(0)
+    expect(count({ audioDeletedAt: '2026-03-20T00:00:00Z' }, 7, 7)).toBe(0)
+    expect(count({ endedAt: undefined }, 7, 7)).toBe(0)
   })
   it('knows that the merged sound never goes before the originals', () => {
-    expect(count({ keepOriginals: true }, 7, 7)).toEqual([0, 0])
-    expect(count({}, 0, 7)).toEqual([0, 0])
-    expect(count({ originalsDeletedAt: '2026-03-09T00:00:00Z' }, 0, 7)).toEqual([0, 1])
+    expect(count({ keepOriginals: true }, 7, 7)).toBe(0)
+    expect(count({}, 0, 7)).toBe(0)
+    expect(count({ originalsDeletedAt: '2026-03-09T00:00:00Z' }, 0, 7)).toBe(1)
+  })
+  it('counts each recording once, and only what the change adds', () => {
+    const all = [recording({ endedAt: '2026-03-11T00:00:00Z' }), recording({ endedAt: '2026-01-01T00:00:00Z', originalsDeletedAt: '2026-02-01T00:00:00Z' })]
+    expect(losing(all, { originals: 30, merged: 45 }, { originals: 15, merged: 45 }, now)).toBe(1) // the other is old enough already
+    expect(losing(all, { originals: 30, merged: 0 }, { originals: 15, merged: 45 }, now)).toBe(2)
+    expect(losing([recording({})], forGood, { originals: 7, merged: 7 }, now)).toBe(1)
   })
   it('is said in words', () => {
     expect([0, 1, 30, 365].map(keepingLabel)).toEqual(['For good', '1 day', '30 days', '1 year'])

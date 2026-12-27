@@ -129,26 +129,26 @@ extension PageAccessTests {
             try await s.ask("POST", "/v1/settings", key: key, body: "{\"summary\":\(summary)}").0.statusCode
         }
         func command() -> String? { s.desk.controller.settings.summary.command }
-        async let refused = send(#"{"command":"evil"}"#, key)
+        async let refused = send(#"{"command":"evil","commandBefore":""}"#, key)
         try await s.desk.wait("the question") { s.desk.questions.count == 1 }
         #expect(command() == nil && s.desk.questions[0].command == "evil")
-        #expect(try await send(#"{"command":"second"}"#, key) == 409)  // one question at a time
+        #expect(try await send(#"{"command":"second","commandBefore":""}"#, key) == 409)  // one question at a time
         s.desk.questions[0].answer(false)
         #expect(try await refused == 409 && command() == nil)
 
         // What was not shown in the question does not slip through with it.
-        async let allowed = send(#"{"command":"good","automatic":true}"#, key)
+        async let allowed = send(#"{"command":"good","automatic":true,"commandBefore":""}"#, key)
         try await s.desk.wait("the question") { s.desk.questions.count == 2 }
         s.desk.questions[1].answer(true)
         #expect(try await allowed == 200 && command() == "good" && !s.desk.controller.settings.summary.automatic)
-        #expect(try await send(#"{"command":"a\nb"}"#, key) == 409 && s.desk.questions.count == 2)
+        #expect(try await send(#"{"command":"a\nb","commandBefore":"good"}"#, key) == 409 && s.desk.questions.count == 2)
 
-        #expect(try await send(#"{"command":""}"#, key) == 200 && command() == nil)
+        #expect(try await send(#"{"command":"","commandBefore":"good"}"#, key) == 200 && command() == nil)
         #expect(try await send(#"{"command":"typed"}"#, s.server.access.secret) == 200 && command() == "typed")
         #expect(s.desk.questions.count == 2)
 
         // The question was about replacing another command than the one there is now.
-        async let late = send(#"{"command":"late"}"#, key)
+        async let late = send(#"{"command":"late","commandBefore":"typed"}"#, key)
         try await s.desk.wait("the question") { s.desk.questions.count == 3 }
         #expect(try await send(#"{"command":"newer"}"#, s.server.access.secret) == 200)
         s.desk.questions[2].answer(true)
@@ -158,6 +158,10 @@ extension PageAccessTests {
         let id = try s.desk.record()
         let (_, refusal) = try await s.ask("POST", "/v1/recordings/\(id)/summary", key: key, body: #"{"command":"typed"}"#)
         #expect(String(decoding: refusal, as: UTF8.self).contains("changed meanwhile"))
+        // One from before the app was updated says nothing about it.
+        #expect(try await s.ask("POST", "/v1/recordings/\(id)/summary", key: key).0.statusCode == 409)
+        for silent in [#"{"automatic":true}"#, #"{"command":""}"#, #"{"command":"x"}"#] { #expect(try await send(silent, key) == 409) }
+        #expect(command() == "newer" && !s.desk.controller.settings.summary.automatic && s.desk.questions.count == 3)
     }
 
     @Test func onlyThePagesOwnFilesAreServed() async throws {

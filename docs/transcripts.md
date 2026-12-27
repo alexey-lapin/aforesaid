@@ -138,16 +138,17 @@ name: Claude Code, Codex and OpenCode are only examples to copy (`SummaryExample
   disabled it answered that it had no tool to read the file, and so did Claude Code. OpenCode: see below. If an
   update of Codex drops one of these names, expect it to refuse to start. Repeat the trial after changing the arguments.
 - **OpenCode 2** was tried on 27 December 2026 (2.6.6) against a fake model on this computer that logs the tools it is offered and then asks to
-  read a file. Without settings: 12 tools, and it got the file. With the example: none, and the file was refused. The `policies` are needed
+  read a file. Without the example: 12 tools, and it got the file. With the example: none, and the file was refused. The `policies` are needed
   too, because the denying agent alone still started an MCP server and a plugin. The old `permission` of version 1 was converted and also
   offered none; `share` is gone. `OPENCODE_CONFIG_CONTENT` and `OPENCODE_CONFIG_PROJECT_DISABLE` are read by the program but were not in the
   documentation, so check them again after an update. OpenCode keeps the session, transcript included, in its own database.
+  It still reads the user's global `AGENTS.md` and instructions from the global settings, and sends them along; `CLAUDE.md` is left out.
 - A text only goes to the command that was set when the summary was asked for. If another one is chosen before it begins, or automatic
   summaries are switched off, it stops and says so.
 - A program that ends before it has read everything gives no summary. What it leaves running is ended with it.
 - A command from the page is only kept after the app has shown it in a window of its own and the user allowed it (`Approval`). Otherwise a
-  flaw in the page, or an extension that reads it, could run any program. Commands with line breaks or invisible characters are refused
-  there. The terminal sets a command without a question. A new command is never automatic at first.
+  flaw in the page, or an extension that reads it, could run any program. Only ASCII and Latin, Greek or Cyrillic letters are
+  accepted there, because others can be invisible or shown in another order. The terminal sets a command without a question. A new command is never automatic at first.
 - The page sends along which command it showed. If another one is set by then, the app refuses instead of sending the text there.
 - With "after every transcript" it waits until no call is being recorded, and never replaces a summary that is there.
 - A summary keeps the names it was written with, also after a person is renamed or forgotten.

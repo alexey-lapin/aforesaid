@@ -5,15 +5,19 @@ const DAY = 86_400_000
 
 export type Sound = 'originals' | 'merged'
 
-/** How many recordings are old enough to lose this sound with these periods. Only by age: the app also looks at the transcript. */
-export function oldEnough(recordings: Recording[], sound: Sound, keeping: Keeping, now = Date.now()): number {
-  return recordings.filter((r) => {
-    if (!r.endedAt || r.audioDeletedAt) return false
-    const age = now - Date.parse(r.endedAt)
-    const originalsGo = !r.keepOriginals && keeping.originals > 0 && age >= keeping.originals * DAY
-    if (sound === 'originals') return !r.originalsDeletedAt && originalsGo
-    return !r.keepMerged && keeping.merged > 0 && age >= keeping.merged * DAY && (Boolean(r.originalsDeletedAt) || originalsGo)
-  }).length
+/** Whether this recording is old enough to lose this sound with these periods. Only by age: the app also looks at the transcript. */
+function isOldEnough(r: Recording, sound: Sound, keeping: Keeping, now: number): boolean {
+  if (!r.endedAt || r.audioDeletedAt) return false
+  const age = now - Date.parse(r.endedAt)
+  const originalsGo = !r.keepOriginals && keeping.originals > 0 && age >= keeping.originals * DAY
+  if (sound === 'originals') return !r.originalsDeletedAt && originalsGo
+  return !r.keepMerged && keeping.merged > 0 && age >= keeping.merged * DAY && (Boolean(r.originalsDeletedAt) || originalsGo)
+}
+/** How many recordings could lose some sound that they keep now, if the periods are changed. A shorter time for the originals can also let
+ *  the merged sound go, because that never goes first. */
+export function losing(recordings: Recording[], before: Keeping, after: Keeping, now: number): number {
+  return recordings.filter((r) =>
+    (['originals', 'merged'] as const).some((s) => isOldEnough(r, s, after, now) && !isOldEnough(r, s, before, now))).length
 }
 
 /** The most days that the app takes. */

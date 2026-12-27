@@ -76,7 +76,10 @@ import Testing
 
     @Test func aCommandToApproveHidesNothing() {
         #expect(SummaryChange(command: "llm -m 'мой файл'").isReadable)
-        for hidden in ["a\nb", "a\u{202E}b", "a\u{200B}b", "a\tb", "a\u{00A0}b", "a\u{3164}b", "a\u{2800}b", "a\u{2002}b"] {
+        for hidden in [
+            "a\nb", "a\u{202E}b", "a\u{200B}b", "a\tb", "a\u{00A0}b", "a\u{3164}b", "a\u{2800}b", "a\u{2002}b", "a \u{5D0}\u{5D1} \u{5D2}",
+            "a\u{34F}b"
+        ] {
             #expect(!SummaryChange(command: hidden).isReadable)
         }
     }
@@ -105,7 +108,7 @@ import Testing
         }
         let config = try JSONDecoder().decode(Config.self, from: Data(try #require(open.first).utf8))
         #expect(config.agents["aforesaid"]?.permissions == [.init(action: "*", resource: "*", effect: "deny")])
-        #expect(config.policies.map(\.action) == ["tool.use", "mcp.use", "plugin.use"])
+        #expect(config.policies.map(\.action) == ["tool.use", "mcp.use", "plugin.use", "skill.use", "websearch.use"])
         #expect(config.policies.allSatisfy { $0.resource == "*" && $0.effect == "deny" })
         #expect(open.contains("<--agent>") && open.contains("<aforesaid>") && open.contains("<--standalone>") && !open.contains("<--auto>"))
     }

@@ -1,23 +1,32 @@
 <script setup lang="ts">
-import { computed, shallowRef, watchEffect } from 'vue'
+import { computed, watchEffect } from 'vue'
 import { useDraftsStore } from '../stores/drafts'
 
-/** A longer text that only counts once it is saved. `save` says whether that worked; otherwise the draft stays. */
-const { id, text, save, oneLine } = defineProps<{ id: string; label: string; help?: string; text: string; save: (text: string) => Promise<boolean>; oneLine?: boolean; placeholder?: string }>()
+/** A longer text that only counts once it is saved. `save` says whether that worked; otherwise the draft stays. It also gets what the
+ *  reader knows to be replaced. */
+const { id, text, save, oneLine } = defineProps<{ id: string; label: string; help?: string; text: string; save: (text: string, over: string) => Promise<boolean>; oneLine?: boolean; placeholder?: string }>()
 
-const drafts = useDraftsStore()
+const store = useDraftsStore()
 /** Nothing while it is the same as the saved text, so that a change made elsewhere shows. */
-const draft = computed({ get: () => drafts.texts[id], set: (value) => { drafts.texts[id] = value } })
-const saving = shallowRef(false)
+const draft = computed({
+  get: () => store.drafts[id]?.text,
+  set: (value) => { store.drafts[id] = value === undefined ? undefined : { text: value, over: store.drafts[id]?.over ?? text } }
+})
+const saving = computed(() => store.saving[id] === true)
 const isChanged = computed(() => draft.value !== undefined)
 watchEffect(() => { if (draft.value === text) draft.value = undefined })
+/** Somebody else saved another text since the reader began. */
+const isConflict = computed(() => !saving.value && store.drafts[id] !== undefined && store.drafts[id].over !== text)
+function goOn() {
+  if (draft.value !== undefined) store.drafts[id] = { text: draft.value, over: text }
+}
 
 async function keep() {
-  const wanted = draft.value
-  if (wanted === undefined || saving.value) return
-  saving.value = true
-  if (await save(wanted.trim()) && draft.value === wanted) draft.value = undefined
-  saving.value = false
+  const wanted = store.drafts[id]
+  if (!wanted || saving.value || isConflict.value) return
+  store.saving[id] = true
+  if (await save(wanted.text.trim(), wanted.over) && draft.value === wanted.text) draft.value = undefined
+  store.saving[id] = false
 }
 function enter(event: KeyboardEvent) {
   if (!oneLine || event.isComposing) return
@@ -38,7 +47,12 @@ function enter(event: KeyboardEvent) {
       :aria-describedby="help && `${id}-help`" class="w-full" :ui="{ base: oneLine ? 'font-mono text-xs/5 wrap-anywhere' : '' }"
       @update:model-value="draft = oneLine ? String($event).replace(/\s*\n\s*/g, ' ') : String($event)" @keydown.enter="enter"
     />
-    <div v-if="isChanged" class="flex items-center justify-end gap-2">
+    <UAlert
+      v-if="isConflict" color="warning" variant="subtle" title="This was changed elsewhere since you began." :ui="{ description: 'wrap-anywhere whitespace-pre-wrap' }"
+      :description="text ? `Now it is: ${text}` : 'Now it is empty.'"
+      :actions="[{ label: 'Take the new one', color: 'neutral', variant: 'outline', onClick: () => { draft = undefined } }, { label: 'Go on with mine', color: 'neutral', variant: 'ghost', onClick: goOn }]"
+    />
+    <div v-else-if="isChanged" class="flex items-center justify-end gap-2">
       <p class="mr-auto text-sm text-muted" role="status"><slot name="note" :saving="saving" /></p>
       <UButton label="Cancel" color="neutral" variant="ghost" :disabled="saving" @click="draft = undefined" />
       <UButton label="Save" :loading="saving" @click="keep" />

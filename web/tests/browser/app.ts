@@ -47,6 +47,8 @@ export class FakeApp {
   summary: Summary | null = null
   /** What the user answers when the app asks about a new command. */
   approves = true
+  /** Until the user has answered. */
+  answered: Promise<void> = Promise.resolve()
   live: LiveSegment[] = []
   speakers: RecordingSpeakers = { revision: 1, live: {}, transcript: { s2: { person: 'ann', name: 'Ann', source: 'suggested' } } }
   translations: RecordingTranslations = { revision: 1, live: {}, transcript: {}, left: 0, isWorking: false }
@@ -110,6 +112,11 @@ export class FakeApp {
     text[speaker] = { person: person ?? name!, name: name ?? this.people.find((p) => p.id === person)!.name, source: 'confirmed' }
   }
 
+  private async set(change: Partial<Preferences>) {
+    if (change.summary?.command) await this.answered
+    this.preferences = { ...this.preferences, ...change, summary: { ...this.preferences.summary, ...change.summary } }
+  }
+
   private answer(what: string, json: (status: number, value: unknown) => Promise<void>) {
     switch (what) {
       case 'GET recordings/long/live':
@@ -118,8 +125,7 @@ export class FakeApp {
       case 'GET settings': return json(200, this.preferences)
       case 'POST settings':
         if ((this.sent as Partial<Preferences>).summary?.command && !this.approves) return json(409, { error: 'The command was not changed.' })
-        this.preferences = { ...this.preferences, ...(this.sent as Partial<Preferences>), summary: { ...this.preferences.summary, ...(this.sent as Partial<Preferences>).summary } }
-        return json(200, this.preferences)
+        return this.set(this.sent as Partial<Preferences>).then(() => json(200, this.preferences))
       case 'GET storage': return json(200, {
         models: [
           { name: 'GigaAM v4', purpose: 'Speech to text', state: 'installed', bytes: 486273806, fullBytes: 486273806 },

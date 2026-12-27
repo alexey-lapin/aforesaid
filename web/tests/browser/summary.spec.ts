@@ -72,3 +72,37 @@ test('a failed summary keeps the old one, and the instructions can be changed', 
   await expect.poll(() => app.sent).toEqual({ summary: { instructions: 'Begin with a short summary.' } })
   await page.getByRole('region', { name: 'Summaries' }).screenshot({ path: 'test-results/summaries.png' })
 })
+
+test('a draft never replaces a command that was not on the screen', async ({ page, app }) => {
+  app.preferences.summary = { automatic: false, command: 'first' }
+  await page.goto(`${origin}/settings#code=good`)
+  const command = page.getByLabel('Command', { exact: true }), save = page.getByRole('button', { name: 'Save' })
+  await command.fill('')
+  app.preferences.summary = { automatic: false, command: 'second' }
+  await page.getByRole('link', { name: 'Status' }).click()
+  await page.getByRole('link', { name: 'Settings' }).click()
+  await expect(page.getByText('Now it is: second')).toBeVisible()
+  await expect(save).toBeHidden()
+  await command.press('Enter')
+  expect(app.sent).toBeUndefined()
+  await page.getByRole('button', { name: 'Go on with mine' }).click()
+  await save.click()
+  await expect.poll(() => app.sent).toEqual({ summary: { command: '', commandBefore: 'second' } })
+})
+
+test('a command that waits for an answer cannot be edited, also after looking at another page', async ({ page, app }) => {
+  let answer = () => {}
+  app.answered = new Promise((done) => { answer = done })
+  await page.goto(`${origin}/settings#code=good`)
+  const command = page.getByLabel('Command', { exact: true })
+  await command.fill('mine')
+  await command.press('Enter')
+  await expect(command).toBeDisabled()
+  await page.getByRole('link', { name: 'Status' }).click()
+  await page.getByRole('link', { name: 'Settings' }).click()
+  await expect(command).toBeDisabled()
+  await expect(command).toHaveValue('mine')
+  answer()
+  await expect(command).toBeEnabled()
+  await expect(page.getByRole('switch', { name: 'After every transcript' })).toBeEnabled()
+})

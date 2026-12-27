@@ -1,7 +1,8 @@
 <script setup lang="ts">
+import { useIntervalFn, useNow } from '@vueuse/core'
 import { computed, shallowRef, useId, watch } from 'vue'
 import type { Keeping } from '../api/types'
-import { isPeriod, keepingLabel, LONGEST, oldEnough, type Sound } from '../lib/keeping'
+import { isPeriod, keepingLabel, LONGEST, losing, type Sound } from '../lib/keeping'
 import { useRecordings } from '../queries/recordings'
 import SettingRow from './SettingRow.vue'
 
@@ -26,11 +27,13 @@ const deletes = computed(() => isValid.value && isShorter(wanted.value!))
 const open = computed({ get: () => asking.value !== undefined, set: (now) => { if (!now) asking.value = undefined } })
 // Changed elsewhere meanwhile. The question was about something that is no longer so.
 watch(() => [keeping.originals, keeping.merged].join(), () => (asking.value = undefined))
-const losing = computed(() => {
+/** The dialog can stay open while a recording gets old enough. */
+const now = useNow({ scheduler: (tick) => useIntervalFn(tick, 1000) })
+const effect = computed(() => {
   if (!recordings.value || !deletes.value) return ''
-  // A shorter time for the originals can also let the merged sound go, because that never goes first.
-  const count = Math.max(...(['originals', 'merged'] as const).map((s) => oldEnough(recordings.value!, s, withWanted(wanted.value!))))
-  return count === 0 ? 'No recording is that old now. ' : `Now ${count === 1 ? '1 recording is' : `${count} recordings are`} that old. `
+  const count = losing(recordings.value, keeping, withWanted(wanted.value!), now.value.getTime())
+  if (count === 0) return 'No recording loses sound by this right now. '
+  return `This affects ${count === 1 ? '1 recording' : `${count} recordings`} right now. `
 })
 
 function choose(value: number) {
@@ -60,7 +63,7 @@ const form = useId()
         <UFormField v-if="asking === 'custom'" label="Days" :error="wanted === undefined || isValid ? undefined : `A whole number from 1 to ${LONGEST}.`">
           <UInput v-model.number="wanted" type="number" inputmode="numeric" min="1" :max="LONGEST" step="1" autofocus class="w-32" />
         </UFormField>
-        <p v-if="deletes" role="status">Older sound is then deleted for good, after about a day in which you can still change this. {{ losing }}Transcripts stay.</p>
+        <p v-if="deletes" role="status">Older sound is then deleted for good, after about a day in which you can still change this. {{ effect }}Transcripts stay.</p>
       </form>
     </template>
     <template #footer>

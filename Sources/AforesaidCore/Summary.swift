@@ -112,12 +112,15 @@ public struct SummaryChange: Codable, Equatable, Sendable {
         self.instructions = instructions
     }
 
-    /// Whether a person who reads the command sees all that it does. Other characters can be invisible, look like a space or change the order.
+    /// Whether a person who reads the command sees all that it does. Other characters can be invisible, look like a space, or be shown in
+    /// another order than the shell reads them, as Hebrew and Arabic are. So only Latin, Greek and Cyrillic letters go beyond ASCII.
     public var isReadable: Bool {
         (command ?? "").unicodeScalars.allSatisfy {
-            let p = $0.properties
-            if $0.isASCII { return (0x20...0x7E).contains($0.value) }
-            return (p.isAlphabetic || p.generalCategory == .nonspacingMark) && !p.isDefaultIgnorableCodePoint
+            switch $0.value {
+            case 0x20...0x7E: true
+            case 0xC0...0x24F, 0x300...0x34E, 0x370...0x52F: $0.properties.isAlphabetic || $0.properties.generalCategory == .nonspacingMark
+            default: false
+            }
         }
     }
 }
@@ -161,8 +164,9 @@ public struct SummaryExample: Codable, Equatable, Sendable {
             // Version 2. The agent is offered no tools. The policies can only forbid: they also keep the user's plugins and MCP servers from
             // starting. Without a title of its own, it would send the text a second time to have one made up.
             command: #"OPENCODE_CONFIG_CONTENT='{"agents":{"aforesaid":{"mode":"primary","permissions":[\#(deny("*"))]}},"#
-                + #""policies":[\#(["tool.use", "mcp.use", "plugin.use"].map(deny).joined(separator: ","))]}' "#
-                + "OPENCODE_CONFIG_PROJECT_DISABLE=1 opencode run --standalone --agent aforesaid --title Summary --archived")
+                + #""policies":[\#(["tool.use", "mcp.use", "plugin.use", "skill.use", "websearch.use"].map(deny).joined(separator: ","))]}' "#
+                + "OPENCODE_CONFIG_PROJECT_DISABLE=1 OPENCODE_DISABLE_CLAUDE_CODE=1 opencode run --standalone --agent aforesaid --title Summary --archived"
+        )
     ]
 }
 
