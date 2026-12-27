@@ -62,11 +62,14 @@ public struct ModelSet: Sendable {
 
     /// Only what we put there, and the folders that are empty then.
     public func remove(from models: URL) throws {
-        let all = FileManager.default, home = models.appendingPathComponent(folder)
+        let home = models.appendingPathComponent(folder)
         var folders: Set<String> = [home.path]
         for file in files {
             let url = place(file, in: models)
-            for one in [url, url.appendingPathExtension("new")] where all.fileExists(atPath: one.path) { try all.removeItem(at: one) }
+            for one in [url, url.appendingPathExtension("new")] where unlink(one.path) != 0 && ![ENOENT, ENOTDIR].contains(errno) {
+                // Also a folder with this name, which is not ours.
+                throw StorageError("\(one.path) could not be removed: \(String(cString: strerror(errno)))")
+            }
             var parent = url.deletingLastPathComponent()
             while parent.path.count > home.path.count {
                 folders.insert(parent.path)

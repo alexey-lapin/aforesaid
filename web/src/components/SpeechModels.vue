@@ -19,6 +19,8 @@ const percent = computed(() => Math.round((work.progress ?? 0) * 100))
 const needed = computed(() => use.value?.models.filter((m) => !m.isOptional) ?? [])
 const optional = computed(() => use.value?.models.filter((m) => m.isOptional) ?? [])
 const left = computed(() => needed.value.filter((m) => m.state !== 'installed').reduce((sum, m) => sum + m.fullBytes, 0))
+/** `progress` can also be about the optional one. */
+const isGettingNeeded = computed(() => needed.value.some((m) => work.downloading.includes(m.id)))
 const choices = computed(() => SPEECH.map((c) => ({ ...c, disabled: c.value === 'parakeet' && !work.hasParakeet })))
 const rows = computed(() => needed.value.map((m) => ({
   title: m.purpose,
@@ -39,8 +41,8 @@ const rows = computed(() => needed.value.map((m) => ({
     <p v-if="error" class="py-3 text-sm text-error">{{ error.message }}</p>
     <p v-if="work.problem" class="py-3 text-sm text-error">{{ work.problem }}</p>
     <div v-if="work.models === 'downloading'" class="space-y-2 py-3 text-sm">
-      <p>{{ work.downloading.length ? `Checking and downloading, ${percent}%` : 'Waiting for the transcript that is being made' }}</p>
-      <UProgress v-if="work.downloading.length" :model-value="percent" size="sm" />
+      <p>{{ isGettingNeeded ? `Checking and downloading, ${percent}%` : 'Waiting for the work before it' }}</p>
+      <UProgress v-if="isGettingNeeded" :model-value="percent" size="sm" />
     </div>
     <SettingRow
       title="Text after a call"

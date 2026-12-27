@@ -111,7 +111,7 @@ final class MenuBar: NSObject, NSMenuDelegate {
                 label("Downloading \(ModelSet.parakeet.name)" + percent)
             }
         case .downloading:
-            label(s.work.downloading.isEmpty ? "The speech models are downloaded next" : "Downloading speech models" + percent)
+            label(s.work.isGettingStandard ? "Downloading speech models" + percent : "The speech models are downloaded next")
         case .missing: add("Download Speech Models (\(ModelSet.size))", #selector(download))
         }
         if let problem = s.work.problem { label("⚠︎ " + problem.prefix(90)) }

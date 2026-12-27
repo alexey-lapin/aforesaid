@@ -69,7 +69,7 @@ func describe(_ s: AgentStatus) {
     switch s.work.models {
     case .ready: if !s.work.downloading.isEmpty { print("Downloading \(ModelSet.parakeet.name)\(percent()).") }
     case .downloading:
-        print(s.work.downloading.isEmpty ? "The speech models are downloaded next." : "Downloading the speech models\(percent()).")
+        print(s.work.isGettingStandard ? "Downloading the speech models\(percent())." : "The speech models are downloaded next.")
     case .missing: print("Transcripts need the speech models. Get them with: aforesaid models download")
     }
     for p in s.problems + [s.work.problem].compactMap({ $0 }) { print("Problem: \(p)") }
@@ -325,7 +325,7 @@ struct Models: AsyncParsableCommand {
                     try await Task.sleep(for: .seconds(1))
                     s = try await Client.call("GET", "status")
                 }
-                if !sets.isDisjoint(with: s.work.notDownloaded) { throw APIError(s.work.problem ?? "The download failed.") }
+                if let problem = sets.compactMap({ s.work.downloadProblems[$0] }).first { throw APIError(problem) }
                 print("Installed and checked")
             }
         }

@@ -57,14 +57,15 @@ final class Jobs {
     // MARK: State
 
     var status: AgentStatus.Work {
-        let downloading = running?.sets ?? [], failed = problems.sorted { $0.key < $1.key }
+        let downloading = running?.sets ?? []
         let isStandard = ModelSet.standard.contains { downloading.contains($0.id) || wanted.contains($0.id) }
         return .init(
             // An optional one keeps nothing waiting that works without it.
             models: isStandard ? .downloading : store.hasModels ? .ready : .missing,
-            downloading: downloading, toDownload: wanted.sorted(), notDownloaded: failed.map(\.key),
+            downloading: downloading, toDownload: wanted.sorted(), downloadProblems: problems,
             hasParakeet: ModelSet.parakeet.isInstalled(in: store.models),
-            recording: running?.recording, progress: running?.last.progress, queued: queue, problem: failed.first?.value)
+            recording: running?.recording, progress: running?.last.progress, queued: queue,
+            problem: problems.isEmpty ? nil : Set(problems.values).sorted().joined(separator: " "))
     }
 
     // MARK: Requests

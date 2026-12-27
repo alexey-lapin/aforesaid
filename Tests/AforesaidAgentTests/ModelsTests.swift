@@ -164,7 +164,31 @@ import Testing
         d.engines.last!.say(.init(done: true))
         d.engines.last!.end(0)
         work = d.controller.status.work
-        #expect(work.problem == "No network" && !work.notDownloaded.contains("parakeet") && work.notDownloaded.contains("gigaam"))
+        #expect(work.problem == "No network" && work.downloadProblems["parakeet"] == nil && work.downloadProblems["gigaam"] == "No network")
+    }
+
+    @Test func progressBelongsToWhatIsRunning() throws {
+        let d = try Desk()
+        try d.controller.downloadModels("parakeet")
+        d.engines[0].say(.init(progress: 0.7))
+        try d.controller.downloadModels()
+        #expect(d.controller.status.work.downloading == ["parakeet"] && !d.controller.status.work.isGettingStandard)
+        d.engines[0].say(.init(error: "Disk full"))
+        d.engines[0].end(1)
+        #expect(d.controller.status.work.isGettingStandard)
+        d.engines[1].say(.init(error: "No network"))
+        d.engines[1].end(1)
+        let problems = d.controller.status.work.downloadProblems
+        #expect(problems["parakeet"] == "Disk full" && problems["gigaam"] == "No network")
+    }
+
+    @Test func removingNeverDeletesAFolderInPlaceOfAFile() throws {
+        let d = try Desk()
+        let place = d.store.models.appendingPathComponent(ModelSet.parakeet.folder).appendingPathComponent("parakeet_vocab.json")
+        try FileManager.default.createDirectory(at: place, withIntermediateDirectories: true)
+        try Data("x".utf8).write(to: place.appendingPathComponent("test.txt"))
+        #expect(throws: (any Error).self) { try d.controller.removeModel("parakeet") }
+        #expect(FileManager.default.fileExists(atPath: place.appendingPathComponent("test.txt").path))
     }
 
     @Test func aRefusedChangeChangesNothing() throws {
