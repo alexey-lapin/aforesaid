@@ -5,7 +5,9 @@ set -uo pipefail
 cd "$(dirname "$0")"
 source ./test-app.sh
 python3 -I - "$AFORESAID_HOME" <<'P'
-import json, math, os, struct, subprocess, sys, wave
+import datetime, json, math, os, shutil, struct, subprocess, sys, wave
+now = datetime.datetime.now(datetime.timezone.utc)
+at = lambda seconds, days=0: (now - datetime.timedelta(days=days, hours=1, seconds=-seconds)).strftime("%Y-%m-%dT%H:%M:%SZ")
 home = sys.argv[1]; id = "2026-01-02_100000_test"; f = f"{home}/recordings/{id}"
 os.makedirs(f"{f}/transcripts")
 json.dump({"automatic": False}, open(f"{home}/settings.json", "w"))
@@ -18,14 +20,22 @@ with open(f"{f}/timing.jsonl", "w") as log:
         print(json.dumps({"type": "file", "track": track, "file": f"{track}-01.caf"}), file=log)
         print(json.dumps({"type": "anchor", "file": f"{track}-01.caf", "frame": 0, "at": 0}), file=log)
     print(json.dumps({"type": "end", "at": 20}), file=log)
-json.dump({"version": 1, "id": id, "title": "Test call", "app": "teams", "startedAt": "2026-01-02T09:00:00Z", "endedAt": "2026-01-02T09:00:20Z",
+with open(f"{f}/recording.json", "w") as file: json.dump({"version": 1, "id": id, "title": "Test call", "app": "teams", "startedAt": at(0), "endedAt": at(20),
   "timeZone": "Europe/Berlin", "state": "recorded", "startedBy": "test", "heardMic": True, "heardRemote": True, "warnings": [],
-  "transcript": {"state": "done", "revision": 1}}, open(f"{f}/recording.json", "w"))
+  "transcript": {"state": "done", "revision": 1}}, file)
 line = lambda i, track, who, start, text: {"id": i, "track": track, "speaker": who, "start": start, "end": start + 5, "language": "en", "text": text}
-json.dump({"version": 1, "recording": id, "revision": 1, "job": "test", "models": "test", "createdAt": "2026-01-02T09:01:00Z", "duration": 20,
-  "partial": False, "warnings": [], "lines": [line(1, "mic", "you", 2, "The first sentence."), line(2, "remote", "s1", 12, "The second sentence.")]},
-  open(f"{f}/transcripts/1.json", "w"))
+with open(f"{f}/transcripts/1.json", "w") as file: json.dump({"version": 1, "recording": id, "revision": 1, "job": "test", "models": "test", "createdAt": at(60), "duration": 20,
+  "partial": False, "warnings": [], "lines": [line(1, "mic", "you", 2, "The first sentence."), line(2, "remote", "s1", 12, "The second sentence.")]}, file)
+# The same recording 31 days ago: the app must delete its sound, and nothing else.
+old = f"{home}/recordings/old"; shutil.copytree(f, old)
+for name in ("recording.json", "transcripts/1.json"):
+    with open(f"{old}/{name}") as file: data = json.load(file)
+    data.update({"id": "old", "title": "Old call", "startedAt": at(0, 31), "endedAt": at(20, 31)} if name == "recording.json" else {"recording": "old"})
+    with open(f"{old}/{name}", "w") as file: json.dump(data, file)
 P
 $a launch >/dev/null || exit 1
 page="$($a web --print)" || exit 1
+sleep 1
+[[ "$(cd "$AFORESAID_HOME/recordings" && echo */*.caf old/transcripts/*)" == "2026-01-02_100000_test/mic-01.caf 2026-01-02_100000_test/remote-01.caf old/transcripts/1.json" ]] \
+  || { echo "FAIL  not exactly the old sound was deleted"; exit 1; }
 cd web && AFORESAID_PAGE="$page" npx playwright test --project real --reporter=line && echo PASS
