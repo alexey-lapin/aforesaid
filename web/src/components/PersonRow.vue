@@ -57,7 +57,7 @@ function confirm() {
   <li class="flex items-start gap-3 py-3">
     <UButton
       :icon="playing ? 'i-lucide-square' : 'i-lucide-volume-2'" :aria-label="playing ? 'Stop' : `Hear ${name}`" color="neutral" variant="ghost"
-      :disabled="!person.sample" :title="person.sample ? undefined : 'There is no sound with this voice alone.'" @click="playing ? emit('stop') : emit('play')"
+      :disabled="!person.sample" :title="person.sample ? undefined : 'There is no sound left in which this person speaks alone.'" @click="playing ? emit('stop') : emit('play')"
     />
     <div class="min-w-0 flex-1">
       <p class="font-medium break-words" :class="person.name ? 'text-highlighted' : 'text-muted'">{{ name }}</p>

@@ -90,6 +90,7 @@ or a new call at this point costs only the suggestions.
 - `aforesaid people export` takes names and up to three voices of each person to another Mac, and nothing else. There they are kept in
   `people/<id>.json`, and voices heard on that Mac come first. The same ID or name is the same person. A name given there stays.
 - Transcripts from before this feature have no voices. A new transcript adds them, as long as the originals exist.
+  Listening to a person works without: the People page then plays the longest sentence during which nobody else speaks.
 - The two model files (15 MB) come from pyannote's Community-1, with WeSpeaker, by way of Fluid Inference, CC BY 4.0.
 
 ## Translation

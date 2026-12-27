@@ -117,6 +117,21 @@ import Testing
     }
 
     /// The name is given during a call, and nothing of the text is on the disk yet.
+    @Test func somebodyWithoutAMeasuredVoiceCanBeHeard() async throws {
+        let d = try Desk(), id = try d.record()
+        var you = lines("you", 24, 26)[0]
+        you.track = "mic"
+        // The longest one is not theirs alone.
+        try d.engines.last!.succeed(
+            lines: lines("s1", 0, 3) + lines("s1", 5, 9) + lines("s1", 20, 28) + [you] + lines("s2", 40, 55) + lines("s3", 60, 60.5))
+        try await d.wait("published") { d.state(id) == .done }
+        for (speaker, name) in [("s1", "Tom"), ("s2", "Ann"), ("s3", "Bob")] {
+            try d.controller.name(id, .init(revision: 1, speaker: speaker, name: name))
+        }
+        let samples = try d.store.peopleList(samples: true).map(\.sample)
+        #expect(samples == [.init(recording: id, start: 40, end: 50), nil, .init(recording: id, start: 5, end: 9)])  // Ann, Bob, Tom
+    }
+
     @Test func forgettingDuringACallCountsForTheTranscript() async throws {
         let d = try Desk(live: true), id = try d.controller.start().id
         d.engines.last!.say(.init(live: .init(track: "remote", from: 0, end: 10, state: .done, lines: lines("s1", 0, 10))))

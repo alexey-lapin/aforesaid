@@ -180,8 +180,9 @@ public struct SummaryGuide: Codable, Equatable, Sendable {
 extension Summary {
     /// The part that the user can replace.
     public static let standardInstructions = """
-        Write in the language that most of the conversation is in. Begin with a summary of two to five sentences, without a heading. Then, \
-        only if there are any: "## Decisions", "## Next steps" with who does what until when, and "## Open questions", as lists.
+        Write in the language that most of the conversation is in, also the headings. Begin with a summary of two to five sentences, without \
+        a heading. Then, only if there are any, lists under "##" headings: decisions, next steps with who does what until when, and open \
+        questions.
         """
 
     /// Everything goes in as one text, so that nothing of a conversation shows up in the list of running programs. What keeps the transcript

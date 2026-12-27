@@ -353,6 +353,20 @@ extension Store {
         }
     }
 
+    /// The longest sentence during which nobody else speaks, for recordings without voices: older ones, and those where measuring them failed.
+    private func sample(of person: String, in id: String) -> PersonSummary.Sample? {
+        guard let m = try? find(id), m.audioDeletedAt == nil, let revision = m.transcript?.revision,
+            let lines = try? transcript(id, revision).lines, let who = try? identities(id, revision)
+        else { return nil }
+        return WhoIsWho.alone(lines).filter { line in
+            guard let identity = who[line.speaker!], identity.person == person, identity.source != .suggested else { return false }
+            return line.end - line.start >= 1
+                && !lines.contains { $0.speaker != line.speaker && $0.start < line.end && line.start < $0.end }
+        }
+        .max { ($0.end - $0.start, $1.start) < ($1.end - $1.start, $0.start) }
+        .map { .init(recording: id, start: $0.start, end: min($0.end, $0.start + 10)) }
+    }
+
     /// Everyone, with the recordings in which the user named them. Those with a name first.
     /// Looking for a sample of each voice can read many files, so not on the main thread of the app.
     public func peopleList(samples: Bool = false) throws -> [PersonSummary] {
@@ -363,9 +377,13 @@ extension Store {
             for id in Set(named) { found[id, default: []].append(.init(id: m.id, title: m.title, startedAt: m.startedAt)) }
         }
         return people.filter { $0.key == $0.value.id }.values.map { person in
-            .init(
-                id: person.id, name: person.name, recordings: found[person.id] ?? [],
-                sample: heard[person.id]?.first.map { .init(recording: $0.recording, start: $0.voice.start, end: $0.voice.end) })
+            let theirs = found[person.id] ?? []
+            let voice = heard[person.id]?.first.map {
+                PersonSummary.Sample(recording: $0.recording, start: $0.voice.start, end: $0.voice.end)
+            }
+            return .init(
+                id: person.id, name: person.name, recordings: theirs,
+                sample: voice ?? (samples ? theirs.lazy.compactMap { sample(of: person.id, in: $0.id) }.first : nil))
         }
         .sorted {
             guard let a = $0.name, let b = $1.name else { return $0.name != nil || $1.name == nil && $0.id < $1.id }
