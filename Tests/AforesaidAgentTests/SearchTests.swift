@@ -77,6 +77,12 @@ import Testing
         try Data("rubbish".utf8).write(to: d.store.indexFile)
         try d.restart()
         #expect(try await texts(d, "build").count == 1)
+        // Also while the app runs.
+        let file = try FileHandle(forWritingTo: d.store.indexFile)
+        try file.write(contentsOf: Data(repeating: 7, count: Int(file.seekToEnd())))
+        try file.seek(toOffset: 0)
+        try file.write(contentsOf: Data(repeating: 7, count: 100_000))
+        #expect(try await texts(d, "build").count == 1)
         try await d.controller.search.rebuild()
         #expect(try await texts(d, "build").count == 1)
     }

@@ -19,6 +19,7 @@ actor SearchIndex {
     private let store: Store
     private var db: OpaquePointer?
     private var words = Words()
+    private var isDamaged = false
 
     init(store: Store) { self.store = store }
     isolated deinit { sqlite3_close_v2(db) }
@@ -134,6 +135,7 @@ actor SearchIndex {
     // MARK: SQLite
 
     private func open() throws {
+        if isDamaged { return try reset() }
         guard db == nil else { return }
         do { try connect() } catch {
             // Damaged. Nothing in it is worth saving.
@@ -145,6 +147,7 @@ actor SearchIndex {
     func reset() throws {
         sqlite3_close_v2(db)
         db = nil
+        isDamaged = false
         for suffix in ["", "-journal", "-wal", "-shm"] {
             let file = URL(fileURLWithPath: store.indexFile.path + suffix)
             if FileManager.default.fileExists(atPath: file.path) { try FileManager.default.removeItem(at: file) }
@@ -182,7 +185,10 @@ actor SearchIndex {
         }
     }
 
-    private func failure() -> StorageError { StorageError("The search index failed: \(String(cString: sqlite3_errmsg(db)))") }
+    private func failure() -> StorageError {
+        if [SQLITE_CORRUPT, SQLITE_NOTADB].contains(sqlite3_errcode(db)) { isDamaged = true }
+        return StorageError("The search index failed: \(String(cString: sqlite3_errmsg(db)))")
+    }
 
     private func inOneStep(_ work: () throws -> Void) throws {
         try run("BEGIN IMMEDIATE")

@@ -69,14 +69,16 @@ final class Search {
 
     func find(_ r: SearchRequest) async throws -> SearchResult {
         guard r.text.count <= 500 else { throw APIError("This is too long to search for.") }
-        // What has just been finished should be found too. An update that is under way may have begun before it.
-        for _ in 0..<2 where seen != store.changes && mayWork() {
-            if working == nil { update() }
-            await working?.value
-        }
+        await catchUp()
         let limit = min(max(r.limit ?? 50, 1), 500), store = store
         let speakers = try await inBackground { try r.person.map { try voices(of: $0, store) } }
-        var found = try await index.find(r, speakers: speakers, limit: limit + 1)
+        var found: [SearchIndex.Found]
+        do { found = try await index.find(r, speakers: speakers, limit: limit + 1) } catch {
+            // If the index is damaged, it is made again now.
+            seen = nil
+            await catchUp()
+            found = try await index.find(r, speakers: speakers, limit: limit + 1)
+        }
         let more = found.count > limit
         if more { found.removeLast() }
         let ids = Dictionary(found.map { ($0.recording, $0.revision) }) { first, _ in first }
@@ -90,6 +92,14 @@ final class Search {
                     speaker: Transcript.name(f.speaker, names), text: f.text, marks: await index.marks(r.text, in: f.text)))
         }
         return SearchResult(hits: hits, more: more, left: left)
+    }
+
+    /// What has just been finished should be found too. An update that is under way may have begun before it.
+    private func catchUp() async {
+        for _ in 0..<2 where seen != store.changes && mayWork() {
+            if working == nil { update() }
+            await working?.value
+        }
     }
 
     private nonisolated static func context(_ ids: [String: Int?], _ store: Store) throws -> [String: (Recording, [String: String])] {
