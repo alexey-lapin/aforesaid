@@ -398,3 +398,30 @@ private struct Desk {
         #expect(!allowed("Host: 127.0.0.1:5\r\nOrigin: https://evil.example\r\nAuthorization: Bearer s\r\n"))
     }
 }
+
+@Suite struct HonestErrorTests {
+    private func store() throws -> Store {
+        let s = Store(root: FileManager.default.temporaryDirectory.appendingPathComponent("aforesaid-errors-\(UUID().uuidString)"))
+        try s.prepare()
+        return s
+    }
+
+    @Test func aDamagedRecordingIsNotCalledMissing() throws {
+        let s = try store()
+        defer { try? FileManager.default.removeItem(at: s.root) }
+        let id = try s.create(title: "A", app: "", startedBy: "you", at: Date()).id
+        try Data("{".utf8).write(to: s.folder(id).appendingPathComponent("recording.json"))
+        #expect { try s.find(id) } throws: { $0.localizedDescription.contains("cannot be read") }
+        #expect { try s.find("nothing") } throws: { $0.localizedDescription.contains("There is no recording") }
+    }
+
+    @Test func anImpossibleTimeIsAFailureAndNotACrash() throws {
+        let s = try store()
+        defer { try? FileManager.default.removeItem(at: s.root) }
+        let log = try LineLog(s.root.appendingPathComponent("timing.jsonl"))
+        log.write("anchor", ["at": 1.0])
+        #expect(log.failure == nil)
+        log.write("anchor", ["at": Double.nan])
+        #expect(log.failure != nil)
+    }
+}

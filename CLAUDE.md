@@ -39,7 +39,7 @@ Records calls on this Mac and makes transcripts, all locally. `AGENTS.md` is a l
    whole. Finished transcripts are never changed.
 7. **Old recordings stay readable.** A changed file format comes with a test that reads the old one.
 8. **Errors have a place.** Tell the user, keep the state so it can be tried again, or log it with `attempt`. `try?` is for questions where
-   "no" is a fine answer, and for cleaning up.
+   "no" is a fine answer, and for cleaning up. Saving and deleting are neither.
 9. **Logs hold no content.** Kinds, counts and times only: no names, titles, file names, tokens or transcript text. The same goes for test
    data and commits. `timing.jsonl` is not a log but part of the recording.
 10. **A fixed bug leaves a test** that failed before the fix. What the app decides is tested through the real `Controller` with `Desk`, the

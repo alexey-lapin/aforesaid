@@ -61,7 +61,7 @@ final class Jobs {
                 // The finished file may already be in place, with only the note about it missing.
                 if let t = try? store.transcripts(m.id).last.map({ try store.transcript(m.id, $0) }), t.job == m.transcript?.job {
                     m.transcript = .init(state: .done, revision: t.revision)
-                    store.writeCopy(t, of: m)
+                    attempt(Log.transcripts, "Writing the copy for reading") { try store.writeCopy(t, of: m) }
                 } else {
                     m.transcript?.state = .queued
                     queue.append(m.id)
@@ -71,7 +71,10 @@ final class Jobs {
                 queue.append(m.id)
             }
         }
-        try? FileManager.default.removeItem(at: store.work)
+        // Also holds what is left of recordings whose deletion was interrupted.
+        if FileManager.default.fileExists(atPath: store.work.path) {
+            attempt(Log.transcripts, "Emptying the work folder") { try FileManager.default.removeItem(at: store.work) }
+        }
     }
 
     /// A recording was saved with its transcript already marked as wanted.
@@ -229,6 +232,9 @@ final class Jobs {
         running!.publishing = true
         background.async { [store, output = r.output, job = r.job] in
             let result = Result { try store.publish(output, recording: id, job: job) }
+            if case .success(let t) = result {
+                attempt(Log.transcripts, "Writing the copy for reading") { try store.writeCopy(t, of: store.find(id)) }
+            }
             DispatchQueue.main.async { self.published(result, id) }
         }
     }

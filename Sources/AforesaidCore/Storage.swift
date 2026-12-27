@@ -207,9 +207,14 @@ public struct Store: Sendable {
             }
             return now
         default:
-            guard !name.isEmpty, !name.hasPrefix("."), !name.contains("/"), let found = try? load(name), found.state != .discarding else {
-                throw StorageError("There is no recording called \(name).")
+            let missing = StorageError("There is no recording called \(name).")
+            guard !name.isEmpty, !name.hasPrefix("."), !name.contains("/"), FileManager.default.fileExists(atPath: folder(name).path)
+            else { throw missing }
+            let found: Recording
+            do { found = try load(name) } catch {
+                throw StorageError("\(name) cannot be read, its recording.json is missing or damaged. Its audio was not touched.")
             }
+            guard found.state != .discarding else { throw missing }
             return found
         }
     }
@@ -256,24 +261,30 @@ public struct Store: Sendable {
     /// Checks a result and moves it to its final place. Never replaces an existing transcript.
     public func publish(_ result: URL, recording id: String, job: String) throws -> Transcript {
         let m = try find(id)
-        guard m.transcript?.state == .running, m.transcript?.job == job,
-            let t = try? JSON.decoder.decode(Transcript.self, from: Data(contentsOf: result)), t.isSound, t.recording == id, t.job == job,
-            t.revision == (transcripts(id).last ?? 0) + 1
+        guard m.transcript?.state == .running, m.transcript?.job == job else {
+            throw StorageError("This transcript of \(id) is no longer wanted.")
+        }
+        let t: Transcript
+        do { t = try JSON.decoder.decode(Transcript.self, from: Data(contentsOf: result)) } catch {
+            throw StorageError("The result of the transcription program could not be read: \(error.localizedDescription)")
+        }
+        guard t.isSound, t.recording == id, t.job == job, t.revision == (transcripts(id).last ?? 0) + 1
         else { throw StorageError("The transcription program gave an invalid result.") }
         try FileManager.default.createDirectory(
             at: transcriptFolder(id), withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
         chmod(result.path, 0o600)
         guard renamex_np(result.path, transcriptFolder(id).appendingPathComponent("\(t.revision).json").path, UInt32(RENAME_EXCL)) == 0
         else { throw StorageError("The transcript could not be saved: \(String(cString: strerror(errno)))") }
-        writeCopy(t, of: m)
         return t
     }
 
-    /// `transcript.md` is only for reading. It can always be made again.
-    public func writeCopy(_ t: Transcript, of m: Recording) {
+    /// `transcript.md` is only for reading. It can always be made again, so failing to write it never spoils a transcript.
+    @discardableResult
+    public func writeCopy(_ t: Transcript, of m: Recording) throws -> URL {
         let url = folder(m.id).appendingPathComponent("transcript.md")
-        try? Data(t.markdown(m).utf8).write(to: url, options: .atomic)
+        try Data(t.markdown(m).utf8).write(to: url, options: .atomic)
         chmod(url.path, 0o600)
+        return url
     }
 
     /// Only looks whether the files are there. The engine checks their contents when it loads them.
@@ -323,11 +334,16 @@ public final class LineLog: Sendable {
     public func write(_ type: String, _ fields: [String: Any] = [:]) {
         var line = fields
         line["type"] = type
-        guard var data = try? JSONSerialization.data(withJSONObject: line, options: [.sortedKeys, .withoutEscapingSlashes]) else { return }
-        data.append(0x0A)
-        let bytes = data
+        // Checked first, because a value such as "not a number" would end the app.
+        let bytes: Data? =
+            JSONSerialization.isValidJSONObject(line)
+            ? try? JSONSerialization.data(withJSONObject: line, options: [.sortedKeys, .withoutEscapingSlashes]) + Data("\n".utf8) : nil
         state.withLock {
             guard $0.broken == nil else { return }
+            guard let bytes else {
+                $0.broken = "A line about \(type) has an impossible value."
+                return
+            }
             do { try $0.handle.write(contentsOf: bytes) } catch { $0.broken = error.localizedDescription }
         }
     }

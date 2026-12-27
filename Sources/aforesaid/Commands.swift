@@ -455,7 +455,10 @@ struct Skill: AsyncParsableCommand {
         @Flag(help: "Replace a different file that is already there.") var force = false
         func run() async throws {
             try await Client.run {
-                if !force, let old = try? String(contentsOf: target.file, encoding: .utf8), old != Skill.text {
+                // A file that cannot be read counts as different.
+                if !force, FileManager.default.fileExists(atPath: target.file.path),
+                    (try? Data(contentsOf: target.file)) != Data(Skill.text.utf8)
+                {
                     throw APIError("\(target.file.path) is an older version or was changed. Replace it with --force.")
                 }
                 try FileManager.default.createDirectory(at: target.file.deletingLastPathComponent(), withIntermediateDirectories: true)

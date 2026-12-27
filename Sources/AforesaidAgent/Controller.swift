@@ -40,6 +40,9 @@ final class Controller {
         jobs.notify = { [weak self] in self?.notify($0, $1, nil) }
         let interrupted = try store.recover(transcribe: settings.transcribe)
         try jobs.recover()
+        if FileManager.default.fileExists(atPath: store.work.path) {
+            problems.append("Remains of deleted recordings could not be removed. They are in \(store.work.path).")
+        }
         for var m in interrupted {
             problems.append("The recording \(m.id) was interrupted. The audio until then is kept.")
             let damaged = unreadableAudio(in: m.id)
@@ -172,7 +175,7 @@ final class Controller {
         m.sources = sources.map(\.name)
         attempt(Log.calls, "Noting what is recorded") { try store.save(m) }
         do { recorder = try mac.record(store.folder(m.id), source) } catch {
-            try? FileManager.default.removeItem(at: store.folder(m.id))
+            attempt(Log.calls, "Removing an empty recording") { try FileManager.default.removeItem(at: store.folder(m.id)) }
             throw error
         }
         Log.calls.notice("Recording starts: \(app == nil ? "by hand" : "call", privacy: .public)")
@@ -241,7 +244,7 @@ final class Controller {
 
     private func saveAgain() {
         unsaved.removeAll { m in
-            guard (try? store.save(m)) != nil else { return false }
+            guard attempt(Log.calls, "Saving a recording again", { try store.save(m) }) != nil else { return false }
             jobs.queued(m)
             return true
         }
@@ -336,8 +339,7 @@ final class Controller {
     func readableTranscript(_ id: String) throws -> URL {
         let m = try store.find(id)
         guard let revision = store.transcripts(id).last else { throw APIError("\(id) has no transcript.") }
-        store.writeCopy(try store.transcript(id, revision), of: m)
-        return store.folder(id).appendingPathComponent("transcript.md")
+        return try store.writeCopy(try store.transcript(id, revision), of: m)
     }
 
     var isBusy: Bool { recorder != nil || !closing.isEmpty }

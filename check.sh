@@ -20,6 +20,14 @@ allow Sources/aforesaid 'AforesaidCore|AppKit|ArgumentParser|Foundation'
 allow Sources/AforesaidAgent 'AforesaidCore|AppKit|AVFoundation|CoreAudio|Foundation|IOKit.pwr_mgt|Network|OSLog|ServiceManagement|Synchronization|UniformTypeIdentifiers|UserNotifications'
 allow engine/Sources 'AforesaidCore|AVFoundation|FluidAudio|Foundation|GigaAM|MLX'
 
+# A file this long does too much. Split it by what it is about; raising the limit is not the way out.
+out="$(find Sources engine/Sources -name '*.swift' -exec awk 'END { if (NR > 500) print FILENAME ": " NR " lines" }' {} \;)"
+[[ -z "$out" ]] || bad "files over 500 lines" "$out"
+
+# Losing one of these silently means losing a recording or keeping a deleted one.
+out="$(grep -rnE 'try\? *[a-zA-Z.]*(save|write|writeCopy|publish|delete|remove)\(' Sources)"
+[[ -z "$out" ]] || bad "an ignored failure to save or delete" "$out"
+
 out="$(grep -rnE '@unchecked Sendable|nonisolated\(unsafe\)|@preconcurrency' Sources engine/Sources | grep -vE '^Sources/AforesaidAgent/SampleRing.swift:[0-9]+:(///|final class SampleRing)')"
 [[ -z "$out" ]] || bad "thread checks are switched off" "$out"
 for p in Package.swift engine/Package.swift; do

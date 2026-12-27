@@ -190,4 +190,30 @@ import Testing
         #expect(d.engines.first?.request.recording == id)
         #expect(d.engines.first?.request.incomplete == true)
     }
+
+    @Test func remainsOfADeletedRecordingAreRemovedOrReported() throws {
+        let d = try Desk()
+        let rest = d.store.work.appendingPathComponent("deleted-1")
+        try FileManager.default.createDirectory(at: rest, withIntermediateDirectories: true)
+        try Data("x".utf8).write(to: rest.appendingPathComponent("mic-01.caf"))
+        #expect(chmod(rest.path, 0o500) == 0)
+        try d.restart()
+        #expect(d.controller.status.problems.contains { $0.contains("could not be removed") })
+        #expect(chmod(rest.path, 0o700) == 0)
+        try d.restart()
+        #expect(d.controller.status.problems.isEmpty)
+        #expect(!FileManager.default.fileExists(atPath: d.store.work.path))
+    }
+
+    @Test func anOldCopyIsNeverShownAsTheTranscript() async throws {
+        let d = try Desk()
+        let id = try d.record(), folder = d.store.folder(id).path
+        try d.engines[0].succeed()
+        try await d.wait("published") { d.state(id) == .done }
+        #expect(FileManager.default.fileExists(atPath: folder + "/transcript.md"))
+        #expect(chmod(folder, 0o500) == 0)
+        #expect(throws: (any Error).self) { try d.controller.readableTranscript(id) }
+        #expect(chmod(folder, 0o700) == 0)
+        #expect(try d.controller.readableTranscript(id).lastPathComponent == "transcript.md")
+    }
 }
