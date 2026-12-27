@@ -1,0 +1,44 @@
+name: Check
+
+# The same as before a commit. Tests with the built app need a microphone, permissions and speech models, so they stay on a real Mac.
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: check-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: macos-26
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+      - run: xcodebuild -version && swift --version
+      - run: scripts/check.sh
+
+  browser:
+    runs-on: macos-26
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+      - run: web/build.sh
+      - run: npx playwright install chromium
+        working-directory: web
+      - run: npm run test:browser
+        working-directory: web
