@@ -9,6 +9,7 @@ export const keys = {
   translations: ['translations'] as const,
   summaries: ['summaries'] as const,
   summaryTools: ['summary-tools'] as const,
+  search: ['search'] as const,
   languages: ['languages'] as const,
   people: ['people'] as const,
   transcript: (id: string) => ['transcript', id] as const,

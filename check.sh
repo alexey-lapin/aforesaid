@@ -17,7 +17,7 @@ allow() { # folder, allowed imports
 }
 allow Sources/AforesaidCore 'CryptoKit|Foundation|Synchronization'
 allow Sources/aforesaid 'AforesaidCore|AppKit|ArgumentParser|Foundation'
-allow Sources/AforesaidAgent 'AforesaidCore|AppKit|AVFoundation|CoreAudio|Foundation|IOKit.pwr_mgt|Network|OSLog|ServiceManagement|Synchronization|Translation|UniformTypeIdentifiers|UserNotifications'
+allow Sources/AforesaidAgent 'AforesaidCore|AppKit|AVFoundation|CoreAudio|Foundation|IOKit.pwr_mgt|NaturalLanguage|Network|OSLog|SQLite3|ServiceManagement|Synchronization|Translation|UniformTypeIdentifiers|UserNotifications'
 allow engine/Sources 'AforesaidCore|AVFoundation|FluidAudio|Foundation|GigaAM|MLX|CoreML'
 
 # A file this long does too much. Split it by what it is about; raising the limit is not the way out.

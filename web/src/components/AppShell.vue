@@ -9,6 +9,7 @@ import { useStatus } from '../queries/recordings'
 import AutomaticSwitch from './AutomaticSwitch.vue'
 import RecorderControls from './RecorderControls.vue'
 import RecordingList from './RecordingList.vue'
+import SearchField from './SearchField.vue'
 
 const route = useRoute()
 const { data: status, error, refetch } = useStatus()
@@ -29,7 +30,7 @@ watch(visible, (now) => {
 
 /** The lists are only fetched when there is something new, also from the command line or another tab. */
 watch(() => status.value?.changes, () => {
-  for (const key of [keys.recordings, keys.speakers, keys.translations, keys.summaries, keys.people]) void cache.invalidateQueries({ key })
+  for (const key of [keys.recordings, keys.speakers, keys.translations, keys.summaries, keys.search, keys.people]) void cache.invalidateQueries({ key })
 })
 </script>
 
@@ -45,6 +46,7 @@ watch(() => status.value?.changes, () => {
         description="Start it again, then open this page from the menu bar."
       />
       <UAlert v-for="problem in status?.problems" :key="problem" color="warning" variant="soft" :title="problem" class="rounded-none" />
+      <div class="px-4 pb-1"><SearchField /></div>
       <RecordingList :work="status?.work" />
       <template #footer>
         <div class="w-full space-y-3 py-1">

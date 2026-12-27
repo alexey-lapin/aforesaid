@@ -201,9 +201,30 @@ private func changeRecording(_ name: String, _ change: RecordingChange) async th
 }
 
 struct Open: AsyncParsableCommand {
-    static let configuration = CommandConfiguration(abstract: "Open a recording's folder in Finder.")
+    static let configuration = CommandConfiguration(
+        abstract: "Open a recording's folder in Finder, or the browser page at a moment.",
+        discussion: "Example: aforesaid open latest --at 12:05")
     @Argument var recording = "latest"
-    func run() async throws { try await Client.run { NSWorkspace.shared.open(Client.store.folder(try Client.store.find(recording).id)) } }
+    @Option(help: "Seconds, or a time such as 12:05 or 1:02:03, from the start.") var at: Moment?
+    struct Moment: ExpressibleByArgument {
+        var seconds: Int
+        init?(argument: String) {
+            let parts = argument.split(separator: ":", omittingEmptySubsequences: false).map { Int($0) }
+            guard (1...3).contains(parts.count), parts.allSatisfy({ $0 != nil && $0! >= 0 }) else { return nil }
+            seconds = parts.reduce(0) { $0 * 60 + $1! }
+        }
+    }
+    func run() async throws {
+        try await Client.run {
+            let m = try Client.store.find(recording)
+            guard let at else { return _ = NSWorkspace.shared.open(Client.store.folder(m.id)) }
+            let link: PageLink = try await Client.call("POST", "page")
+            guard var page = URLComponents(string: link.url) else { throw APIError("Aforesaid gave an unexpected answer.") }
+            page.path = "/recordings/\(m.id)"
+            page.queryItems = [.init(name: "at", value: "\(at.seconds)")]
+            NSWorkspace.shared.open(page.url!)
+        }
+    }
 }
 
 struct Delete: AsyncParsableCommand {

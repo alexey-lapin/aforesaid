@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { useEventListener } from '@vueuse/core'
-import { computed, nextTick, shallowRef, useTemplateRef, watch } from 'vue'
+import { computed, nextTick, onMounted, shallowRef, useTemplateRef, watch } from 'vue'
 import type { Line, Translations } from '../api/types'
 import type { Speakers } from '../lib/people'
 import { lineAt, type Turn } from '../lib/turns'
@@ -36,6 +36,12 @@ function show() {
 }
 watch(currentTurn, () => {
   if (following.value) show()
+})
+// Opened at a moment, for example from a search.
+onMounted(async () => {
+  if (live || currentTurn.value === undefined) return
+  await nextTick()
+  show()
 })
 watch(() => playing, (now) => {
   if (now) follow()

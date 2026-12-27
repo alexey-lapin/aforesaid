@@ -28,6 +28,7 @@ final class Controller {
     private(set) var live: Live!
     private(set) var translations: Translations!
     private(set) var summaries: Summaries!
+    private(set) var search: Search!
     /// When the current recording began, by `clock`.
     private var begunAt = 0.0
     let playback: Playback
@@ -59,6 +60,7 @@ final class Controller {
         summaries = Summaries(store: store, mac: mac, settings: { [weak self] in self?.settings.summary ?? .init() }) { [weak self] in
             self.map { !$0.isBusy } ?? false
         }
+        search = Search(store: store, clock: mac.clock) { [weak self] in self.map { !$0.isBusy && !$0.quitting } ?? false }
         summaries.notify = { [weak self] in self?.notify($0, $1, nil) }
         jobs.onTranscript = { [weak self] in
             self?.translations.look(at: $0)
@@ -134,6 +136,7 @@ final class Controller {
         live.tick()
         translations.tick()
         summaries.tick()
+        search.tick()
         if let recorder, let id = recording?.id {
             examine(recorder.snapshot, id)
         } else {
@@ -454,6 +457,7 @@ final class Controller {
                         translations.forget(id)
                         summaries.forget(id)
                         try store.delete(id)
+                        search.forget(id)
                     }
                 })
         }

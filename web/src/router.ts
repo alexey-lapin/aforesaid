@@ -2,6 +2,7 @@ import { createRouter, createWebHistory } from 'vue-router'
 import NoRecording from './pages/NoRecording.vue'
 import PeoplePage from './pages/PeoplePage.vue'
 import RecordingPage from './pages/RecordingPage.vue'
+import SearchPage from './pages/SearchPage.vue'
 import SettingsPage from './pages/SettingsPage.vue'
 import StatusPage from './pages/StatusPage.vue'
 
@@ -11,7 +12,8 @@ export const makeRouter = () => createRouter({
   routes: [
     { path: '/', redirect: '/recordings' },
     { path: '/recordings', name: 'recordings', component: NoRecording },
-    { path: '/recordings/:id', name: 'recording', component: RecordingPage, props: true },
+    { path: '/recordings/:id', name: 'recording', component: RecordingPage, props: (to) => ({ id: to.params.id, at: Number(to.query.at) || undefined }) },
+    { path: '/search', name: 'search', component: SearchPage },
     { path: '/people', name: 'people', component: PeoplePage },
     { path: '/status', name: 'status', component: StatusPage },
     { path: '/settings', name: 'settings', component: SettingsPage },

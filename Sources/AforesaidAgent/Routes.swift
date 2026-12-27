@@ -94,6 +94,21 @@ extension Server {
                 NSWorkspace.shared.open(url)
                 send(c, 200, [String: String]())
             case ("GET", ["v1", "summary-tools"]): send(c, 200, SummaryTool.all.map(SummaryToolState.init))
+            case ("POST", ["v1", "search"]):
+                let request = try JSON.decoder.decode(SearchRequest.self, from: r.body), search: Search = controller.search
+                Task {
+                    do { self.send(c, 200, try await search.find(request)) } catch {
+                        self.send(c, 409, APIError(error.localizedDescription))
+                    }
+                }
+            case ("POST", ["v1", "search", "rebuild"]):
+                let search: Search = controller.search
+                Task {
+                    do {
+                        try await search.rebuild()
+                        self.send(c, 200, [String: String]())
+                    } catch { self.send(c, 409, APIError(error.localizedDescription)) }
+                }
             case ("GET", ["v1", "languages"]):
                 Task { self.send(c, 200, await AppleTranslation.languages()) }
             case ("GET", ["v1", "programs"]):

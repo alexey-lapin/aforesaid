@@ -108,6 +108,25 @@ export interface SummaryTool {
   installed: boolean
 }
 
+export interface SearchHit {
+  recording: string
+  title: string
+  startedAt: string
+  timeZone: string
+  line: number
+  start: number
+  speaker: string
+  text: string
+  /** The found words: first and one past the last character. */
+  marks: [number, number][]
+}
+export interface SearchResult {
+  hits: SearchHit[]
+  more: boolean
+  /** Recordings that could not be looked through yet. */
+  left: number
+}
+
 export interface Transcript {
   recording: string
   revision: number

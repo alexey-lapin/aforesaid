@@ -18,7 +18,7 @@ import { useSpeakers } from '../queries/people'
 import { useTranslate } from '../queries/translations'
 import { useChangeRecording, useDelete, useRecordings, useSound, useStatus, useTranscribe } from '../queries/recordings'
 
-const { id } = defineProps<{ id: string }>()
+const { id, at } = defineProps<{ id: string; /** The moment to show, in seconds. */ at?: number }>()
 const router = useRouter()
 
 const { data: recordings, isPending } = useRecordings()
@@ -55,6 +55,8 @@ const { data: sound, error: soundError } = useSound(() => id, hasSound)
 // Nothing is left to listen to once the recording is deleted, also when that happened elsewhere.
 const soundUrl = computed(() => (hasSound.value ? sound.value?.url : undefined))
 const player = usePlayer(useTemplateRef<HTMLAudioElement>('audio'), soundUrl)
+
+watch(() => at, (moment) => { if (moment) player.seek(moment) }, { immediate: true })
 
 const { mutate: transcribe } = useTranscribe()
 const { mutate: translate } = useTranslate()

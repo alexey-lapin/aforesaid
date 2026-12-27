@@ -141,6 +141,8 @@ aforesaid tail                   follow the text during a call
 aforesaid models download        once, 890 MB; run it again to check and repair the files
 aforesaid models                 which are installed, how large and in which folder; also in `doctor` and on the Status page
 aforesaid transcript [ID]        read it, or --json
+aforesaid search WORDS           find what was said, also in other forms of the words
+aforesaid open [ID] --at 12:05   open the page at a moment
 aforesaid transcribe [ID]        make a new one; --cancel stops it
 aforesaid summarize [ID]         have a summary written; --input saves your own; `config --summary claude` chooses the program
 aforesaid summary [ID]           read it

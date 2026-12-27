@@ -105,7 +105,7 @@ The bugs behind these rules are in [lessons.md](docs/lessons.md).
 
 ## Storage
 
-Files are the source of truth. SQLite is an index that can be deleted and rebuilt with `aforesaid index rebuild`.
+Files are the source of truth. SQLite is an index that can be deleted and rebuilt with `aforesaid search --rebuild`.
 
 ```
 recordings/2026-12-25_1430_weekly-sync/
@@ -123,7 +123,7 @@ recordings/2026-12-25_1430_weekly-sync/
   summary.json       summary, who wrote it and from which transcript
   summary.md         the same for reading
 people/<id>.json     a person: a permanent ID and perhaps a name
-index.sqlite         sentences, full-text search, recordings, people
+index.sqlite         the newest text of each recording, for searching
 ```
 
 - Only the menu bar app writes. The CLI and browser go through it. Reading files still works when it is not running.

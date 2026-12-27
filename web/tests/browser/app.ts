@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { extname, join } from 'node:path'
 import { test as base, type Page } from '@playwright/test'
-import type { Line, LiveSegment, Person, Preferences, Recording, RecordingSpeakers, RecordingTranslations, SpeakerChange, Status, Summary, Transcript } from '../../src/api/types'
+import type { Line, LiveSegment, Person, Preferences, Recording, RecordingSpeakers, RecordingTranslations, SearchHit, SpeakerChange, Status, Summary, Transcript } from '../../src/api/types'
 
 export const origin = 'http://127.0.0.1:4999'
 const dist = join(import.meta.dirname, '../../dist')
@@ -54,6 +54,7 @@ export class FakeApp {
     { id: 'ann', name: 'Ann', recordings: [{ id: 'none', title: 'FaceTime call', startedAt: '2026-03-01T15:00:00Z' }], sample: { recording: 'long', start: 4, end: 5 } },
     { id: 'x', recordings: [{ id: 'long', title: 'Teams call', startedAt: '2026-03-02T09:00:00Z' }] }
   ]
+  hits: SearchHit[] = []
   /** The last words still take a moment after the recording. */
   finishing = false
   followed = 0
@@ -145,6 +146,7 @@ export class FakeApp {
       case 'POST recordings/long/summary':
         this.summary = { ...this.summary, state: 'queued' }
         return json(200, this.summary)
+      case 'POST search': return json(200, { hits: this.hits, more: false, left: 0 })
       case 'GET languages': return json(200, [{ id: 'de', name: 'German', installed: false }, { id: 'en', name: 'English', installed: true }, { id: 'ru', name: 'Russian', installed: true }])
       case 'GET recordings/long/translations':
       case 'GET recordings/none/translations':

@@ -54,6 +54,8 @@ $a people unname Thomas >/dev/null && [[ "$($a people)" == *"no name  1 recordin
 $a name old 1 "Tom" >/dev/null && [[ "$($a people)" == *"Tom  1 recording" ]] || { echo "FAIL  another person came"; $a people; exit 1; }
 $a people forget Tom --yes >/dev/null && [[ "$($a people)" == "Nobody is named"* && "$($a transcript old)" == *"**Speaker 1**"* ]] \
   || { echo "FAIL  forget"; $a people; exit 1; }
+[[ "$($a search sentences --person you)" == *"0:00:02  You: The first sentence."* && "$($a search second)" == *"old"* ]] \
+  || { echo "FAIL  search"; $a search sentences; exit 1; }
 $a config --translate Russian >/dev/null && [[ "$($a config)" == *"translate      ru"* && "$($a translate latest)" == *"off"* ]] \
   || { echo "FAIL  a setting is only for new recordings"; $a config; $a translate latest; exit 1; }
 $a translate latest ru >/dev/null

@@ -1,6 +1,6 @@
 # Search
 
-How transcript search will work, and why. Written 2026-12-26.
+How transcript search works, and why.
 
 ## Decision
 
@@ -8,28 +8,29 @@ Search is built in and shared by the browser page and `aforesaid search`. Only a
 by person, date, language or recording, and forget a deleted recording at once. Transcripts are also saved as Markdown, so `grep`, Spotlight
 and agents still work.
 
-## Version 1: words
+## How it works
 
-SQLite FTS5, included in macOS, over two columns per sentence:
+`SearchIndex` holds each sentence of the newest transcript, or of the live text if there is no other, in one SQLite file, `index.sqlite`. It
+has two FTS5 tables, which are included in macOS:
 
-1. **Base forms.** Each word is reduced to its dictionary form by Apple's `NLTagger` (`.lemma`), and so is the query.
-2. **The text as spoken,** for exact phrases and for parts of words with FTS5's `trigram` tokenizer.
+1. **Forms.** Every word as it is and in its dictionary form from Apple's `NLTagger`. Each word is looked at alone, in the text and in a
+   search, so both come to the same answer.
+2. **Parts.** The sentence with the `trigram` tokenizer, for parts of words and whole phrases.
 
-An exact phrase ranks above separate words. Filters never change the ranking.
+A sentence is found if it has all the words, each in either way. The exact text comes first, then the newest call. е and ё are the same.
 
-Tested on macOS 27.2 from a plain Swift program:
+- macOS does not know words like "деплой". Their last letter is left out when looking for parts, which finds "задеплоили".
+- **The index can be deleted at any time** and is made again from the recordings, also when it is damaged or of another version
+  (`aforesaid search --rebuild`). Names are not in it. They are looked up for each result, so a renamed person needs no new index.
+- A deleted recording leaves it at once. SQLite then overwrites the text in the file, and a test looks for the words in the bytes.
+- New texts are added in quiet moments, never while something is being recorded. A search during a call finds what was known before it.
+- What is searched for goes into the body of a request, never into an address or a log.
 
-| Search | Trigram index alone, text has "встречу" | Base form |
-|---|---|---|
-| встречу, ВСТРЕЧУ | found | встреча |
-| встреч | found | встреча |
-| встреча | **not found** | встреча |
-| встречами | not tried | встреча |
+Measured on an M4 Pro with 300 made-up recordings of an hour, 270,000 sentences: 10 seconds to build, 178 MB, and 0.03 to 0.14 seconds for a
+search with the command.
 
-Base forms were also right for "решения", "договорам", "релизам", "приняли", "decided", "meetings" and "were". Not tested: macOS 26,
-names, slang, English words written in Cyrillic, and single-word queries where the language must be guessed.
-
-Speech models misspell names, so typo-tolerant search could help later. The `trigram` index can supply the candidates.
+Not in it: translations, summaries and titles. Not tested: macOS 26, slang, and English words written in Cyrillic beyond a few. Speech models
+misspell names, so typo-tolerant search could help later; the parts can supply the candidates.
 
 ## Later: meaning
 
