@@ -389,13 +389,36 @@ private struct Desk {
             HTTPRequest.parse(Data("GET / HTTP/1.1\r\nA: \(String(repeating: "a", count: HTTPRequest.limit))\r\n\r\n".utf8)) == .invalid)
     }
     @Test func onlyLocalPagesWithTheSecretGetIn() {
-        func allowed(_ headers: String) -> Bool { request("GET / HTTP/1.1\r\n\(headers)\r\n")!.isAllowed(port: 5, token: "s") }
+        func allowed(_ headers: String) -> Bool {
+            let r = request("GET / HTTP/1.1\r\n\(headers)\r\n")!
+            return r.isLocal(port: 5) && r.bears("s")
+        }
         #expect(allowed("Host: 127.0.0.1:5\r\nAuthorization: Bearer s\r\n"))
         #expect(allowed("Host: localhost:5\r\nOrigin: http://localhost:5\r\nAuthorization: Bearer s\r\n"))
         #expect(!allowed("Host: 127.0.0.1:5\r\n"))
         #expect(!allowed("Host: 127.0.0.1:5\r\nAuthorization: Bearer x\r\n"))
         #expect(!allowed("Host: evil.example:5\r\nAuthorization: Bearer s\r\n"))
         #expect(!allowed("Host: 127.0.0.1:5\r\nOrigin: https://evil.example\r\nAuthorization: Bearer s\r\n"))
+    }
+}
+
+@Suite struct ByteRangeTests {
+    @Test func aPlayerCanJump() {
+        #expect(ByteRange(nil, size: 10) == .all)
+        #expect(ByteRange("bytes=0-", size: 10) == .part(0..<10))
+        #expect(ByteRange("bytes=2-4", size: 10) == .part(2..<5))
+        #expect(ByteRange("bytes=8-99", size: 10) == .part(8..<10))
+        #expect(ByteRange("bytes=-3", size: 10) == .part(7..<10))
+        #expect(ByteRange("bytes=-99", size: 10) == .part(0..<10))
+    }
+    @Test func impossibleAndStrangeRanges() {
+        #expect(ByteRange("bytes=10-", size: 10) == .impossible)
+        #expect(ByteRange("bytes=-0", size: 10) == .impossible)
+        #expect(ByteRange("bytes=0-", size: 0) == .impossible)
+        for strange in ["bytes=", "bytes=-", "bytes=5-2", "bytes=1-2,4-5", "bytes=a-b", "bytes=0-x", "bytes=--1", "lines=1-2"] {
+            #expect(ByteRange(strange, size: 10) == .all, "\(strange)")
+        }
+        #expect(ByteRange("bytes=0-9223372036854775807", size: 10) == .part(0..<10))
     }
 }
 

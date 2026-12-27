@@ -41,14 +41,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
             lock = open(store.lockFile.path, O_CREAT | O_RDWR | O_CLOEXEC, 0o600)
             guard lock >= 0, flock(lock, LOCK_EX | LOCK_NB) == 0 else { fail("it is already running.") }
             controller = try Controller(store: store)
-            server = try Server(controller: controller)
+            server = try Server(controller: controller, files: WebFiles(Bundle.main.resourceURL?.appendingPathComponent("web")))
         } catch {
             NSApp.activate()
             let a = NSAlert(error: error)
             a.runModal()
             fail(error.localizedDescription)
         }
-        menu = MenuBar(controller: controller)
+        menu = MenuBar(controller: controller) { [unowned self] in try server.pageLink() }
         controller.onChange = { [weak self] in self?.menu.update() }
 
         let center = UNUserNotificationCenter.current()

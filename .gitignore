@@ -8,3 +8,5 @@ recordings/
 *.m4a
 bench/data/
 engine/out/
+node_modules/
+web/dist/

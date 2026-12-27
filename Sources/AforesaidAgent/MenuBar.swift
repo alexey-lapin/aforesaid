@@ -10,8 +10,11 @@ final class MenuBar: NSObject, NSMenuDelegate {
     private let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
     private var shown = ""
 
-    init(controller: Controller) {
+    private let page: () throws -> URL
+
+    init(controller: Controller, page: @escaping () throws -> URL) {
         self.controller = controller
+        self.page = page
         super.init()
         let menu = NSMenu()
         menu.autoenablesItems = false
@@ -108,6 +111,7 @@ final class MenuBar: NSObject, NSMenuDelegate {
         case .missing: add("Download Speech Models (690 MB)", #selector(download))
         }
         if let problem = s.work.problem { label("⚠︎ " + problem.prefix(90)) }
+        add("Show Recordings", #selector(openPage))
         if let last = controller.latestTranscript {
             add("Open Latest Transcript", #selector(openTranscript))
             menu.items.last?.representedObject = last
@@ -195,6 +199,7 @@ final class MenuBar: NSObject, NSMenuDelegate {
     @objc private func openTranscript(_ sender: NSMenuItem) {
         attempt { if let id = sender.representedObject as? String { NSWorkspace.shared.open(try controller.readableTranscript(id)) } }
     }
+    @objc private func openPage() { attempt { NSWorkspace.shared.open(try page()) } }
     @objc private func openFolder() { NSWorkspace.shared.open(controller.store.recordings) }
     @objc private func toggleLogin() {
         attempt { SMAppService.mainApp.status == .enabled ? try SMAppService.mainApp.unregister() : try SMAppService.mainApp.register() }

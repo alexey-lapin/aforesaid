@@ -59,6 +59,7 @@ final class Desk {
                     return recorders.last!
                 },
                 testSound: { $0(true, Check("System audio", true, "")) },
+                mix: { _, output in try Data("sound".utf8).write(to: output) },
                 engine: { [unowned self] request, event in
                     engines.append(FakeEngine(request, event))
                     return engines.last!

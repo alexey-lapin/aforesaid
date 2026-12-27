@@ -171,13 +171,59 @@ public struct HTTPRequest: Equatable, Sendable {
         return .request(HTTPRequest(method: String(first[0]), path: String(first[1]), headers: headers, body: Data(body.prefix(length))))
     }
 
-    /// Any website can send requests to 127.0.0.1, so the address, the origin and the secret must all be right.
-    public func isAllowed(port: UInt16, token: String) -> Bool {
+    /// Any website can send requests to 127.0.0.1, or give that address a name of its own. Neither may get an answer.
+    public func isLocal(port: UInt16) -> Bool {
         let hosts = ["127.0.0.1:\(port)", "localhost:\(port)"]
         guard let host = headers["host"], hosts.contains(host.lowercased()) else { return false }
-        if let origin = headers["origin"], !hosts.map({ "http://" + $0 }).contains(origin.lowercased()) { return false }
-        let given = Array((headers["authorization"] ?? "").utf8), wanted = Array("Bearer \(token)".utf8)
+        guard let origin = headers["origin"] else { return true }
+        return hosts.map { "http://" + $0 }.contains(origin.lowercased())
+    }
+
+    public func bears(_ secret: String) -> Bool {
+        let given = Array((headers["authorization"] ?? "").utf8), wanted = Array("Bearer \(secret)".utf8)
         guard given.count == wanted.count else { return false }
         return zip(given, wanted).reduce(UInt8(0)) { $0 | ($1.0 ^ $1.1) } == 0
     }
+}
+
+/// The part of a file that a player asks for, so that it can jump.
+public enum ByteRange: Equatable, Sendable {
+    case all
+    case part(Range<Int>)
+    case impossible
+
+    /// Only one range. A header that is not understood means the whole file, as the standard says.
+    public init(_ header: String?, size: Int) {
+        guard let header, header.hasPrefix("bytes=") else {
+            self = .all
+            return
+        }
+        let ends = header.dropFirst(6).split(separator: "-", maxSplits: 1, omittingEmptySubsequences: false)
+        guard ends.count == 2, !header.contains(",") else {
+            self = .all
+            return
+        }
+        switch (Int(ends[0]), Int(ends[1])) {
+        case (let from?, let to) where from >= 0 && (to != nil || ends[1].isEmpty):
+            if let to, to < from {
+                self = .all
+                return
+            }
+            self = from < size ? .part(from..<min(to ?? size - 1, size - 1) + 1) : .impossible
+        case (nil, let last?) where ends[0].isEmpty && last >= 0:
+            self = last > 0 && size > 0 ? .part(max(size - last, 0)..<size) : .impossible
+        default: self = .all
+        }
+    }
+}
+
+/// Opens the browser page once.
+public struct PageLink: Codable, Sendable {
+    public var url: String
+    public init(url: String) { self.url = url }
+}
+public struct PageCode: Codable, Sendable { public var code: String }
+public struct PageKey: Codable, Sendable {
+    public var key: String
+    public init(key: String) { self.key = key }
 }

@@ -17,6 +17,8 @@ struct Mac {
     var record: (URL, Recorder.Source) throws -> any RecordingRun
     /// Asks for the permissions if needed, then plays a test sound. Slow. Says whether the microphone is allowed.
     var testSound: (_ done: @escaping @MainActor @Sendable (Bool, Check) -> Void) -> Void
+    /// Makes the file for listening. Slow, and not called on the main thread.
+    var mix: @Sendable (_ folder: URL, _ output: URL) throws -> Void
     /// Nil in a build without the transcription program.
     var engine: EngineLaunch?
 
@@ -39,6 +41,7 @@ struct Mac {
                     DispatchQueue.main.async { done(granted, sound) }
                 }
             },
+            mix: { try AforesaidAgent.mix($0, to: $1) },
             engine: EngineProcess.launcher)
     }
 }

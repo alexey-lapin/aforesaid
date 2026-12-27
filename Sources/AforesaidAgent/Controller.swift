@@ -25,6 +25,7 @@ final class Controller {
     /// Set while the Mac goes to sleep and sleeps, so that nothing starts again just before it does.
     private var asleepSince: Double?
     private(set) var jobs: Jobs!
+    let playback: Playback
     var onChange: () -> Void = {}
     /// `recording` is set when the notification is about the current recording.
     var notify: (_ title: String, _ body: String, _ recording: String?) -> Void = { _, _, _ in }
@@ -32,6 +33,7 @@ final class Controller {
     init(store: Store, mac: Mac = .real) throws {
         self.store = store
         self.mac = mac
+        playback = Playback(store: store, mix: mac.mix)
         try store.prepare()
         settings = try store.loadSettings()
         policy = CallPolicy(apps: settings.apps)
@@ -221,6 +223,7 @@ final class Controller {
                 } else {
                     try store.save(m)
                     jobs.queued(m)
+                    playback.file(m.id) { _ in }  // so that it is ready when someone wants to listen
                     notify(
                         last.failure == nil ? "Recording saved" : "Recording saved, but not complete",
                         "\(m.title), \(Int((m.seconds ?? 0) / 60)) min." + (m.heardMic ? "" : " You were not heard.")
