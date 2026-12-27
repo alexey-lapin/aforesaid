@@ -106,7 +106,7 @@ struct Doctor: AsyncParsableCommand {
             checks.append(
                 Check(
                     "Speech models", Client.store.hasModels || !wanted,
-                    use.models.map { "\($0.name): \(modelState($0))" }.joined(separator: ", ") + ". In \(use.modelsFolder)."
+                    use.models.map { "\($0.name): \(modelState($0))" }.joined(separator: "; ") + ". In \(use.modelsFolder)."
                         + (Client.store.hasModels ? "" : " Get them with: aforesaid models download")))
             checks.append(
                 Check(
@@ -271,7 +271,7 @@ struct Apps: AsyncParsableCommand {
     }
 }
 
-func size(_ bytes: Int) -> String { bytes.formatted(.byteCount(style: .file)) }
+func size(_ bytes: Int) -> String { bytes.formatted(.byteCount(style: .file, spellsOutZero: false)) }
 
 func modelState(_ m: StorageUse.Model) -> String {
     switch m.state {
