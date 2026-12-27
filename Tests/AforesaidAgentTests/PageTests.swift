@@ -270,6 +270,15 @@ extension PageAccessTests {
         try file.write(from: b)
     }
 
+    /// Set AFORESAID_COMPARE to the folder of a recording to try it with real sound. Only reads it.
+    @Test(.enabled(if: ProcessInfo.processInfo.environment["AFORESAID_COMPARE"] != nil)) func realSoundIsLikeItsOriginals() throws {
+        let folder = URL(fileURLWithPath: ProcessInfo.processInfo.environment["AFORESAID_COMPARE"]!)
+        let output = FileManager.default.temporaryDirectory.appendingPathComponent("aforesaid-\(UUID().uuidString).m4a")
+        defer { try? FileManager.default.removeItem(at: output) }
+        try mix(folder, to: output)
+        try compareMerged(output, with: folder)
+    }
+
     @Test func everyVoiceIsHeardAtItsOwnTime() throws {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent("aforesaid-mix-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
@@ -305,13 +314,30 @@ extension PageAccessTests {
             #expect(loud(from - 0.9, from - 0.05) < 0.02)
             #expect(loud(to + 0.05, to + 0.9) < 0.02)
         }
-        try examineMerged(output, of: folder, heard: true)
-        try tone(folder.appendingPathComponent("short.caf"), rate: 48000, channels: 1, seconds: 5, level: 0.5)
-        try tone(folder.appendingPathComponent("silent.caf"), rate: 48000, channels: 1, seconds: 7, level: 0)
-        for bad in ["short.caf", "silent.caf", "missing.caf", "timing.jsonl"] {
-            #expect(throws: (any Error).self, "\(bad)") { try examineMerged(folder.appendingPathComponent(bad), of: folder, heard: true) }
+        try compareMerged(output, with: folder)
+        // As long as the recording, but without one side, from another one, or silent after a while.
+        let whole = b
+        for (name, change) in [
+            ("others", { (c: Int, i: Int, x: Float) in i < 3 * 48000 ? x : 0 }), ("you", { _, i, x in i < 3 * 48000 ? 0 : x }),
+            ("mixed up", { c, i, _ in whole.floatChannelData![1 - c][i] }),
+            ("moved", { c, i, _ in i < 24000 ? 0 : whole.floatChannelData![c][i - 24000] })
+        ] as [(String, (Int, Int, Float) -> Float)] {
+            let bad = AVAudioPCMBuffer(pcmFormat: whole.format, frameCapacity: whole.frameLength)!
+            bad.frameLength = whole.frameLength
+            for c in 0...1 {
+                for i in 0..<Int(whole.frameLength) { bad.floatChannelData![c][i] = change(c, i, whole.floatChannelData![c][i]) }
+            }
+            let url = folder.appendingPathComponent("bad \(name).caf"),
+                file = try AVAudioFile(forWriting: url, settings: whole.format.settings)
+            try file.write(from: bad)
+            file.close()
+            #expect(throws: (any Error).self, "\(name)") { try compareMerged(url, with: folder) }
         }
-        try examineMerged(folder.appendingPathComponent("silent.caf"), of: folder, heard: false)
+        try tone(folder.appendingPathComponent("short.caf"), rate: 48000, channels: 2, seconds: 5, level: 0.5)
+        try tone(folder.appendingPathComponent("one.caf"), rate: 48000, channels: 1, seconds: 7, level: 0.5)
+        for bad in ["short.caf", "one.caf", "missing.caf", "timing.jsonl"] {
+            #expect(throws: (any Error).self, "\(bad)") { try compareMerged(folder.appendingPathComponent(bad), with: folder) }
+        }
         try FileManager.default.removeItem(at: folder.appendingPathComponent("remote-1.caf"))
         #expect(soundProblems(folder) == ["remote-1.caf cannot be read."])
     }

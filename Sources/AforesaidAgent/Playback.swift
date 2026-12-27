@@ -6,7 +6,7 @@ import Foundation
 final class Playback {
     private let store: Store
     private let mix: @Sendable (_ folder: URL, _ output: URL) throws -> Void
-    private let examine: @Sendable (_ file: URL, _ folder: URL, _ heard: Bool) throws -> Void
+    private let compare: @Sendable (_ file: URL, _ folder: URL) throws -> Void
     struct Sound {
         var url: URL
         /// Tracks that cannot be read, so that one voice alone does not pass for the whole call.
@@ -20,7 +20,7 @@ final class Playback {
         self.store = store
         clock = mac.clock
         mix = mac.mix
-        examine = mac.examineMerged
+        compare = mac.compareMerged
     }
 
     private let clock: () -> Double
@@ -50,6 +50,9 @@ final class Playback {
                 if let size = try? FileManager.default.attributesOfItem(atPath: final.path)[.size] as? Int, size > 0 {
                     return Sound(url: final, problems: problems)
                 }
+                // It may still have what can no longer be read.
+                let old = store.folder(id).appendingPathComponent(Store.oldMergedFile)
+                if !problems.isEmpty, FileManager.default.fileExists(atPath: old.path) { return Sound(url: old, problems: problems) }
                 guard hasOriginals else { throw APIError("The merged sound of \(id) is missing, and the originals were deleted.") }
                 try FileManager.default.createDirectory(
                     at: store.work, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
@@ -57,7 +60,7 @@ final class Playback {
                 chmod(temporary.path, 0o600)
                 // If the recording was deleted meanwhile, its folder is gone and this fails.
                 guard rename(temporary.path, final.path) == 0 else { throw APIError("The sound of \(id) could not be prepared.") }
-                try? FileManager.default.removeItem(at: store.folder(id).appendingPathComponent(Store.oldMergedFile))
+                store.changed()  // a page may show the files
                 return Sound(url: final, problems: problems)
             }
             if case .failure(let e) = result {
@@ -68,21 +71,20 @@ final class Playback {
         }
     }
 
-    /// Whether the originals may go: everything recorded can be heard in the merged file. Makes it first if it is missing.
-    /// `again` means that some originals are gone already, so that it can only be examined.
-    func canReplaceOriginals(_ m: Recording, again: Bool, _ done: @escaping @MainActor @Sendable (Bool) -> Void) {
-        func examineIt() {
-            queue.async { [store, examine, file = url(m.id)] in
-                let good =
-                    attempt(Log.sound, "Examining merged sound") { try examine(file, store.folder(m.id), m.heardMic || m.heardRemote) }
-                    != nil
-                DispatchQueue.main.async { done(good) }
+    /// Makes the merged file if it is missing and compares it with the originals. Gives the files that were compared, or nil if the originals
+    /// must stay.
+    func compareWithOriginals(_ m: Recording, _ done: @escaping @MainActor @Sendable (SoundFingerprint?) -> Void) {
+        file(m.id, ahead: true) { [self] result in
+            guard case .success(let sound) = result, sound.problems.isEmpty, sound.url == url(m.id) else { return done(nil) }
+            queue.async { [store, compare] in
+                // Taken before the comparison, so that a change meanwhile shows.
+                let files = attempt(Log.sound, "Comparing merged sound") {
+                    let files = try store.fingerprint(m.id)
+                    try compare(sound.url, store.folder(m.id))
+                    return files
+                }
+                DispatchQueue.main.async { done(files) }
             }
-        }
-        if again { return examineIt() }
-        file(m.id, ahead: true) { result in
-            guard case .success(let sound) = result, sound.problems.isEmpty else { return done(false) }
-            examineIt()
         }
     }
 }

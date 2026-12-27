@@ -54,13 +54,17 @@ Everything is in `~/Library/Application Support/Aforesaid`, or in `AFORESAID_HOM
 The two original tracks go after 7 days and the merged file after 30, or as set with `aforesaid config --keep-originals` and `--keep-merged`.
 `aforesaid keep` and the Info tab exclude one recording. This cannot be undone, so `OldSound` is careful:
 
-- **The merged file never goes before the originals.** They go only after it was read from start to end, is as long as the recording and is
-  not silent, and only if every original could be read. The originals of an interrupted recording therefore stay as long as the merged file.
-- It must find the sound due at 24 hourly looks in a row, while the Mac is awake and nothing is being recorded. A wrong date or a mistaken
-  choice can be put right in that time. Every new choice starts the count again.
+- **The merged file never goes before the originals.** They go only after its two voices were separated again and compared with the
+  originals, second by second, and only if every original could be read. The originals of an interrupted recording therefore stay as long as
+  the merged file.
+- It must find the same sound due at 24 hourly looks in a row, while the Mac is awake and nothing is being recorded. A wrong date or a
+  mistaken choice can be put right in that time. Every new choice starts the count again, also taking back "Keep".
+- **One decision goes from the look to the deletion.** Right before deleting, everything is asked again: date, choice, count, and whether the
+  files are still the ones that were compared.
 - Only with a transcript that can be read, is complete and has words. Not within 12 hours of someone listening.
-- Only files named in `timing.jsonl`, and the merged file. Sound you put back later stays. `originalsDeletedAt` or `audioDeletedAt` is noted
-  first, so that an interrupted deletion is finished later.
+- Only files named in `timing.jsonl`, and the merged file. Sound you put back later stays. The files are
+  moved away together, or moved back if that fails. After a crash in between, a deletion that had not begun is undone, and "Keep" stops one
+  that had (`settleDeletion`).
 - If `settings.json` is lost or has no valid period although there are recordings, also while the app runs, all sound is kept until you choose again.
 
 ## Code

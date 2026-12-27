@@ -93,7 +93,7 @@ const warnings = computed(() =>
           <RecordingHighlights v-if="all.length" :lines="lines" :length="duration(recording.startedAt, recording.endedAt)" />
         </div>
         <p v-if="tab === 'live' && !isLive" class="shrink-0 border-b border-default px-6 py-2 text-sm text-muted">
-          Written during the call. {{ transcript ? 'The transcript is more accurate.' : 'The transcript will be more accurate.' }}
+          Written during the call. {{ transcript ? 'The transcript is more accurate.' : working || waiting ? 'The transcript will be more accurate.' : '' }}
         </p>
         <p v-if="running && all.length && status?.live === 'failed'" class="shrink-0 border-b border-default px-6 py-2 text-sm text-warning">{{ waitingForText }}</p>
 

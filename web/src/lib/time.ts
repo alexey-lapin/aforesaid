@@ -41,6 +41,11 @@ export function day(startedAt: string, timeZone: string, now = Date.now()): stri
   return new Intl.DateTimeFormat('en-GB', { timeZone: zone, weekday: 'long', day: 'numeric', month: 'long', year: sameYear ? undefined : 'numeric' }).format(date)
 }
 
+/** 9 March 2026, where the call took place. */
+export function dayText(at: string, timeZone: string): string {
+  return new Intl.DateTimeFormat('en-GB', { timeZone: known(timeZone), day: 'numeric', month: 'long', year: 'numeric' }).format(Date.parse(at))
+}
+
 export function duration(from: string, to: string | undefined): string | undefined {
   return to && clock((Date.parse(to) - Date.parse(from)) / 1000)
 }

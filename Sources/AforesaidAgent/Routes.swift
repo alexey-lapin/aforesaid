@@ -117,8 +117,8 @@ extension Server {
             send(c, 200, try controller.change(id, JSON.decoder.decode(RecordingChange.self, from: r.body)))
         case ("GET", ["files"]):
             DispatchQueue.global(qos: .userInitiated).async {
-                @Sendable [store = controller.store, keeping = controller.settings.keeping] in
-                let files = Result { try store.files(id, keeping) }
+                @Sendable [store = controller.store, keeping = controller.settings.keeping, now = controller.today] in
+                let files = Result { try store.files(id, keeping, at: now) }
                 DispatchQueue.main.async {
                     do { self.send(c, 200, try files.get()) } catch { self.send(c, 409, APIError(error.localizedDescription)) }
                 }

@@ -235,17 +235,20 @@ final class Jobs {
         guard let output = r.output else { return }
         background.async { [store, job = r.job] in
             let result = Result { try store.publish(output, recording: id, job: job) }
-            if case .success(let t) = result {
-                attempt(Log.transcripts, "Writing the copy for reading") { try store.writeCopy(t, of: store.find(id)) }
-            }
             DispatchQueue.main.async { self.published(result, id) }
         }
+    }
+
+    /// After a new transcript or another title. One at a time and always from what is saved, so that the last one is right.
+    func refreshCopy(_ id: String) {
+        background.async { [store] in attempt(Log.transcripts, "Writing the copy for reading") { try store.refreshCopy(id) } }
     }
 
     private func published(_ result: Result<Transcript, any Error>, _ id: String) {
         switch result {
         case .success(let t):
             note(id) { $0 = .init(state: .done, revision: t.revision) }
+            refreshCopy(id)
             notify("Transcript ready", (try? store.find(id))?.title ?? id)
             end()
         case .failure(let e):

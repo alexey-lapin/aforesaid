@@ -1,17 +1,19 @@
-import type { Recording } from '../api/types'
+import type { Keeping, Recording, SoundPlan } from '../api/types'
+import { dayText } from './time'
 
 const DAY = 86_400_000
 
 export type Sound = 'originals' | 'merged'
 
-/** How many recordings lose this sound with this setting. The app decides the same way, see Store.dueSound. */
-export function losingSound(recordings: Recording[], sound: Sound, days: number, now = Date.now()): number {
-  if (days === 0) return 0
-  const isHere = (r: Recording) =>
-    !r.audioDeletedAt && (sound === 'originals' ? !r.originalsDeletedAt && !r.keepOriginals : !r.keepMerged)
-  return recordings.filter(
-    (r) => r.transcript?.state === 'done' && isHere(r) && now - Date.parse(r.endedAt ?? r.startedAt) >= days * DAY
-  ).length
+/** How many recordings are old enough to lose this sound with these periods. Only by age: the app also looks at the transcript. */
+export function oldEnough(recordings: Recording[], sound: Sound, keeping: Keeping, now = Date.now()): number {
+  return recordings.filter((r) => {
+    if (!r.endedAt || r.audioDeletedAt) return false
+    const age = now - Date.parse(r.endedAt)
+    const originalsGo = !r.keepOriginals && keeping.originals > 0 && age >= keeping.originals * DAY
+    if (sound === 'originals') return !r.originalsDeletedAt && originalsGo
+    return !r.keepMerged && keeping.merged > 0 && age >= keeping.merged * DAY && (Boolean(r.originalsDeletedAt) || originalsGo)
+  }).length
 }
 
 export function keepingLabel(days: number): string {
@@ -20,12 +22,16 @@ export function keepingLabel(days: number): string {
   return days === 1 ? '1 day' : `${days} days`
 }
 
-/** What happens to one kind of sound, in words. `goesAt` comes from the app. */
-export function keepingText(sound: Sound, recording: Recording, goesAt: string | undefined, hasGoodTranscript: boolean, now = Date.now()): string {
-  const by = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'long', year: 'numeric' })
-  const gone = recording.audioDeletedAt ?? (sound === 'originals' ? recording.originalsDeletedAt : undefined)
-  if (gone) return `Deleted on ${by.format(Date.parse((sound === 'originals' ? recording.originalsDeletedAt : undefined) ?? gone))}`
-  if (!goesAt) return sound === 'merged' && recording.keepOriginals && !recording.keepMerged ? 'Stays as long as the originals' : 'Kept for good'
-  if (!hasGoodTranscript) return 'Stays until there is a complete transcript'
-  return Date.parse(goesAt) <= now ? 'Old enough to go. Deleted in about a day' : `Deleted after ${by.format(Date.parse(goesAt))}`
+export function planText(plan: SoundPlan, timeZone: string): string {
+  const date = plan.at ? dayText(plan.at, timeZone) : ''
+  switch (plan.state) {
+    case 'recording': return 'Still being recorded'
+    case 'kept': return 'Kept for good'
+    case 'withOriginals': return 'Stays as long as the originals'
+    case 'needsTranscript': return 'Stays until there is a complete transcript'
+    case 'until': return `Stays until ${date} at least`
+    case 'due': return 'Old enough to go. Deleting it takes at least a day, and not before everything was checked'
+    case 'deleting': return 'Being deleted'
+    case 'deleted': return `Deleted on ${date}`
+  }
 }

@@ -27,11 +27,13 @@ export type RecordingChange = Partial<Pick<Recording, 'title' | 'keepOriginals' 
 export interface RecordingFiles {
   folder: string
   files: { name: string; kind: 'original' | 'merged' | 'text' | 'other'; bytes: number }[]
-  /** When the sound may go. Nothing if it stays. */
-  originalsGoAt?: string
-  mergedGoesAt?: string
-  /** Sound is only deleted once there is a complete transcript with words. */
-  hasGoodTranscript: boolean
+  originals: SoundPlan
+  merged: SoundPlan
+}
+/** What happens to one kind of sound. The app decides, see SoundPlan in Sources/AforesaidCore. */
+export interface SoundPlan {
+  state: 'recording' | 'kept' | 'withOriginals' | 'needsTranscript' | 'until' | 'due' | 'deleting' | 'deleted'
+  at?: string
 }
 
 export interface Line {

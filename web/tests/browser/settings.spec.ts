@@ -29,7 +29,7 @@ test('asks before sound is kept for a shorter time, also without the list, and s
   await choose('For good')
   await expect(keep).toHaveText('For good')
   await choose('7 days')
-  await expect(page.getByRole('dialog')).toContainText('the sound of 1 recording')
+  await expect(page.getByRole('dialog')).toContainText('Now 2 recordings are that old.')
   await page.getByRole('button', { name: 'Leave as it is' }).click()
   expect(app.preferences.keeping).toEqual({ originals: 7, merged: 0 })
 

@@ -323,6 +323,8 @@ final class Controller {
 
     private func change(_ work: (inout Settings) throws -> Void) throws {
         var new = settings
+        // If the file or the choice in it was lost while the app runs, this must not bring back the period from before.
+        new.keeping = (try? store.loadSettings().keeping) ?? .forGood
         try work(&new)
         try store.write(new, to: store.settingsFile)
         settings = new
@@ -330,16 +332,19 @@ final class Controller {
         onChange()
     }
 
+    var today: Date { mac.date() }
     func setAutomatic(_ request: AutomaticRequest) throws { try change { $0.apply(request) } }
     func setApp(_ request: AppRequest) throws { try change { try $0.apply(request) } }
     var preferences: Preferences { .init(settings, openAtLogin: mac.opensAtLogin()) }
     func setPreferences(_ request: PreferencesRequest) throws {
         var new = settings
+        if request.keeping == nil { new.keeping = (try? store.loadSettings().keeping) ?? .forGood }
         try new.apply(request)
         // First what macOS may refuse, so that a refused change changes nothing.
         if let on = request.openAtLogin, on != mac.opensAtLogin() { try mac.setOpensAtLogin(on) }
         if request.keeping != nil { try oldSound.restart() }
         try change { $0 = new }
+        if request.keeping != nil { store.changed() }
         if !new.live { live.end() } else if let recording { live.begin(recording.id) }
     }
     func downloadModels() throws {
@@ -363,9 +368,7 @@ final class Controller {
         if change.keepOriginals != nil || change.keepMerged != nil { try oldSound.restart(id) }
         try store.save(m)
         if isNow { recording = m }
-        if change.title != nil, let revision = m.transcript?.revision {
-            attempt(Log.transcripts, "Writing the copy for reading") { try store.writeCopy(store.transcript(id, revision), of: m) }
-        }
+        if change.title != nil { jobs.refreshCopy(id) }
         onChange()
         return m
     }

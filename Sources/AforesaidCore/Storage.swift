@@ -21,7 +21,8 @@ public enum JSON {
         // With fractions, so that two recordings in one second keep their order.
         e.dateEncodingStrategy = .custom { date, encoder in
             var c = encoder.singleValueContainer()
-            try c.encode(date.formatted(Date.ISO8601FormatStyle(includingFractionalSeconds: true)))
+            // The format cuts off instead of rounding, so a time would move a little with every save.
+            try c.encode((date + 0.0005).formatted(Date.ISO8601FormatStyle(includingFractionalSeconds: true)))
         }
         e.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
         return e
@@ -47,7 +48,8 @@ public struct Store: Sendable {
     private let counter = Counter()
     /// Grows with every change to a recording, so that a page knows when to fetch the list again.
     public var changes: Int { counter.value.load(ordering: .relaxed) }
-    private func changed() { counter.value.add(1, ordering: .relaxed) }
+    /// Also when something else changed that a page shows with a recording: its files, or how long they stay.
+    public func changed() { counter.value.add(1, ordering: .relaxed) }
 
     public let root: URL
     public var recordings: URL { root.appendingPathComponent("recordings", isDirectory: true) }
@@ -94,7 +96,9 @@ public struct Store: Sendable {
     /// A damaged settings file is an error, not a silent return to "record everything".
     public func loadSettings() throws -> Settings {
         // With recordings but without a choice, the choice was lost. Then their sound is kept until the user chooses again.
-        let isNew = ((try? FileManager.default.contentsOfDirectory(atPath: recordings.path)) ?? []).allSatisfy { $0.hasPrefix(".") }
+        let isNew =
+            !FileManager.default.fileExists(atPath: recordings.path)
+            || (try? FileManager.default.contentsOfDirectory(atPath: recordings.path))?.allSatisfy { $0.hasPrefix(".") } ?? false
         var settings = Settings()
         guard FileManager.default.fileExists(atPath: settingsFile.path) else {
             if !isNew { settings.keeping = .forGood }

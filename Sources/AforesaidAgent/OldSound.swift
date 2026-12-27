@@ -7,14 +7,22 @@ import Foundation
 @MainActor
 final class OldSound {
     static let looks = 24, pause = 3600.0
+
+    /// One decision, from the look that made it to the deletion. Whatever changes in between ends it.
+    private struct Candidate {
+        var id: String
+        var kind: SoundKind
+        /// The files that were compared with each other. Only the originals need this.
+        var compared: SoundFingerprint?
+    }
     private let store: Store
     private let mac: Mac
     private let playback: Playback
     private var looked: Double
-    private var ready: [String] = []
-    /// Whose merged file was examined since the last look and can stand in for the originals.
-    private var examined: Set<String> = []
-    private(set) var isExamining = false
+    private var ready: [Candidate] = []
+    /// Another number means that decisions from before no longer count.
+    private var round = 0
+    private(set) var isComparing = false
 
     init(store: Store, mac: Mac, playback: Playback) {
         self.store = store
@@ -32,15 +40,20 @@ final class OldSound {
         var recordings: [String: Count]
     }
 
+    private func forgetDecisions() {
+        ready = []
+        round += 1
+    }
+
     /// The user chose a period. Whatever it was before, the time for changing one's mind begins again.
     func restart() throws {
-        ready = []
+        forgetDecisions()
         if FileManager.default.fileExists(atPath: store.dueFile.path) { try FileManager.default.removeItem(at: store.dueFile) }
     }
 
-    /// The same for one recording.
+    /// The same for one recording. Those of others are made again at the next look.
     func restart(_ id: String) throws {
-        ready.removeAll { $0 == id }
+        forgetDecisions()
         guard var counts = counts(), counts.recordings.removeValue(forKey: id) != nil else { return }
         try store.write(counts, to: store.dueFile)
     }
@@ -49,26 +62,33 @@ final class OldSound {
     func tick(_ keeping: Keeping) {
         if mac.clock() - looked >= Self.pause {
             looked = mac.clock()
+            forgetDecisions()
             attempt(Log.sound, "Looking for old sound") { try look(keeping) }
-        } else if !isExamining, let id = ready.popLast() {
-            attempt(Log.sound, "Deleting old sound") { try delete(id, keeping) }
+        } else if !isComparing, let next = ready.popLast() {
+            attempt(Log.sound, "Deleting old sound") { try delete(next, keeping) }
         }
     }
 
-    private func delete(_ id: String, _ keeping: Keeping) throws {
-        let m = try store.find(id), now = mac.date(), unfinished = store.unfinishedDeletion(m)
-        guard isChosen(keeping), !playback.isInUse(id), let kind = unfinished ?? store.dueSound(m, keeping, at: now) else { return }
-        if kind == .originals, !examined.contains(id) {
-            isExamining = true
-            return playback.canReplaceOriginals(m, again: unfinished != nil) { [self] good in
-                isExamining = false
-                guard good else { return }
-                // Everything is asked again at the next tick, because this took a while.
-                examined.insert(id)
-                ready.append(id)
-            }
+    private func delete(_ c: Candidate, _ keeping: Keeping) throws {
+        let m = try store.find(c.id), now = mac.date()
+        // Everything is asked again, because the date, the choice and the files can have changed since the look.
+        guard isChosen(keeping), !playback.isInUse(c.id), store.dueSound(m, keeping, at: now) == c.kind,
+            let counts = counts(), counts.keeping == keeping, counts.recordings[c.id] == .init(kind: c.kind, looks: Self.looks)
+        else { return }
+        if c.kind == .originals {
+            guard let compared = c.compared else { return compare(m) }
+            guard try store.fingerprint(c.id) == compared else { return }
         }
-        try store.deleteSound(id, kind, at: now)
+        try store.deleteSound(c.id, c.kind, at: now)
+    }
+
+    private func compare(_ m: Recording) {
+        isComparing = true
+        playback.compareWithOriginals(m) { [self, round] files in
+            isComparing = false
+            guard let files, round == self.round else { return }
+            ready.append(.init(id: m.id, kind: .originals, compared: files))
+        }
     }
 
     /// The file is asked too, in case it was lost or changed while the app runs.
@@ -77,10 +97,17 @@ final class OldSound {
     private func counts() -> Counts? { try? JSON.decoder.decode(Counts.self, from: Data(contentsOf: store.dueFile)) }
 
     private func look(_ keeping: Keeping) throws {
-        examined = []
+        let now = mac.date()
+        var all = try store.list()
+        for m in all where m.deletingAudio == true {
+            attempt(Log.sound, "Finishing an interrupted deletion") {
+                try store.settleDeletion(m.id, isChosen(keeping) ? keeping : .forGood, at: now)
+            }
+        }
         guard isChosen(keeping) else { return try restart() }
+        all = try store.list()
         // If the counts are lost or belong to another period, they start again.
-        let file = counts(), before = file?.keeping == keeping ? file!.recordings : [:], now = mac.date(), all = try store.list()
+        let file = counts(), before = file?.keeping == keeping ? file!.recordings : [:]
         var found: [String: Counts.Count] = [:]
         for m in all {
             guard let kind = store.dueSound(m, keeping, at: now) else { continue }
@@ -89,6 +116,6 @@ final class OldSound {
         }
         let new = Counts(keeping: keeping, recordings: found)
         if new != file { try store.write(new, to: store.dueFile) }
-        ready = found.filter { $0.value.looks >= Self.looks }.map(\.key) + all.filter { store.unfinishedDeletion($0) != nil }.map(\.id)
+        ready = found.filter { $0.value.looks >= Self.looks }.map { Candidate(id: $0.key, kind: $0.value.kind) }
     }
 }

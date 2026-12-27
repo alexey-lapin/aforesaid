@@ -134,7 +134,7 @@ export class FakeApp {
         this.recordings = [this.status.recording!, ...this.recordings]
         return json(200, this.status)
       case 'POST stop':
-        this.status = { ...this.status, state: 'waiting', live: this.finishing ? 'running' : 'off', liveRecording: this.finishing ? 'now' : undefined, recording: undefined }
+        this.status = { ...this.status, state: 'waiting', live: this.finishing ? 'running' : 'off', liveRecording: this.finishing ? 'now' : undefined, recording: undefined, work: { ...this.status.work, queued: ['now'] } }
         this.recordings = this.recordings.map((r) => (r.state === 'recording' ? { ...r, state: 'recorded', endedAt: new Date().toISOString(), transcript: { state: 'queued' } } : r))
         return json(200, this.status)
       case 'POST recordings/now':
@@ -144,12 +144,13 @@ export class FakeApp {
       case 'GET recordings/long/files': {
         const r = this.recordings.find((r) => r.id === 'long')!
         return json(200, {
-          folder: '/Users/x/Library/Application Support/Aforesaid/recordings/long', hasGoodTranscript: true,
+          folder: '/Users/x/Library/Application Support/Aforesaid/recordings/long',
           files: [
             { name: 'merged.m4a', kind: 'merged', bytes: 43_200_000 }, { name: 'mic-01.caf', kind: 'original', bytes: 345_600_000 },
             { name: 'recording.json', kind: 'text', bytes: 640 }, { name: 'remote-01.caf', kind: 'original', bytes: 345_600_000 }
           ],
-          originalsGoAt: r.keepOriginals ? undefined : '2026-03-09T10:00:00Z', mergedGoesAt: r.keepOriginals || r.keepMerged ? undefined : '2126-04-01T10:00:00Z'
+          originals: r.keepOriginals ? { state: 'kept' } : { state: 'due', at: '2026-03-09T10:00:00Z' },
+          merged: r.keepOriginals ? { state: 'withOriginals' } : { state: 'until', at: '2026-04-01T10:00:00Z' }
         })
       }
       case 'DELETE recordings/none':

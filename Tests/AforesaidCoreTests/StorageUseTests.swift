@@ -24,3 +24,15 @@ import Testing
         #expect(use.recordings == 1 && use.soundBytes == 1500 && use.textBytes > 0 && use.freeBytes > 0)
     }
 }
+
+@Suite struct DateTests {
+    /// A recording is saved many times. Its times must not move.
+    @Test func savingAgainDoesNotMoveATime() throws {
+        for n in 0..<2000 {
+            let first = try JSON.decoder.decode(
+                [Date].self, from: JSON.encoder.encode([Date(timeIntervalSince1970: 1_798_000_000 + Double(n) * 0.0137)]))
+            let second = try JSON.decoder.decode([Date].self, from: JSON.encoder.encode(first))
+            #expect(first == second)
+        }
+    }
+}

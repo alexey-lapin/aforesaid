@@ -14,9 +14,15 @@ final class Desk {
     var date = Date()
     var opensAtLogin = false
     var loginFails = false
-    /// Read on the queue that examines merged sound.
-    final class Flag: Sendable { let value = Mutex(true) }
-    let mergedIsGood = Flag()
+    /// Whether the merged sound is like the originals. Used on the queue that compares them, which `gate` can hold up.
+    final class Comparing: Sendable {
+        let value = Mutex(true)
+        let gate = DispatchSemaphore(value: 1)
+        let begun = Mutex(0)
+        func hold() { gate.wait() }
+        func release() { gate.signal() }
+    }
+    let comparing = Comparing()
     private let mixGate = DispatchSemaphore(value: 1)
     /// Apps that are in a call.
     var calls: Set<String> = []
@@ -74,8 +80,11 @@ final class Desk {
                     mixGate.signal()
                     try Data("sound".utf8).write(to: output)
                 },
-                examineMerged: { [mergedIsGood] _, _, _ in
-                    if !mergedIsGood.value.withLock({ $0 }) { throw StorageError("too short") }
+                compareMerged: { [comparing] _, _ in
+                    comparing.begun.withLock { $0 += 1 }
+                    comparing.gate.wait()
+                    comparing.gate.signal()
+                    if !comparing.value.withLock({ $0 }) { throw StorageError("It differs.") }
                 },
                 opensAtLogin: { [unowned self] in opensAtLogin },
                 setOpensAtLogin: { [unowned self] in

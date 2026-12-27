@@ -39,10 +39,10 @@ import Testing
         for _ in 0..<count {
             d.time += 3600
             d.date += 3600
-            // The merged file is examined on another queue before the originals go.
+            // The merged file is compared on another queue before the originals go.
             for _ in 0..<5 {
                 d.pass(1)
-                try await d.wait("examined") { !d.controller.oldSound.isExamining }
+                try await d.wait("compared") { !d.controller.oldSound.isComparing }
             }
         }
     }
@@ -75,12 +75,12 @@ import Testing
 
     @Test func theOriginalsStayUntilTheMergedSoundIsWhole() async throws {
         let d = try Desk(), id = try await transcribed(d)
-        d.mergedIsGood.value.withLock { $0 = false }
+        d.comparing.value.withLock { $0 = false }
         d.date += 8 * day
         try await hours(d, 30)
         #expect(try hasSound(d, id) && d.store.find(id).originalsGone == nil)
         // Made again if it is missing.
-        d.mergedIsGood.value.withLock { $0 = true }
+        d.comparing.value.withLock { $0 = true }
         try FileManager.default.removeItem(at: d.store.folder(id).appendingPathComponent("merged.m4a"))
         try await hours(d, 1)
         #expect(try !hasSound(d, id) && files(d, id).contains("merged.m4a"))
@@ -120,19 +120,115 @@ import Testing
         #expect(try !files(d, both).contains { $0.hasSuffix(".caf") || $0.hasSuffix(".m4a") })
     }
 
-    @Test func anInterruptedDeletionOfTheOriginalsNeedsTheMergedSound() async throws {
+    /// Comparing takes a while, and anything can happen meanwhile.
+    @Test(arguments: ["keep", "period", "date", "look", "file", "nothing"]) func whatChangesDuringTheComparisonCounts(_ what: String)
+        async throws
+    {
         let d = try Desk(), id = try await transcribed(d)
-        var m = try d.store.find(id)
-        m.originalsDeletedAt = d.date
-        m.deletingAudio = true
-        try d.store.save(m)
-        d.mergedIsGood.value.withLock { $0 = false }
-        try await hours(d, 2)
+        d.date += 8 * day
+        try await hours(d, 23)
+        d.comparing.hold()
+        d.time += 3600
+        d.date += 3600
+        d.pass(2)
+        try await d.wait("comparing") { d.comparing.begun.withLock { $0 } == 1 }
+        #expect(d.controller.oldSound.isComparing)
+        switch what {
+        case "keep":
+            _ = try d.controller.change(id, .init(keepOriginals: true))
+            _ = try d.controller.change(id, .init(keepOriginals: false))
+        case "period": try d.controller.setPreferences(.init(keeping: .init(originals: 6, merged: 30)))
+        case "date": d.date += 60 * day  // now even the merged file seems old enough
+        case "look":
+            d.time += 3600
+            d.pass(1)
+        case "file": try Data("another".utf8).write(to: d.store.folder(id).appendingPathComponent("merged.m4a"))
+        default: break
+        }
+        d.comparing.release()
+        try await d.wait("compared") { !d.controller.oldSound.isComparing }
+        d.pass(1)
+        #expect(try hasSound(d, id) == (what != "nothing") && files(d, id).contains("merged.m4a"), "\(what)")
+    }
+
+    /// The last look found the originals due. Then the date jumps, before anything was deleted.
+    @Test func everyKindOfSoundNeedsItsOwnLooks() async throws {
+        let d = try Desk(), id = try await transcribed(d)
+        d.date += 8 * day
+        try await hours(d, 23)
+        d.time += 3600
+        d.pass(1)
+        d.date += 60 * day
+        d.pass(5)
+        #expect(try hasSound(d, id) && files(d, id).contains("merged.m4a"))
+        try await hours(d, 22)
         #expect(try hasSound(d, id))
-        d.mergedIsGood.value.withLock { $0 = true }
-        try await hours(d, 1)
-        #expect(try !hasSound(d, id) && files(d, id).contains("merged.m4a"))
-        #expect(try d.store.find(id).deletingAudio == nil)
+        try await hours(d, 2)
+        #expect(try !files(d, id).contains("merged.m4a"))
+    }
+
+    @Test func anInterruptedDeletionIsUndoneFinishedOrStopped() async throws {
+        for (missing, keep) in [(false, false), (true, false), (true, true)] {
+            let d = try Desk(), id = try await transcribed(d)
+            d.date += 8 * day
+            var m = try d.store.find(id)
+            m.originalsDeletedAt = d.date
+            m.deletingAudio = true  // as if the app had ended in the middle
+            try d.store.save(m)
+            if missing { try FileManager.default.removeItem(at: d.store.folder(id).appendingPathComponent("remote-01.caf")) }
+            #expect(try d.store.files(id, .init(originals: 7, merged: 30), at: d.date).originals.state == .deleting)
+            _ = try d.controller.change(id, .init(keepOriginals: keep))
+            try await hours(d, 1)
+            m = try d.store.find(id)
+            #expect(m.deletingAudio == nil && (m.originalsGone != nil) == missing)
+            #expect(try hasSound(d, id) == (!missing || keep) && files(d, id).contains("merged.m4a"))
+        }
+    }
+
+    /// Someone copied the originals back from a backup.
+    @Test func originalsThatWerePutBackStay() async throws {
+        let d = try Desk(), id = try await transcribed(d), original = d.store.folder(id).appendingPathComponent("remote-01.caf")
+        let sound = try Data(contentsOf: original)
+        d.date += 8 * day
+        try await hours(d, 26)
+        #expect(try !hasSound(d, id))
+        try sound.write(to: original)
+        d.date += 30 * day
+        try await hours(d, 26)
+        #expect(try !files(d, id).contains("merged.m4a") && Data(contentsOf: original) == sound)
+    }
+
+    @Test func aFailedDeletionChangesNothing() async throws {
+        let d = try Desk(), id = try await transcribed(d), before = try files(d, id), m = try d.store.find(id)
+        try FileManager.default.removeItem(at: d.store.work)
+        try Data("in the way".utf8).write(to: d.store.work)
+        #expect(throws: (any Error).self) { try d.store.deleteSound(id, .all, at: d.date) }
+        #expect(try files(d, id) == before && d.store.find(id) == m)
+    }
+
+    @Test func anotherSettingDoesNotBringBackALostPeriod() async throws {
+        let d = try Desk(), id = try await transcribed(d)
+        d.date += 31 * day
+        try await hours(d, 23)
+        try FileManager.default.removeItem(at: d.store.settingsFile)
+        try d.controller.setPreferences(.init(notifications: false))
+        #expect(d.controller.preferences.keeping == .forGood)
+        try await hours(d, 30)
+        #expect(try hasSound(d, id))
+    }
+
+    /// Files from before the merged file had two sides.
+    @Test func theOldMergedFileStaysUntilTheNewOneWasCompared() async throws {
+        let d = try Desk(), id = try await transcribed(d), folder = d.store.folder(id)
+        try FileManager.default.moveItem(at: folder.appendingPathComponent("merged.m4a"), to: folder.appendingPathComponent("playback.m4a"))
+        try Data("damaged".utf8).write(to: folder.appendingPathComponent("remote-01.caf"))
+        var answer: Result<Playback.Sound, any Error>?
+        d.controller.playback.file(id, ahead: true) { answer = $0 }
+        try await d.wait("answered") { answer != nil }
+        #expect(try answer?.get().url.lastPathComponent == "playback.m4a")  // it still has both voices
+        d.date += 8 * day
+        try await hours(d, 26)
+        #expect(try files(d, id).contains("playback.m4a") && hasSound(d, id))
     }
 
     @Test func aWrongDateDeletesNothing() async throws {
@@ -251,23 +347,17 @@ import Testing
         #expect(try !hasSound(d, id))
     }
 
-    @Test func nothingIsDeletedDuringACallAndAnInterruptedDeletionIsFinished() async throws {
-        let d = try Desk(), id = try await transcribed(d), damaged = try await transcribed(d)
-        for id in [id, damaged] {
-            var m = try d.store.find(id)
-            m.audioDeletedAt = d.date
-            m.deletingAudio = true  // as if the app had ended right after noting it
-            try d.store.save(m)
-        }
-        try FileManager.default.removeItem(at: d.store.folder(damaged).appendingPathComponent("transcripts/1.json"))
+    @Test func nothingIsDeletedDuringACall() async throws {
+        let d = try Desk(), id = try await transcribed(d)
+        d.date += 31 * day
+        try await hours(d, 23)
         let running = try d.controller.start().id
-        try await hours(d, 2)
+        try await hours(d, 5)
         #expect(try hasSound(d, id))
         d.controller.stop(running)
         d.recorders.last!.finish()
         try await hours(d, 1)
         #expect(try !hasSound(d, id))
-        #expect(try hasSound(d, damaged))  // the transcript is gone, so what is left of the sound is all there is
     }
 }
 
@@ -329,8 +419,10 @@ import Testing
         try await d.wait("published") { d.state(id) == .done }
         #expect(try d.store.find(id).title == "Weekly plan")
         _ = try d.controller.change(id, .init(title: "Plan for May"))
-        #expect(
-            try String(contentsOf: d.store.folder(id).appendingPathComponent("transcript.md"), encoding: .utf8).contains("Plan for May"))
+        try await d.wait("the copy has the new title") {
+            (try? String(contentsOf: d.store.folder(id).appendingPathComponent("transcript.md"), encoding: .utf8))?.contains("Plan for May")
+                == true
+        }
         for bad in [" ", String(repeating: "x", count: 201)] {
             #expect(throws: (any Error).self) { try d.controller.change(id, .init(title: bad)) }
         }
@@ -343,15 +435,19 @@ import Testing
         for name in ["mic-01.caf", "merged.m4a", "notes.txt"] { try Data("xx".utf8).write(to: folder.appendingPathComponent(name)) }
         try Data(#"{"type":"file","track":"mic","file":"mic-01.caf"}"#.utf8).write(to: folder.appendingPathComponent("timing.jsonl"))
         let keeping = Keeping(originals: 7, merged: 3), end = try d.store.find(id).endedAt!
-        var f = try d.store.files(id, keeping)
+        var f = try d.store.files(id, keeping, at: d.date)
         #expect(
             f.files.filter { $0.kind != .text }.map { "\($0.kind) \($0.name) \($0.bytes)" } == [
                 "merged merged.m4a 2", "original mic-01.caf 2", "other notes.txt 2"
             ])
-        #expect(f.originalsGoAt == end + 7 * 86400 && f.mergedGoesAt == end + 7 * 86400)  // never before the originals
-        #expect(!f.hasGoodTranscript)
+        #expect(f.originals.state == .needsTranscript && f.merged.state == .needsTranscript)
+        try d.engines.last!.succeed()
+        try await d.wait("published") { d.state(id) == .done }
+        f = try d.store.files(id, keeping, at: d.date)
+        #expect(f.originals == .init(.until, end + 7 * 86400) && f.merged == f.originals)  // never before the originals
+        #expect(try d.store.files(id, keeping, at: end + 8 * 86400).originals.state == .due)
         _ = try d.controller.change(id, .init(keepOriginals: true))
-        f = try d.store.files(id, keeping)
-        #expect(f.originalsGoAt == nil && f.mergedGoesAt == nil)
+        f = try d.store.files(id, keeping, at: d.date)
+        #expect(f.originals.state == .kept && f.merged.state == .withOriginals)
     }
 }

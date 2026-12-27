@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, watch } from 'vue'
-import type { Recording } from '../api/types'
-import { keepingText, type Sound } from '../lib/keeping'
+import type { Recording, SoundPlan } from '../api/types'
+import { planText, type Sound } from '../lib/keeping'
 import { size } from '../lib/size'
 import { day, duration, timeOfDay } from '../lib/time'
 import { useChangeRecording, useFiles } from '../queries/recordings'
@@ -20,13 +20,13 @@ const sound = computed(() => {
   const files = info.value
   if (!files) return []
   const bytes = (kind: string) => files.files.filter((f) => f.kind === kind).reduce((sum, f) => sum + f.bytes, 0)
-  const row = (name: Sound, title: string, kind: string, goesAt: string | undefined, isKept: boolean, isGone: boolean) => ({
-    name, title, isKept, isGone,
-    description: [bytes(kind) ? size(bytes(kind)) : '', keepingText(name, recording, goesAt, files.hasGoodTranscript)].filter(Boolean).join('. ')
+  const row = (name: Sound, title: string, kind: string, plan: SoundPlan, isKept: boolean) => ({
+    name, title, isKept, isGone: plan.state === 'deleted',
+    description: [bytes(kind) ? size(bytes(kind)) : '', planText(plan, recording.timeZone)].filter(Boolean).join('. ')
   })
   return [
-    row('originals', 'Original tracks', 'original', files.originalsGoAt, recording.keepOriginals === true, Boolean(recording.originalsDeletedAt ?? recording.audioDeletedAt)),
-    row('merged', 'Merged sound', 'merged', files.mergedGoesAt, recording.keepMerged === true, Boolean(recording.audioDeletedAt))
+    row('originals', 'Original tracks', 'original', files.originals, recording.keepOriginals === true),
+    row('merged', 'Merged sound', 'merged', files.merged, recording.keepMerged === true)
   ]
 })
 function keep(name: Sound, on: boolean) {
