@@ -9,7 +9,7 @@ test('a translation appears below its sentences and can be chosen for each recor
 
   app.translations = { revision: 1, live: {}, transcript: { 1: { to: 'ru', text: 'Доброе утро, всем слышно?' } }, left: 1, isWorking: true }
   await page.getByLabel('Translate into').click()
-  await expect(page.getByRole('option', { name: 'German' })).toContainText('macOS has to download it first')
+  await expect(page.getByRole('option', { name: 'German' })).toContainText('Needs a download by macOS')
   await page.getByRole('option', { name: 'Russian' }).click()
   await expect(page.getByLabel('Translation')).toHaveText(['Доброе утро, всем слышно?'])
   expect(app.sent).toEqual({ to: 'ru' })

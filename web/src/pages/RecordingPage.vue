@@ -90,6 +90,7 @@ const warnings = computed(() =>
         </template>
         <template #trailing><span class="truncate text-sm text-muted">{{ when }}</span></template>
         <template #right>
+          <LanguageSelect v-if="recording && translated" :language="translated.to" label="Translate into" @change="translate({ id, to: $event })" />
           <RecordingMenu v-if="recording" :recording="recording" :busy="working || waiting" @rename="renaming = true" @delete="deleteIt" />
         </template>
       </UDashboardNavbar>
@@ -106,7 +107,6 @@ const warnings = computed(() =>
         <div class="flex shrink-0 flex-wrap items-center border-b border-default px-4 pt-1">
           <UTabs v-model="tab" :items="tabItems" :content="false" variant="link" size="sm" color="neutral" :ui="{ list: 'border-0' }" />
           <RecordingHighlights v-if="all.length" :lines="lines" :speakers="speakers" :length="duration(recording.startedAt, recording.endedAt)" @name="naming = $event" />
-          <LanguageSelect v-if="translated" :language="translated.to" label="Translate into" class="mb-1 ml-auto" @change="translate({ id, to: $event })" />
         </div>
         <p v-if="translated?.problem" class="shrink-0 border-b border-default px-6 py-2 text-sm text-warning">{{ translated.problem }}</p>
         <NameSpeaker :id="id" v-model:speaker="naming" :speakers="speakers" :revision="showsLive ? undefined : transcript?.revision" />

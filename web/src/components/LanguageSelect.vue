@@ -11,7 +11,7 @@ const items = computed(() => [
   { label: 'No translation', value: NONE },
   // What is there already comes first.
   ...(languages.value ?? []).toSorted((a, b) => Number(b.installed) - Number(a.installed))
-    .map((l) => ({ label: l.name, value: l.id, description: l.installed ? undefined : 'macOS has to download it first' }))
+    .map((l) => ({ label: l.name, value: l.id, description: l.installed ? undefined : 'Needs a download by macOS' }))
 ])
 </script>
 
