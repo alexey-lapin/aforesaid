@@ -130,8 +130,8 @@ name: Claude Code, Codex and OpenCode are only examples to copy (`SummaryExample
 
 - `summary.json` holds what is wanted, the text, who wrote it and from which transcript. `summary.md` is a copy for reading. A failed try
   keeps the old text and is not repeated by itself, because each one can cost money. After a crash it goes on once.
-- **Anybody in a call can say something that sounds like an instruction.** The examples therefore start their programs without tools, settings,
-  plugins and saved sessions, as far as each allows. Any command runs in an empty folder and without this app's environment. Instructions and text go
+- **Anybody in a call can say something that sounds like an instruction.** The examples therefore start their programs without tools and
+  plugins, and without the user's settings and saved sessions as far as each allows. OpenCode still reads its global settings, see below. Any command runs in an empty folder and without this app's environment. Instructions and text go
   through the input and never appear in the list of running programs. The page shows the result without HTML, links or pictures.
 - **Codex needs its tools switched off one by one.** Its read-only sandbox only forbids writing. In a trial on 27 December 2026 it still read
   a file and listed the tools of connected apps. With the features in its example
@@ -142,7 +142,8 @@ name: Claude Code, Codex and OpenCode are only examples to copy (`SummaryExample
   too, because the denying agent alone still started an MCP server and a plugin. The old `permission` of version 1 was converted and also
   offered none; `share` is gone. `OPENCODE_CONFIG_CONTENT` and `OPENCODE_CONFIG_PROJECT_DISABLE` are read by the program but were not in the
   documentation, so check them again after an update. OpenCode keeps the session, transcript included, in its own database.
-  It still reads the user's global `AGENTS.md` and instructions from the global settings, and sends them along; `CLAUDE.md` is left out.
+  It still reads the user's global `AGENTS.md` and instructions from the global settings, and sends them along; `CLAUDE.md` is left out. It also
+  looks through the global skills, and fetches those that the settings name by address, before the policy hides them from the model.
 - A text only goes to the command that was set when the summary was asked for. If another one is chosen before it begins, or automatic
   summaries are switched off, it stops and says so.
 - A program that ends before it has read everything gives no summary. What it leaves running is ended with it.
