@@ -14,8 +14,8 @@ const choices = computed(() => SPEECH.map((c) => (c.value === 'parakeet' && !has
 const explained = computed(() => {
   if (speech === 'gigaam') return 'For every call'
   if (speech === 'parakeet') return hasParakeet.value ? 'For every call, in any language' : 'It is missing. Download it below, or choose another model.'
-  if (!hasParakeet.value) return 'GigaAM v4 for now. Download Parakeet Ultra below for group calls that are mostly in English.'
   if (!live) return 'GigaAM v4 while live text is off'
+  if (!hasParakeet.value) return 'GigaAM v4 for now. Download Parakeet Ultra below for group calls that are mostly in English.'
   return 'Parakeet Ultra if the live text shows several people taking turns, mostly in English. Otherwise GigaAM v4.'
 })
 

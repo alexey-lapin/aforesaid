@@ -275,6 +275,23 @@ import Testing
         #expect(d.engines[0].request.sets == ["gigaam"])
     }
 
+    @Test func nothingIsFetchedWhileLiveTextRunsWithoutTheVoices() throws {
+        let d = try Desk(live: true)
+        for set in ModelSet.needed { try d.install(set) }
+        _ = try d.controller.start()
+        #expect(throws: APIError.self) { try d.controller.downloadModels() }
+        #expect(d.engines.count == 1 && !d.engines[0].killed)
+    }
+
+    @Test func aPartOfAnOptionalModelIsRepairedToo() throws {
+        let d = try Desk()
+        try d.install(.parakeet)
+        try FileManager.default.removeItem(at: ModelSet.parakeet.place(ModelSet.parakeet.files[0], in: d.store.models))
+        try d.controller.downloadModels()
+        let work = d.controller.status.work
+        #expect((work.downloading + work.toDownload).contains("parakeet"))
+    }
+
     @Test func liveTextIsNotInterrupted() async throws {
         let d = try Desk(live: true), stick = try folder(d)
         for set in ModelSet.standard {

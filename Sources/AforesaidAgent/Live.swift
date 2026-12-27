@@ -63,6 +63,8 @@ final class Live {
     // MARK: State
 
     var isBusy: Bool { session != nil }
+    /// Its program has the models open. After a recording it only takes seconds, and a download waits for that.
+    var isRunning: Bool { session.map { $0.run != nil && $0.over == nil && !$0.finished } ?? false }
     var state: AgentStatus.LiveState {
         guard let s = session, launch != nil else { return .off }
         if s.failures >= Self.tries { return .failed }
@@ -128,17 +130,6 @@ final class Live {
         let saved = DispatchSemaphore(value: 0)
         writing.async { saved.signal() }
         if saved.wait(timeout: .now() + 2) == .timedOut { Log.transcripts.error("Live text was not saved completely") }
-    }
-
-    /// The models are about to be downloaded or repaired. It goes on by itself afterwards. The last words after a recording take only
-    /// seconds, so the download waits for them.
-    func makeWay() {
-        guard let s = session, let run = s.run, s.over == nil, !s.finished else { return }
-        session!.job = UUID()  // its end is no crash
-        session!.run = nil
-        run.kill()
-        session!.text.dropUnfinished()
-        watchers.values.forEach(sendAll)
     }
 
     /// Once a second.

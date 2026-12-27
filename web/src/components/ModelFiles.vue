@@ -14,7 +14,7 @@ const { mutate: add, isLoading: isAdding } = useImportModels()
 const { mutate: remove, isLoading: isRemoving } = useRemoveModel()
 
 const percent = computed(() => Math.round((work.progress ?? 0) * 100))
-const left = computed(() => use.models.filter((m) => !m.isOptional).reduce((sum, m) => sum + m.fullBytes - m.bytes, 0))
+const left = computed(() => use.models.filter((m) => !m.isOptional).reduce((sum, m) => sum + m.missingBytes, 0))
 /** All that are fetched together share one number. */
 const progress = computed(() => {
   if (work.downloading.length) return 'Getting and checking'

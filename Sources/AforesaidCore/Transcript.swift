@@ -8,6 +8,8 @@ public struct Transcript: Codable, Equatable, Sendable {
             case overlap
             /// Possibly the others' voices from the speakers, picked up by the microphone.
             case echo
+            /// Far from any moment at which this person was heard, and only given to them because nobody else was. Not used to find a name.
+            case far
         }
         public var id: Int
         /// `mic` or `remote`.
@@ -137,6 +139,7 @@ public enum LineBuilder: Sendable {
         var word: TimedWord
         var speaker: Int?
         var overlap: Bool
+        var far = false
     }
 
     public static func lines(mic: [TimedWord], remote: [TimedWord], turns: [SpeakerTurn]) -> [Transcript.Line] {
@@ -173,7 +176,8 @@ public enum LineBuilder: Sendable {
     /// docs/transcripts.md: with 0.15 many words of Parakeet had no speaker, and more than 0.5 hardly helps. Live text stays with 0.15:
     /// it is only written by GigaAM, for which more made no difference.
     /// If only one of the others spoke in the whole recording, every word is theirs.
-    private static func near(_ turns: [SpeakerTurn]) -> Double { Set(turns.map(\.speaker)).count == 1 ? .infinity : 0.5 }
+    private static func near(_ turns: [SpeakerTurn]) -> Double { Set(turns.map(\.speaker)).count == 1 ? .infinity : usual }
+    private static let usual = 0.5
 
     /// Who said each word. Where people talk at once nobody can tell from the time alone, so the word is marked. It stays with
     /// whoever was already talking, but only if they have not stopped since.
@@ -184,16 +188,19 @@ public enum LineBuilder: Sendable {
             func shared(_ t: SpeakerTurn) -> Double { min(t.end, w.end) - max(t.start, w.start) }
             let active = turns.filter { $0.start <= middle && middle < $0.end }
             let turn: SpeakerTurn?
+            var distance = 0.0
             if active.isEmpty {
                 let nearest = turns.map { ($0, max($0.start - middle, middle - $0.end)) }.min { $0.1 < $1.1 }
                 turn = nearest.flatMap { $0.1 <= near ? $0.0 : nil }
+                distance = nearest?.1 ?? 0
             } else if let current, active.contains(current) {
                 turn = current
             } else {
                 turn = active.max { (shared($0), $1.speaker) < (shared($1), $0.speaker) }
             }
             current = turn
-            return Labelled(word: w, speaker: turn?.speaker, overlap: Set(active.map(\.speaker)).count > 1)
+            return Labelled(
+                word: w, speaker: turn?.speaker, overlap: Set(active.map(\.speaker)).count > 1, far: turn != nil && distance > usual)
         }
     }
 
@@ -203,10 +210,12 @@ public enum LineBuilder: Sendable {
         func flush() {
             guard let first = line.first, let last = line.last else { return }
             let text = line.map(\.word.text).joined(separator: " ")
+            let flags =
+                (line.contains(where: \.overlap) ? [Transcript.Line.Flag.overlap] : []) + (line.contains(where: \.far) ? [.far] : [])
             out.append(
                 .init(
                     id: 0, track: track, speaker: name(first.speaker), start: first.word.start, end: max(last.word.end, first.word.start),
-                    language: language(text), text: text, flags: line.contains(where: \.overlap) ? [.overlap] : nil))
+                    language: language(text), text: text, flags: flags.isEmpty ? nil : flags))
             line = []
         }
         for w in words where !w.word.text.isEmpty {

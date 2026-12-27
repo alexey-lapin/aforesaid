@@ -60,7 +60,7 @@ public enum WhoIsWho {
 
     /// The lines of the others in which only one of them talks. Where several do, nobody can say whose time it is.
     static func alone(_ lines: [Transcript.Line]) -> [Transcript.Line] {
-        lines.filter { $0.track == "remote" && $0.speaker != nil && $0.flags?.contains(.overlap) != true }
+        lines.filter { $0.track == "remote" && $0.speaker != nil && $0.flags.map { $0.contains(.overlap) || $0.contains(.far) } != true }
     }
 
     /// Which speakers of two texts talk at the same times.

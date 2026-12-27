@@ -1,9 +1,9 @@
 name: Release
 
-# Started by hand on main. The version is the one in App/Info.plist: raise it first. A version such as 0.2.0-rc.1 becomes a prerelease
-# and does not reach the Homebrew tap. A trial builds and tests everything, and publishes nothing.
+# Started by hand, see docs/release.md. A trial builds, packs and tests everything with a signature for trials, and publishes nothing.
+# Whoever has the certificate can pass as Aforesaid, so only the job `pack` gets it, which runs no build tools and no libraries.
 #
-# Secrets:
+# Secrets, best kept in the environment `release`, which only works on main:
 #   SIGNING_CERTIFICATE, SIGNING_PASSWORD   the certificate "Aforesaid Signing" with its key, as base64 of a .p12 file
 #   TAP_GITHUB_TOKEN                        fine-grained token, Contents: read and write on alexey-lapin/homebrew-tap
 
@@ -14,6 +14,10 @@ on:
         description: Only try it, publish nothing
         type: boolean
         default: true
+      candidate:
+        description: "For a version to try out: rc.1, rc.2 … It does not reach the Homebrew tap"
+        type: string
+        default: ""
 
 permissions:
   contents: read
@@ -22,13 +26,16 @@ concurrency:
   group: release
   cancel-in-progress: false
 
+env:
+  CANDIDATE: ${{ inputs.candidate }}
+
 jobs:
   plan:
-    runs-on: macos-26
+    runs-on: ubuntu-latest
     outputs:
-      version: ${{ steps.plan.outputs.version }}
+      release: ${{ steps.plan.outputs.release }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
       - id: plan
@@ -37,94 +44,176 @@ jobs:
           TRIAL: ${{ inputs.trial }}
         run: |
           set -euo pipefail
-          version="$(plutil -extract CFBundleShortVersionString raw App/Info.plist)"
-          echo "version=$version" >> "$GITHUB_OUTPUT"
+          version="$(sed -n 's/.*CFBundleShortVersionString<\/key><string>\([^<]*\).*/\1/p' App/Info.plist)"
+          release="$version${CANDIDATE:+-$CANDIDATE}"
+          [[ "$release" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-rc\.[0-9]+)?$ ]] || { echo "Not a version. A candidate is called rc.1, rc.2 …"; exit 1; }
+          echo "release=$release" >> "$GITHUB_OUTPUT"
           [[ "$TRIAL" == true ]] && exit 0
           [[ "$GITHUB_REF" == refs/heads/main ]] || { echo "Release from main."; exit 1; }
-          if gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/v$version" >/dev/null 2>&1; then
-            echo "v$version exists already. Raise the version in App/Info.plist."; exit 1
-          fi
+          # An empty list if there is none, and an error if GitHub cannot say.
+          known="$(gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/v$release" --jq '.[].ref')"
+          ! grep -qx "refs/tags/v$release" <<< "$known" || { echo "v$release exists already. Raise the version in App/Info.plist."; exit 1; }
 
   check:
     needs: plan
     uses: ./.github/workflows/check.yml
 
   build:
-    needs: [plan, check]
+    needs: plan
     runs-on: macos-26
     timeout-minutes: 45
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: 26
-      # Everything is built before the certificate is there, so that no build tool can read it.
       - run: scripts/build.sh
-      - name: Sign with the certificate
+      - run: tar -czf unsigned.tar.gz -C build Aforesaid.app
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: unsigned
+          path: unsigned.tar.gz
+          retention-days: 1
+
+  pack:
+    needs: [check, build]
+    runs-on: macos-26
+    timeout-minutes: 15
+    environment: ${{ inputs.trial && 'trial' || 'release' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: unsigned
+      - run: mkdir -p build && tar -xzf unsigned.tar.gz -C build
+      - name: Sign
+        if: ${{ !inputs.trial }}
         env:
           CERTIFICATE: ${{ secrets.SIGNING_CERTIFICATE }}
           PASSWORD: ${{ secrets.SIGNING_PASSWORD }}
-          TRIAL: ${{ inputs.trial }}
         run: |
           set -euo pipefail
-          if [[ -z "$CERTIFICATE" ]]; then
-            [[ "$TRIAL" == true ]] || { echo "The secret SIGNING_CERTIFICATE is missing."; exit 1; }
-            echo "ALLOW_OTHER_SIGNATURE=yes" >> "$GITHUB_ENV"; exit 0
-          fi
+          [[ -n "$CERTIFICATE" ]] || { echo "The secret SIGNING_CERTIFICATE is missing."; exit 1; }
           keychain="$RUNNER_TEMP/signing.keychain-db"; secret="$(uuidgen)"
+          trap 'rm -f "$RUNNER_TEMP/signing.p12"; security delete-keychain "$keychain" || true' EXIT
           security create-keychain -p "$secret" "$keychain"
           security unlock-keychain -p "$secret" "$keychain"
           base64 -D <<< "$CERTIFICATE" > "$RUNNER_TEMP/signing.p12"
           security import "$RUNNER_TEMP/signing.p12" -k "$keychain" -P "$PASSWORD" -T /usr/bin/codesign
-          rm "$RUNNER_TEMP/signing.p12"
           security set-key-partition-list -S apple-tool:,apple: -s -k "$secret" "$keychain" >/dev/null
           security list-keychains -d user -s "$keychain" login.keychain-db
           SIGN_IDENTITY="Aforesaid Signing" scripts/sign.sh build/Aforesaid.app
-          security delete-keychain "$keychain"
+      # Runs the app, so only after the certificate is gone.
       - run: scripts/package.sh
-      - name: Test the packed app
-        run: |
-          set -euo pipefail
-          rm -rf build/Aforesaid.app
-          tar -xzf build/release/aforesaid_*.tar.gz -C build Aforesaid.app
-          (cd web && npx playwright install webkit)
-          scripts/test-page.sh
-      - uses: actions/upload-artifact@v7
+        env:
+          ALLOW_OTHER_SIGNATURE: ${{ inputs.trial && 'yes' || 'no' }}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: release
           path: build/release
           if-no-files-found: error
+          retention-days: ${{ inputs.trial && 1 || 30 }}
+
+  test:
+    needs: pack
+    runs-on: macos-26
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: 26
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: release
+          path: release
+      - name: Install it with Homebrew
+        run: |
+          set -euo pipefail
+          (cd release && shasum -a 256 --check checksums.txt)
+          brew tap-new --no-git aforesaid/trial >/dev/null
+          formula="$(brew --repository aforesaid/trial)/Formula/aforesaid.rb"; mkdir -p "$(dirname "$formula")"
+          sed "s|url \".*/|url \"file://$PWD/release/|" release/aforesaid.rb > "$formula"
+          brew install aforesaid/trial/aforesaid
+          brew test aforesaid/trial/aforesaid
+          app="$(brew --prefix aforesaid)/Aforesaid.app"
+          codesign --verify --strict --deep "$app"
+          mkdir -p build && ditto "$app" build/Aforesaid.app
+          ln -s Aforesaid.app/Contents/Helpers/aforesaid build/aforesaid
+      - run: npm ci && npx playwright install webkit
+        working-directory: web
+      - run: WITHOUT_TRANSLATION=1 scripts/test-page.sh
 
   publish:
-    needs: [plan, build]
+    needs: [plan, test]
     if: ${{ !inputs.trial }}
     runs-on: ubuntu-latest
     permissions:
       contents: write
     env:
-      VERSION: ${{ needs.plan.outputs.version }}
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TAG: v${{ needs.plan.outputs.release }}
     steps:
-      - uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           name: release
           path: release
-      - name: Create the tag and the release
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
+      # Both steps can be repeated after a failure: what is there already must be exactly this.
+      - name: Tag the commit that was tested
         run: |
           set -euo pipefail
           (cd release && sha256sum --check checksums.txt)
-          kind=(); [[ "$VERSION" == *-* ]] && kind=(--prerelease)
-          gh release create "v$VERSION" release/*.tar.gz release/checksums.txt --target "$GITHUB_SHA" --title "$VERSION" --generate-notes "${kind[@]}"
+          at="$(gh api "repos/$GH_REPO/git/matching-refs/tags/$TAG" --jq ".[] | select(.ref == \"refs/tags/$TAG\") | .object.sha")"
+          if [[ -z "$at" ]]; then
+            gh api "repos/$GH_REPO/git/refs" -f "ref=refs/tags/$TAG" -f "sha=$GITHUB_SHA" >/dev/null
+          elif [[ "$at" != "$GITHUB_SHA" ]]; then
+            echo "$TAG is at another commit."; exit 1
+          fi
+      - name: Publish the release
+        run: |
+          set -euo pipefail
+          known="$(gh release list --limit 100 --json tagName,isDraft --jq ".[] | select(.tagName == \"$TAG\") | .isDraft")"
+          if [[ "$known" == false ]]; then
+            gh release download "$TAG" --pattern checksums.txt --output published.txt
+            cmp published.txt release/checksums.txt && echo "Published already."
+            exit
+          fi
+          [[ -z "$known" ]] || gh release delete "$TAG" --yes  # a draft whose files did not all arrive
+          kind=(); [[ "$TAG" == *-* ]] && kind=(--prerelease)
+          gh release create "$TAG" release/*.tar.gz release/checksums.txt --verify-tag --title "${TAG#v}" --generate-notes "${kind[@]}"
+
+  tap:
+    needs: [plan, publish]
+    if: ${{ !inputs.trial && !contains(needs.plan.outputs.release, '-') }}
+    runs-on: ubuntu-latest
+    environment: release
+    env:
+      VERSION: ${{ needs.plan.outputs.release }}
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: release
+          path: release
       - name: Update the Homebrew tap
-        if: ${{ !contains(needs.plan.outputs.version, '-') }}
         env:
           GH_TOKEN: ${{ secrets.TAP_GITHUB_TOKEN }}
         run: |
           set -euo pipefail
-          file=repos/alexey-lapin/homebrew-tap/contents/Formula/aforesaid.rb
-          old=(); if sha="$(gh api "$file" --jq .sha 2>/dev/null)"; then old=(-f "sha=$sha"); fi
-          gh api -X PUT "$file" -f "message=aforesaid v$VERSION" -f "content=$(base64 -w0 release/aforesaid.rb)" "${old[@]}" --jq .commit.html_url
+          folder=repos/alexey-lapin/homebrew-tap/contents/Formula
+          sha="$(gh api "$folder" --jq '.[] | select(.name == "aforesaid.rb") | .sha')"
+          old=()
+          if [[ -n "$sha" ]]; then
+            old=(-f "sha=$sha")
+            gh api "$folder/aforesaid.rb" --jq .content | base64 -d > old.rb
+            cmp -s old.rb release/aforesaid.rb && { echo "It is there already."; exit; }
+            before="$(sed -n 's/^  version "\(.*\)"$/\1/p' old.rb)"
+            [[ "$(printf '%s\n' "$before" "$VERSION" | sort -V | tail -1)" == "$VERSION" ]] || { echo "The tap has $before, which is newer."; exit 1; }
+          fi
+          gh api -X PUT "$folder/aforesaid.rb" -f "message=aforesaid v$VERSION" -f "content=$(base64 -w0 release/aforesaid.rb)" "${old[@]}" --jq .commit.html_url

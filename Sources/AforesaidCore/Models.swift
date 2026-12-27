@@ -53,6 +53,11 @@ public struct ModelSet: Sendable {
     /// All files have the right size. Whether they are right is checked before they are used.
     public func isInstalled(in models: URL) -> Bool { files.allSatisfy { isPresent($0, in: models) } }
 
+    /// Also if it is not complete.
+    public func hasFiles(in models: URL) -> Bool { files.contains { FileManager.default.fileExists(atPath: place($0, in: models).path) } }
+    /// What a download still has to get.
+    public func missingBytes(in models: URL) -> Int { files.filter { !isPresent($0, in: models) }.reduce(0) { $0 + $1.bytes } }
+
     public func check(_ file: ModelFile, in models: URL) throws {
         guard isPresent(file, in: models), try ModelFile.hash(place(file, in: models)) == file.sha256 else {
             throw StorageError("The model file \(folder)/\(file.path) is damaged. Check and repair the models in Settings.")
@@ -63,6 +68,13 @@ public struct ModelSet: Sendable {
     /// Only what we put there, and the folders that are empty then.
     public func remove(from models: URL) throws {
         let home = models.appendingPathComponent(folder)
+        for file in files {  // before anything is gone
+            var isFolder: ObjCBool = false
+            let url = place(file, in: models)
+            guard !FileManager.default.fileExists(atPath: url.path, isDirectory: &isFolder) || !isFolder.boolValue else {
+                throw StorageError("\(url.path) is a folder and not ours, so nothing was removed.")
+            }
+        }
         var folders: Set<String> = [home.path]
         for file in files {
             let url = place(file, in: models)

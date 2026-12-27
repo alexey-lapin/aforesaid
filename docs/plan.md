@@ -167,7 +167,7 @@ detection run on Core ML through FluidAudio (Apache-2.0). Translation uses Apple
 
 ## Summaries
 
-Written by Claude Code, Codex, OpenCode or any command, by hand or after every transcript. See [docs/transcripts.md](transcripts.md).
+Written by Claude Code, Codex, OpenCode or any command, by hand or after every transcript. See [transcripts.md](transcripts.md).
 Choosing a program is the opt-in for sending it text. A transcript that does not fit is reported, never cut silently.
 
 ## Build order

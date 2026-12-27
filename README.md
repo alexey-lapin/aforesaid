@@ -11,9 +11,18 @@ models and the browser page. Text leaves it only if you set up a command that wr
 
 Needs Apple Silicon and macOS 26. Check whether you may record: in many places the others must know or agree.
 
+## Before you start it
+
+- **Calls in Teams are recorded by themselves** from the first start. iPhone and FaceTime calls only if you switch them on. Turn it all off
+  with `aforesaid auto off` or in the menu.
+- **Sound is deleted** once there is a transcript: the two original tracks after 7 days, the merged file after 30. Both can be changed.
+  Transcripts stay.
+- **A command for summaries gets the text of the transcript,** and most such programs send it to their provider. None is set at first.
+- **Exported people contain their voices** in a form that can recognize them. Treat the file like a fingerprint.
+
 ## Build
 
-Needs Xcode and Node.js.
+Needs Xcode 26.6 or later and Node.js 26.
 
 ```
 scripts/build.sh              # makes build/Aforesaid.app and the command build/aforesaid

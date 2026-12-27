@@ -187,6 +187,9 @@ final class Jobs {
         onChange()
     }
 
+    /// The model was removed, so nobody needs to know why it could not be downloaded.
+    func forgetProblem(_ set: String) { problems[set] = nil }
+
     /// Something is about to be recorded. Never waits.
     func makeRoom() { again() }
 

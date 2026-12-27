@@ -45,7 +45,7 @@ export interface Line {
   start: number
   end: number
   text: string
-  flags?: ('overlap' | 'echo')[]
+  flags?: ('overlap' | 'echo' | 'far')[]
   /** Only in live text: still being said, so the words can change. */
   speaking?: boolean
 }
@@ -231,7 +231,7 @@ export interface Check {
 }
 
 export interface StorageUse {
-  models: { id: string; name: string; purpose: string; state: 'installed' | 'incomplete' | 'missing'; bytes: number; fullBytes: number; isOptional: boolean }[]
+  models: { id: string; name: string; purpose: string; state: 'installed' | 'incomplete' | 'missing'; bytes: number; fullBytes: number; missingBytes: number; isOptional: boolean }[]
   modelsFolder: string
   recordings: number
   soundBytes: number

@@ -1,19 +1,32 @@
 # Releases
 
-1. Raise `CFBundleShortVersionString` in `App/Info.plist`. It is the only place. `0.2.0-rc.1` makes a prerelease that skips the tap.
-2. On GitHub, run the workflow **Release** on `main`. By default it is a trial: it builds, signs, packs and tests, and publishes nothing.
-3. Run it again without "Only try it". It creates the tag and the release, and updates `Formula/aforesaid.rb` in the tap.
+1. Raise `CFBundleShortVersionString` in `App/Info.plist`: three numbers. It is the only place.
+2. On this computer, with the finished build: `scripts/test-recorder.sh`, `scripts/test-live.sh MODELS_DIR`,
+   `scripts/test-transcripts.sh MODELS_DIR` and `scripts/test-page.sh`. GitHub has no models, permissions or languages for translation.
+3. On GitHub, run the workflow **Release** on `main`. By default it is a trial: everything except the certificate and publishing.
+4. Run it again without "Only try it". With `rc.1` as candidate it makes a prerelease such as 0.2.0-rc.1, which does not reach the tap. The
+   app itself says 0.2.0.
 
-Speech, recording and live text are not tested there. Run `scripts/test-recorder.sh`, `test-live.sh` and `test-transcripts.sh` before.
+Each run builds again from the commit it was started on, and publishes only what it has tested itself.
 
-- **A formula, not a cask.** Homebrew marks casks as downloaded from the internet, and macOS then refuses an app that Apple has not
-  checked. A formula has no such mark and keeps our signature (tried with Homebrew 7.0.22 on 27 December 2026).
-- **Always the same certificate.** macOS ties the permissions to it. `scripts/package.sh` refuses any other.
+**If a run fails at `publish` or `tap`,** choose "Re-run failed jobs". Both go on where they stopped, with the same files, and refuse if the
+tag, the release or the tap already holds something else or newer. A new run would refuse the version, because its tag exists.
+
+## What was tried, and what was not
+
+- **A formula, not a cask.** On 27 December 2026, Homebrew 7.0.22 installed the formula without the mark for downloaded apps, and our signature
+  stayed valid. A cask gets that mark, and macOS stops a marked app that Apple has not checked. Ours is not notarized.
+- **The same certificate every time.** macOS keeps permissions for a program by who signed it. `scripts/package.sh` therefore checks the certificate and the
+  identifier of all three programs. Not tried yet: whether the permissions and "Open at login" survive a real update.
+- **An update removes the files of a running app.** Homebrew deletes the old version, and the running app can then neither open its page nor make
+  transcripts until it is started again. So: `aforesaid quit && brew upgrade aforesaid && aforesaid launch`.
 - **Nothing under the GPL.** FluidAudio brings word lists for speech synthesis that are. They are a separate file, and `package.sh`
   fails if it is in the app.
-- An update does not restart the app, so that it cannot end a recording.
+- Without the key of the certificate, no update can keep the permissions. Keep a copy of the .p12 file and its password in a safe place.
 
 ## Secrets
+
+In the environment `release`, which GitHub only opens for `main`:
 
 | Name | What |
 |---|---|

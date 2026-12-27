@@ -184,19 +184,16 @@ import Testing
         try await d.wait("saved") { texts(d.store.liveText(id)) == ["Fixed, no name yet.", "Next."] }
     }
 
-    @Test func aDownloadGoesFirstAndLiveTextGoesOnAfterIt() throws {
+    @Test func liveTextBeginsAfterADownloadThatWasFirst() throws {
         let d = try Desk(live: true)
-        _ = try d.controller.start()
-        d.engines[0].say(try part("mic", 1, "One.", .done))
         try d.controller.downloadModels()
-        #expect(d.engines[0].killed && d.engines[1].request.work == .download)
-        d.engines[0].end(9)
+        _ = try d.controller.start()
         d.pass(30)
-        #expect(d.engines.count == 2)
-        d.engines[1].say(.init(done: true))
-        d.engines[1].end(0)
+        #expect(d.engines.map(\.request.work) == [.download])
+        d.engines[0].say(.init(done: true))
+        d.engines[0].end(0)
         d.pass(1)
-        #expect(d.engines.count == 3 && d.engines[2].request.work == .live && d.engines[2].request.from == ["mic": 2])
+        #expect(d.engines.map(\.request.work) == [.download, .live])
     }
 
     /// The program has only seconds left, and the transcript must not wait for a new call.

@@ -12,6 +12,8 @@ public struct StorageUse: Codable, Equatable, Sendable {
         public var bytes: Int
         /// When complete.
         public var fullBytes: Int
+        /// What a download would still have to get.
+        public var missingBytes: Int
         /// Only installed when the user asks for it.
         public var isOptional: Bool
     }
@@ -35,6 +37,7 @@ extension Store {
             return StorageUse.Model(
                 id: set.id, name: set.name, purpose: set.purpose,
                 state: set.isInstalled(in: models) ? .installed : bytes == 0 ? .missing : .incomplete, bytes: bytes, fullBytes: set.bytes,
+                missingBytes: set.missingBytes(in: models),
                 isOptional: set.isOptional)
         }
         var sound = 0, text = 0

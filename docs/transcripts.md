@@ -1,11 +1,11 @@
 # Transcripts
 
 After each recording a separate program, `aforesaid-engine`, turns both tracks into text, finds
-out who said what among the others, and ends. Nothing leaves the Mac. Only `aforesaid models download` uses the network.
+out who said what among the others, and ends. It needs no network: only `aforesaid models download` uses it, and the command for summaries, if you set one, may.
 
 ## How it works
 
-1. **Place in time.** `Timeline` reads `timing.jsonl` and says where every sample belongs. Playback will use the same rules.
+1. **Place in time.** `Timeline` reads `timing.jsonl` and says where every sample belongs. Playback uses the same rules.
 2. **Text.** GigaAM v4 reads each track on its own, only where its pause detector hears speech. The others can go to Parakeet Ultra instead,
    see [which model](#which-model-writes-the-others).
 3. **Speakers.** Nemotron 3 `fast128` listens to the others' track in one go, so a speaker keeps a number across pauses.
@@ -218,7 +218,8 @@ wrong out of 100 when each speaker's words are compared with what that person sa
   middle, 0.21 s early to 0.09 s late for most. GigaAM's begin 0.15 s late. With 0.15 s, 177 words of Parakeet had no speaker in the first four
   meetings, and its advantage was gone. More than 0.5 s hardly helps and could give words to somebody who is long silent. A short reply that
   the speaker detection missed can go to the person next to it.
-- If only one of the others was found in the whole recording, every word on their track is theirs, however far away.
+- If only one of the others was found in the whole recording, every word on their track is theirs, however far away. More than 0.5 s away the line is marked `far`
+  and does not help to find a name, because the detection may have missed somebody.
 - In the four other meetings Parakeet kept 81 of 100 words, in the right order and under the right person. GigaAM kept 73.
 - These are eight meetings of the same four groups, in English, from headsets. Pauses and device changes are not in them. Live text stays with 0.15 s, because
   only GigaAM writes it.

@@ -12,7 +12,7 @@ const version = __VERSION__
           <p class="font-medium text-highlighted">Version {{ version }}</p>
           <p>Recordings, transcripts, translations and names stay on this computer.</p>
           <p>Summaries are the exception: the command you set gets the text of a transcript and may send it elsewhere.</p>
-          <p><a href="/licenses.md" target="_blank" class="underline">Licences of the libraries inside</a></p>
+          <p><a href="/licenses.md" target="_blank" class="underline">Licences</a></p>
         </div>
       </div>
     </template>

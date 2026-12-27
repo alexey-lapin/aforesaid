@@ -1,32 +1,39 @@
 #!/bin/bash
 # Checks build/Aforesaid.app and packs it for a release: build/release/aforesaid_VERSION_darwin_arm64.tar.gz, checksums.txt and the
-# Homebrew formula. Usage: package.sh [ADDRESS_OF_THE_ARCHIVE'S_FOLDER]
+# Homebrew formula. CANDIDATE=rc.1 names a version to try out. Usage: package.sh [ADDRESS_OF_THE_ARCHIVE'S_FOLDER]
 set -euo pipefail
 cd "$(dirname "$0")/.."
 app=build/Aforesaid.app
 version="$(plutil -extract CFBundleShortVersionString raw App/Info.plist)"
-[[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[a-z0-9.]+)?$ ]] || { echo "Not a version: $version"; exit 1; }
+release="$version${CANDIDATE:+-$CANDIDATE}"  # the app itself only knows the number
+[[ "$release" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-rc\.[0-9]+)?$ ]] || { echo "Not a version: $release"; exit 1; }
 [[ "$("$app/Contents/Helpers/aforesaid" --version)" == "$version" ]] || { echo "The built app has another version."; exit 1; }
+# Every heading needs a text under it. Vite only writes the name of a library without a licence file; App/licenses has that text.
+empty="$(awk '/^## .*[0-9A-Za-z]/ {if (head && !text) print head; head=$0; text=0; next} NF {text=1} END {if (!text) print head}' \
+  "$app/Contents/Resources/web/licenses.md")"
+[[ "$empty" == "## vaul-vue - 0.4.1" ]] || { echo "Licences without a text: $empty"; exit 1; }
 for program in "$app"/Contents/{MacOS,Helpers}/*; do
   [[ "$(lipo -archs "$program")" == arm64 ]] || { echo "$program is not built for Apple Silicon only."; exit 1; }
   if otool -L "$program" | tail -n +2 | grep -vE '^\s+(/usr/lib/|/System/)'; then echo "$program needs a library that is not part of macOS."; exit 1; fi
 done
 extra="$(find "$app" -name '*.bundle' -o -name '*luxtts*')"
 [[ -z "$extra" ]] || { echo "Not allowed in the app, because some of these files are under the GPL: $extra"; exit 1; }
-codesign --verify --strict --deep "$app"
-# macOS keeps the permissions of an update only if it is signed with the same certificate.
+# macOS keeps the permissions of an update only if all of it is signed with the same certificate.
 certificate=dca098e1e5e3a9830ebabcebf6872ee3e75325cb
-if ! codesign -d -r- "$app" 2>&1 | grep -qF "certificate leaf = H\"$certificate\""; then
+codesign --verify --strict --deep "$app"
+signed() { codesign --verify --strict -R="identifier \"$2\" and certificate leaf = H\"$certificate\"" "$1" 2>/dev/null; }
+if ! { signed "$app" app.aforesaid.agent && signed "$app/Contents/Helpers/aforesaid" app.aforesaid.cli \
+  && signed "$app/Contents/Helpers/aforesaid-engine" app.aforesaid.engine; }; then
   [[ "${ALLOW_OTHER_SIGNATURE:-}" == yes ]] || { echo "Not signed with the certificate of Aforesaid."; exit 1; }
   echo "Not signed with the certificate of Aforesaid. Good for a trial only."
 fi
 out=build/release
-name="aforesaid_${version}_darwin_arm64.tar.gz"
+name="aforesaid_${release}_darwin_arm64.tar.gz"
 rm -rf "$out" && mkdir -p "$out"
 COPYFILE_DISABLE=1 tar -czf "$out/$name" -C build Aforesaid.app -C .. LICENSE
 sum="$(shasum -a 256 "$out/$name" | cut -d' ' -f1)"
 echo "$sum  $name" > "$out/checksums.txt"
-address="${1:-https://github.com/alexey-lapin/aforesaid/releases/download/v$version}"
+address="${1:-https://github.com/alexey-lapin/aforesaid/releases/download/v$release}"
 cat > "$out/aforesaid.rb" <<R
 # typed: false
 # frozen_string_literal: true
@@ -36,7 +43,7 @@ class Aforesaid < Formula
   desc "Records calls and turns them into transcripts, all on your computer"
   homepage "https://github.com/alexey-lapin/aforesaid"
   url "$address/$name"
-  version "$version"
+  version "$release"
   sha256 "$sum"
   license "MIT"
 
@@ -53,8 +60,12 @@ class Aforesaid < Formula
       Start it with:       aforesaid launch
       Then permissions:    aforesaid doctor
       Speech models:       aforesaid models download
-      After an update, when no call is being recorded:
-                           aforesaid quit; aforesaid launch
+
+      Calls in Teams are recorded by themselves from then on. To switch that off:
+                           aforesaid auto off
+
+      Quit before every update, because Homebrew removes the files of the running app:
+                           aforesaid quit && brew upgrade aforesaid && aforesaid launch
     EOS
   end
 

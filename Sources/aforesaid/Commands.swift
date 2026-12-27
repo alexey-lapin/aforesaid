@@ -317,8 +317,7 @@ struct Models: AsyncParsableCommand {
         func run() async throws {
             try await Client.run {
                 let s: AgentStatus = try await Client.call("POST", "models/download", body: DownloadRequest(model: model))
-                try await Models.wait(
-                    for: Set(model.map { [$0] } ?? ModelSet.all.filter { !$0.isOptional || s.work.hasParakeet }.map(\.id)), s)
+                try await Models.wait(for: Set(model.map { [$0] } ?? s.work.downloading + s.work.toDownload), s)
             }
         }
     }

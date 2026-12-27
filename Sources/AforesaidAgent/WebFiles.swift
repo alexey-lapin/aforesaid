@@ -6,7 +6,8 @@ struct WebFiles {
     private var files: [String: URL] = [:]
     private static let types = [
         "html": "text/html; charset=utf-8", "js": "text/javascript; charset=utf-8", "css": "text/css; charset=utf-8",
-        "svg": "image/svg+xml", "woff2": "font/woff2", "png": "image/png", "json": "application/json"
+        "svg": "image/svg+xml", "woff2": "font/woff2", "png": "image/png", "json": "application/json",
+        "md": "text/plain; charset=utf-8"
     ]
 
     init(_ folder: URL?) {

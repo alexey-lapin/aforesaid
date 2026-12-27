@@ -51,7 +51,7 @@ Records calls on this Mac and makes transcripts, all locally. `AGENTS.md` is a l
    data and commits. `timing.jsonl` is not a log but part of the recording.
 10. **A fixed bug leaves a test** that failed before the fix. What the app decides is tested through the real `Controller` with `Desk`, the
     parts below it directly.
-11. **Models and libraries are pinned**, models also by checksum. npm packages may run no install scripts. After changing one, run `engine/check.py MODELS_DIR`, also with `--live`, and compare with
+11. **Models and libraries are pinned**, models also by checksum. npm packages may run no install scripts. After changing one, run `engine/check.py MODELS_DIR`, also with `--live` and `--parakeet`, and compare with
     docs/transcripts.md.
 
 ## Before a commit

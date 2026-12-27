@@ -114,6 +114,8 @@ private func end(_ at: Double) -> String { #"{"type":"end","at":\#(at)}"# }
     @Test func theOnlyOtherPersonSaidEverything() {
         let l = LineBuilder.lines(mic: [], remote: words("Hello.", from: 0) + words("Bye.", from: 60), turns: [.init(3, 0, 2)])
         #expect(l.map(\.speaker) == ["s1", "s1"])
+        #expect(l.map(\.flags) == [nil, [.far]])
+        #expect(WhoIsWho.alone(l).count == 1)  // the other line helps to find no name
     }
     @Test func echoIsMarkedButNeverRemoved() {
         let said = "we should ship this on friday"

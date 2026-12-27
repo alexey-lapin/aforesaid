@@ -58,10 +58,12 @@ $a people forget Tom --yes >/dev/null && [[ "$($a people)" == "Nobody is named"*
   || { echo "FAIL  search"; $a search sentences; exit 1; }
 $a config --translate Russian >/dev/null && [[ "$($a config)" == *"translate      ru"* && "$($a translate latest)" == *"off"* ]] \
   || { echo "FAIL  a setting is only for new recordings"; $a config; $a translate latest; exit 1; }
+if [[ -z "${WITHOUT_TRANSLATION:-}" ]]; then  # macOS needs its languages for this, which GitHub's computers lack
 $a translate latest ru >/dev/null
 for _ in {1..40}; do [[ "$($a translate latest)" == "translate  ru" ]] && break; sleep 0.25; done
 [[ "$($a transcript latest)" =~ \>\ .*[а-я] ]] || { echo "FAIL  translation (is Russian downloaded?)"; $a translate latest; $a transcript latest; exit 1; }
 $a translate latest off >/dev/null && [[ ! "$($a transcript latest)" =~ [а-я] ]] || { echo "FAIL  translation stays"; exit 1; }
+fi
 $a summarize old >/dev/null 2>&1 && { echo "FAIL  nobody was chosen for summaries"; exit 1; }
 $a config --summary-command 'grep -c "second sentence"; echo "**Test** [0:00:12]"' >/dev/null
 [[ "$($a summarize old)" == $'1\n**Test** [0:00:12]' && "$($a summary old)" == *"[0:00:12]" ]] || { echo "FAIL  summary"; $a summarize old; exit 1; }

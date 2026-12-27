@@ -171,6 +171,7 @@ test('takes the models from a folder that the app asks for', async ({ page, app 
   const add = page.getByRole('button', { name: 'Add from a Folder…' })
   await add.click()
   await expect(page.getByText('There are no models for Aforesaid in this folder.', { exact: true })).toBeVisible()
+  expect(app.outside.splice(0)).toEqual([expect.stringContaining('409')])  // the refusal, and nothing else
   app.modelFolder = ['gigaam', 'speakers']
   await add.click()
   await expect(page.getByRole('status').filter({ hasText: 'Getting and checking' })).toBeVisible()
