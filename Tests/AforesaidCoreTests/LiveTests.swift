@@ -61,6 +61,19 @@ import Testing
         #expect(t.from == 2)
     }
 
+    /// The others' sound had come to 2 s, but silence was assumed up to 10 s. After an interruption, what arrives late must still be read.
+    @Test func goesOnWhereTheSoundEndedAndNotWhereSilenceWasAssumed() throws {
+        let line = try JSON.decoder.decode(
+            Transcript.Line.self, from: Data(#"{"id":1,"track":"remote","speaker":null,"start":1,"end":1.5,"text":"x"}"#.utf8))
+        var t = LiveText()
+        t.add(LiveSegment(track: "remote", from: 0, end: 10, heard: 2, state: .done, lines: [line]))
+        #expect(t.resume == ["remote": 2])
+        t.add(LiveSegment(track: "remote", from: 2, end: 6, heard: 8, state: .done, lines: [line]))
+        #expect(t.resume == ["remote": 6])  // heard further, but not read yet
+        t.add(LiveSegment(track: "mic", from: 0, end: 3, state: .done, lines: [line]))  // written before this was noted
+        #expect(t.resume["mic"] == 3)
+    }
+
     @Test func aWindowWithoutAnyGapStillMovesOn() {
         var t = LiveTrack("mic")
         let r = t.read([.init(end: 20, words: [TimedWord("aaa", 0, 20)])], until: 20, over: false)

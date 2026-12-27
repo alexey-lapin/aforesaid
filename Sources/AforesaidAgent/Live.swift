@@ -35,10 +35,10 @@ final class Live {
     /// False while the models are being downloaded, because that can take long and nothing else may use them.
     private let mayStart: () -> Bool
     private var session: Session?
-    /// The one before. Its last sentences may not be on the disk yet.
-    private var last: (recording: String, text: LiveText)?
+    /// Text of earlier ones that is not on the disk yet.
+    private var unsaved: [String: (job: UUID, text: LiveText)] = [:]
     /// One for all files, so that nothing is mixed up when live text is switched off and on again.
-    private let writing = DispatchQueue(label: "aforesaid.live", qos: .utility)
+    let writing = DispatchQueue(label: "aforesaid.live", qos: .utility)
     private var watchers: [UUID: (Event) -> Void] = [:]
     private var lastBeat = 0.0
 
@@ -64,8 +64,7 @@ final class Live {
     var recording: String? { session?.recording }
     func text(of id: String) -> LiveText {
         if let s = session, s.recording == id { return s.text }
-        if let last, last.recording == id { return last.text }
-        return store.liveText(id)
+        return unsaved[id]?.text ?? store.liveText(id)
     }
 
     // MARK: The recording
@@ -93,8 +92,13 @@ final class Live {
         guard let s = session else { return }
         session = nil
         s.run?.kill()
-        last = (s.recording, s.text)
-        last!.text.dropUnfinished()
+        var text = s.text
+        text.dropUnfinished()
+        let id = s.recording, job = UUID()
+        unsaved[id] = (job, text)
+        writing.async { [weak self] in
+            DispatchQueue.main.async { if self?.unsaved[id]?.job == job { self?.unsaved[id] = nil } }
+        }
         tell(.end)
         watchers = [:]
     }
@@ -102,20 +106,21 @@ final class Live {
     /// Nothing of it may be shown any more, also not what is still on its way.
     func forget(recording id: String) {
         if session?.recording == id { end() }
-        if last?.recording == id { last = nil }
+        unsaved[id] = nil
     }
 
-    func quit() {
-        end()
+    /// Before quitting, after everything that matters more.
+    func waitUntilSaved() {
         // The last sentences are small, but a broken disk must not keep the app open.
         let saved = DispatchSemaphore(value: 0)
         writing.async { saved.signal() }
         if saved.wait(timeout: .now() + 2) == .timedOut { Log.transcripts.error("Live text was not saved completely") }
     }
 
-    /// The models are about to be downloaded or repaired. It goes on by itself afterwards.
+    /// The models are about to be downloaded or repaired. It goes on by itself afterwards. The last words after a recording take only
+    /// seconds, so the download waits for them.
     func makeWay() {
-        guard let run = session?.run else { return }
+        guard let s = session, let run = s.run, s.over == nil, !s.finished else { return }
         session!.job = UUID()  // its end is no crash
         session!.run = nil
         run.kill()
@@ -130,11 +135,12 @@ final class Live {
             lastBeat = clock()
             tell(.quiet)
         }
-        if s.run == nil { return start() }
         if let over = s.over, clock() - over > Self.lastWords {
             Log.transcripts.error("Live text did not finish in time")
-            end()
-        } else if clock() - s.lastSign > Self.patience {
+            return end()
+        }
+        if s.run == nil { return start() }
+        if clock() - s.lastSign > Self.patience {
             Log.transcripts.error("Live text is stuck")
             s.run?.kill()
         }
@@ -152,9 +158,7 @@ final class Live {
         session!.job = job
         session!.lastSign = clock()
         session!.heard = false
-        var from: [String: Double] = [:]
-        for part in s.text.segments { from[part.track] = max(from[part.track] ?? 0, part.end) }
-        let request = EngineRequest(work: .live, models: store.models, folder: store.folder(s.recording), from: from)
+        let request = EngineRequest(work: .live, models: store.models, folder: store.folder(s.recording), from: s.text.resume)
         do { session!.run = try launch(request) { [weak self] in self?.heard($0, job) } } catch { failed() }
     }
 

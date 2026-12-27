@@ -129,7 +129,11 @@ final class FakeRecorder: RecordingRun {
         pauseDone?()
         pauseDone = nil
     }
-    func stop(_ done: @escaping @MainActor @Sendable (Recorder.Snapshot) -> Void) { stopped = done }
+    var onStop = {}
+    func stop(_ done: @escaping @MainActor @Sendable (Recorder.Snapshot) -> Void) {
+        stopped = done
+        onStop()
+    }
     var isStopping: Bool { stopped != nil }
     /// The files are complete.
     @MainActor func finish() {

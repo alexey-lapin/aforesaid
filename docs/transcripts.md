@@ -31,9 +31,10 @@ While a recording runs, a second kind of engine run, `live`, follows its files a
    `id` counts. It passes every change on (see [web.md](web.md#live-text)). Live text never
    counts as a transcript: it does not allow deleting the sound.
 5. **Late sound.** A silent track cannot be told from a late one, so silence is assumed and read again if sound arrives for it. Once the end
-   is noted, the closed files are read whole. `engine/growing.py` checks both.
+   is noted, the closed files are read whole. `engine/growing.py`
+   checks both, and that what the microphone hears of the others is marked as an echo while they are still speaking. Each sentence also notes how much of it was really `heard`.
 6. **End.** It ends by itself after the last words and is stopped after ten seconds. Discarding, quitting or the next call stops it at once.
-   After a crash it goes on from the last finished sentence, three tries in all. The final transcript waits for it.
+   After a crash it goes on where the finished sentences and the sound for them end, three tries in all. The final transcript waits for it.
 
 Measured with `engine/live.py` on the same clips as the [first test](../bench/speech/results.md), words wrong out of 100:
 
@@ -98,7 +99,7 @@ against the copy we tested, because compiling it needs Apple's Metal toolchain. 
 ```
 python3 -I engine/check.py MODELS_DIR     text, times and speakers of a made-up meeting (needs bench/data)
 ./test-live.sh MODELS_DIR                 a fake call with real speech: engine, app, command and browser
-python3 -I engine/growing.py MODELS_DIR    live text on files that grow, with late sound; a minute
+python3 -I engine/growing.py MODELS_DIR    live text on files that grow, with late sound; a minute. Also with --restart
 python3 -I engine/live.py MODELS_DIR SET   live text on the test clips, scored with bench/speech/score.py
 ./test-transcripts.sh MODELS_DIR          the queue: restart, crash, cancel, delete, damaged model
 ```

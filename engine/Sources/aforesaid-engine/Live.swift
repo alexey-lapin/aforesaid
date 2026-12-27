@@ -101,13 +101,15 @@ func live(_ r: EngineRequest) async throws {
     let models = Models(folder: r.models), speech = try await models.loadSpeech()
     var speakers = (try? await models.loadSpeakers(live: true)).map(LiveSpeakers.init)
     var tracks = ["mic": LiveTrack("mic", from: r.from?["mic"] ?? 0), "remote": LiveTrack("remote", from: r.from?["remote"] ?? 0)]
-    var said: [String: LiveSegment] = [:], unnamed: [LiveTrack.Part] = [], theirs: [TimedWord] = []
+    var said: [String: LiveSegment] = [:], unnamed: [(part: LiveTrack.Part, heard: Double)] = [], theirs: [TimedWord] = []
+    // What the others are saying right now. The microphone may hear it from the speakers.
+    var saying: [TimedWord] = []
     // How far the sound of each track has come. An interruption goes on where the words end.
     var arrived = ["mic": tracks["mic"]!.from, "remote": tracks["remote"]!.from]
     var end = 0.0, grew = ContinuousClock.now, replayed = 0.0
-    func show(_ track: String, _ part: LiveTrack.Part, _ state: LiveSegment.State, _ turns: [SpeakerTurn] = []) {
-        let lines = LineBuilder.live(part.words, track: track, turns: turns, remote: theirs)
-        let segment = LiveSegment(track: track, from: part.from, end: part.end, state: state, lines: lines)
+    func show(_ track: String, _ part: LiveTrack.Part, _ heard: Double, _ state: LiveSegment.State, _ turns: [SpeakerTurn] = []) {
+        let lines = LineBuilder.live(part.words, track: track, turns: turns, remote: theirs + saying)
+        let segment = LiveSegment(track: track, from: part.from, end: part.end, heard: heard, state: state, lines: lines)
         // Nothing to say about silence, unless something was shown there before. The end changes all the time.
         if lines.isEmpty, said[segment.id]?.lines.isEmpty ?? true { return }
         if let old = said[segment.id], old.lines == lines, old.state == state { return }
@@ -144,6 +146,7 @@ func live(_ r: EngineRequest) async throws {
                 tracks[name]!.goBack(to: part.spans[0].start)
             }
             arrived[name] = max(arrived[name]!, physical)
+            let heard = arrived[name]!
             let from = tracks[name]!.from, until = tracks[name]!.until(known)
             guard until - from > 0.3 || still && until > from else { continue }
             var stretches: [LiveTrack.Stretch] = []
@@ -165,19 +168,20 @@ func live(_ r: EngineRequest) async throws {
             if until < known { behind = true }
             if name == "remote" {
                 theirs = theirs.filter { $0.end > now - 60 } + result.fixed.flatMap(\.words)
+                saying = result.speaking?.words ?? []
                 for part in result.fixed {
-                    unnamed.append(part)
-                    show(name, part, .naming)
+                    unnamed.append((part, heard))
+                    show(name, part, heard, .naming)
                 }
             } else {
-                for part in result.fixed { show(name, part, .done) }
+                for part in result.fixed { show(name, part, heard, .done) }
             }
-            if let part = result.speaking { show(name, part, .speaking) }
+            if let part = result.speaking { show(name, part, heard, .speaking) }
         }
         if speakers?.keepsUp == false { behind = true }
-        while let part = unnamed.first {
+        while let (part, heard) = unnamed.first {
             guard let speakers else {
-                show("remote", part, .done)
+                show("remote", part, heard, .done)
                 unnamed.removeFirst()
                 continue
             }
@@ -186,7 +190,7 @@ func live(_ r: EngineRequest) async throws {
                 let turns = words.isEmpty
                     ? [] : speakers.turns(words[0].start, words.last!.end) ?? (finished && speakers.keepsUp ? [] : nil)
             else { break }
-            show("remote", part, .done, turns)
+            show("remote", part, heard, .done, turns)
             unnamed.removeFirst()
         }
         if finished, !behind, unnamed.isEmpty { return }

@@ -13,25 +13,28 @@ public struct LiveSegment: Codable, Equatable, Sendable {
     public var id: String
     public var track: String
     public var state: State
-    /// Everything on this track up to here has been read. Work goes on from here after an interruption.
+    /// Everything on this track up to here has been read, or was taken for silence because no sound had arrived.
     public var end: Double
+    /// How much of that was really sound. Work goes on from here after an interruption. Missing in the first files.
+    public var heard: Double?
     /// Empty if it turned out not to be speech.
     public var lines: [Transcript.Line]
 
-    public init(track: String, from: Double, end: Double, state: State, lines: [Transcript.Line]) {
+    public init(track: String, from: Double, end: Double, heard: Double? = nil, state: State, lines: [Transcript.Line]) {
         // Its beginning does not move while it is being said, so it also makes the numbers of the lines stable.
         let place = Int((from * 1000).rounded())
         id = "\(track)-\(place)"
         self.track = track
         self.state = state
         self.end = end
+        self.heard = heard.map { min($0, end) }
         self.lines = lines
         for i in lines.indices { self.lines[i].id = (place * 2 + (track == "mic" ? 0 : 1)) * 1000 + i }
     }
 
     /// Checked before it is kept, because it comes from another program.
     public var isSound: Bool {
-        ["mic", "remote"].contains(track) && end.isFinite && end >= 0
+        ["mic", "remote"].contains(track) && end.isFinite && end >= 0 && (heard ?? 0).isFinite && (heard ?? 0) >= 0
             && lines.allSatisfy {
                 $0.track == track && $0.start.isFinite && $0.end.isFinite && $0.start >= 0 && $0.start <= $0.end && !$0.text.isEmpty
             }
@@ -48,6 +51,11 @@ public struct LiveText: Codable, Equatable, Sendable {
         guard !s.lines.isEmpty else { return }
         let start = s.lines[0].start
         segments.insert(s, at: (segments.lastIndex { $0.lines[0].start <= start }).map { $0 + 1 } ?? 0)
+    }
+
+    /// Where each track goes on after an interruption.
+    public var resume: [String: Double] {
+        Dictionary(segments.map { ($0.track, $0.heard ?? $0.end) }, uniquingKeysWith: max)
     }
 
     /// An interruption leaves words that nobody will finish. They are read again.

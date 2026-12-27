@@ -219,7 +219,7 @@ final class Controller {
         m.stoppedBecause = why
         Log.calls.notice("Recording stops: \(why, privacy: .public)")
         if discard {
-            live.end()
+            live.forget(recording: m.id)
             m.state = .discarding
             attempt(Log.calls, "Noting a deletion") { try store.save(m) }
         }
@@ -385,8 +385,9 @@ final class Controller {
     func finishBeforeQuitting(_ done: @escaping () -> Void) {
         quitting = true
         jobs.quit()
-        live.quit()
-        if recorder != nil { finish("Aforesaid was closed") }
+        live.end()
+        if recorder != nil { finish("Aforesaid was closed") }  // first of all, no more sound
+        live.waitUntilSaved()
         if closing.isEmpty { done() } else { whenClosed.append(done) }
     }
 

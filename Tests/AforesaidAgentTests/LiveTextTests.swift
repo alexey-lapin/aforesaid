@@ -197,4 +197,50 @@ import Testing
         d.pass(1)
         #expect(d.engines.count == 3 && d.engines[2].request.work == .live && d.engines[2].request.from == ["mic": 2])
     }
+
+    /// The program has only seconds left, and the transcript must not wait for a new call.
+    @Test(arguments: [true, false]) func aDownloadDuringTheLastWordsHoldsUpNothing(saidEverything: Bool) throws {
+        let d = try Desk(live: true), id = try d.controller.start().id
+        d.controller.stop(id)
+        d.recorders.last!.finish()
+        if saidEverything { d.engines[0].say(.init(done: true)) }
+        try d.controller.downloadModels()
+        #expect(!d.engines[0].killed)
+        d.engines[0].end(0)
+        #expect(!d.controller.live.isBusy)
+        d.engines[1].say(.init(done: true))
+        d.engines[1].end(0)
+        d.pass(2)
+        #expect(d.engines.map(\.request.work) == [.live, .download, .transcribe])
+    }
+
+    @Test func quittingStopsTheRecordingBeforeItWaitsForLiveText() throws {
+        let d = try Desk(live: true)
+        _ = try d.controller.start()
+        let disk = DispatchSemaphore(value: 0)
+        d.controller.live.writing.async { disk.wait() }
+        defer { disk.signal() }
+        d.recorders[0].onStop = { disk.signal() }
+        let start = ContinuousClock.now
+        d.controller.finishBeforeQuitting {}
+        #expect(d.recorders[0].isStopping && ContinuousClock.now - start < .seconds(1))
+    }
+
+    @Test func unsavedTextStaysReadableUntilItIsOnTheDisk() async throws {
+        let d = try Desk(live: true), first = try d.controller.start().id
+        let disk = DispatchSemaphore(value: 0)
+        d.controller.live.writing.async { disk.wait() }
+        d.engines[0].say(try part("mic", 1, "First.", .done))
+        d.controller.stop(first)
+        d.recorders[0].finish()
+        let second = try d.controller.start().id
+        d.engines.last!.say(try part("mic", 1, "Discarded.", .done))
+        d.controller.stop(second, discard: true)
+        d.recorders[1].finish()
+        #expect(texts(d.controller.live.text(of: first)) == ["First."])
+        #expect(texts(d.controller.live.text(of: second)).isEmpty)
+        disk.signal()
+        try await d.wait("saved") { texts(d.store.liveText(first)) == ["First."] }
+        #expect(texts(d.controller.live.text(of: first)) == ["First."])
+    }
 }
