@@ -3,9 +3,7 @@
 # Uses its own folder, so real recordings are never touched. Build first: ./build.sh
 set -uo pipefail
 cd "$(dirname "$0")"
-export AFORESAID_HOME="$(mktemp -d)"
-a="build/aforesaid"
-trap '$a quit >/dev/null 2>&1; rm -rf "$AFORESAID_HOME"' EXIT
+source ./test-app.sh
 python3 -I - "$AFORESAID_HOME" <<'P'
 import json, math, os, struct, subprocess, sys, wave
 home = sys.argv[1]; id = "2026-01-02_100000_test"; f = f"{home}/recordings/{id}"

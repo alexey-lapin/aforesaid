@@ -1,0 +1,29 @@
+import { useMutation, useQuery } from '@pinia/colada'
+import type { Check, Preferences, Program } from '../api/types'
+import { useAccessStore } from '../stores/access'
+import { useChange } from './change'
+import { keys } from './keys'
+
+export function usePreferences() {
+  const access = useAccessStore()
+  return useQuery({ key: keys.preferences, query: ({ signal }) => access.ask<Preferences>('GET', 'settings', undefined, signal) })
+}
+/** Sends only what was changed, so that two open pages do not undo each other. */
+export const useSetPreferences = () =>
+  useChange<Partial<Preferences>>((access, changes) => access.ask('POST', 'settings', changes), keys.preferences)
+
+export function usePrograms() {
+  const access = useAccessStore()
+  return useQuery({ key: keys.programs, query: ({ signal }) => access.ask<Program[]>('GET', 'programs', undefined, signal) })
+}
+/** With a name, the app is added to the list. */
+export const useSetApp = () =>
+  useChange<{ id: string; automatic: boolean; name?: string }>((access, app) => access.ask('POST', 'apps', app))
+export const useRemoveApp = () => useChange<string>((access, id) => access.ask('DELETE', `apps/${encodeURIComponent(id)}`))
+
+export const useDownloadModels = () => useChange((access) => access.ask('POST', 'models/download'))
+/** Plays a silent sound and may make macOS ask for a permission, so it only runs when the user wants it. */
+export function useCheck() {
+  const access = useAccessStore()
+  return useMutation({ mutation: () => access.ask<Check[]>('POST', 'check') })
+}

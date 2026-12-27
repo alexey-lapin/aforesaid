@@ -1,0 +1,8 @@
+export const keys = {
+  status: ['status'] as const,
+  recordings: ['recordings'] as const,
+  preferences: ['preferences'] as const,
+  programs: ['programs'] as const,
+  transcript: (id: string) => ['transcript', id] as const,
+  sound: (id: string) => ['sound', id] as const
+}

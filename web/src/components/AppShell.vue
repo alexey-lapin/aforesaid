@@ -1,9 +1,11 @@
 <script setup lang="ts">
+import type { NavigationMenuItem } from '@nuxt/ui'
 import { useQueryCache } from '@pinia/colada'
 import { useDocumentVisibility, useIntervalFn } from '@vueuse/core'
 import { watch } from 'vue'
 import { useRoute } from 'vue-router'
-import { keys, useStatus } from '../queries/recordings'
+import { keys } from '../queries/keys'
+import { useStatus } from '../queries/recordings'
 import AutomaticSwitch from './AutomaticSwitch.vue'
 import RecorderControls from './RecorderControls.vue'
 import RecordingList from './RecordingList.vue'
@@ -11,6 +13,10 @@ import RecordingList from './RecordingList.vue'
 const route = useRoute()
 const { data: status, error, refetch } = useStatus()
 const cache = useQueryCache()
+const pages: NavigationMenuItem[] = [
+  { label: 'Status', icon: 'i-lucide-activity', to: '/status' },
+  { label: 'Settings', icon: 'i-lucide-settings', to: '/settings' }
+]
 
 const visible = useDocumentVisibility()
 useIntervalFn(() => {
@@ -26,7 +32,7 @@ watch(() => status.value?.changes, () => cache.invalidateQueries({ key: keys.rec
 
 <template>
   <UDashboardGroup storage="local" storage-key="aforesaid">
-    <UDashboardSidebar resizable :min-size="16" :default-size="22" :max-size="35" :ui="{ body: 'p-0 gap-0', header: 'h-auto py-3' }">
+    <UDashboardSidebar resizable :min-size="16" :default-size="22" :max-size="35" :ui="{ body: 'p-0 gap-0', header: 'h-auto py-3', footer: 'border-t border-default' }">
       <template #header>
         <RecorderControls v-if="status" :status="status" class="w-full" />
         <USkeleton v-else class="h-9 w-full" />
@@ -37,7 +43,12 @@ watch(() => status.value?.changes, () => cache.invalidateQueries({ key: keys.rec
       />
       <UAlert v-for="problem in status?.problems" :key="problem" color="warning" variant="soft" :title="problem" class="rounded-none" />
       <RecordingList :work="status?.work" />
-      <template #footer><AutomaticSwitch v-if="status" :status="status" /></template>
+      <template #footer>
+        <div class="w-full space-y-3 py-1">
+          <AutomaticSwitch v-if="status" :status="status" />
+          <UNavigationMenu :items="pages" orientation="vertical" aria-label="More pages" class="-mx-2.5" />
+        </div>
+      </template>
     </UDashboardSidebar>
     <!-- Every recording gets a page of its own, so that nothing of the last one stays: sound, place, scrolling. -->
     <RouterView :key="route.path" />

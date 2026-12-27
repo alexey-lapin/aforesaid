@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { extname, join } from 'node:path'
 import { test as base, type Page } from '@playwright/test'
-import type { Line, Recording, Status, Transcript } from '../../src/api/types'
+import type { Line, Preferences, Recording, Status, Transcript } from '../../src/api/types'
 
 export const origin = 'http://127.0.0.1:4999'
 const dist = join(import.meta.dirname, '../../dist')
@@ -41,8 +41,11 @@ export class FakeApp {
     { id: 'long', title: 'Teams call', app: 'teams', startedAt: '2026-03-02T09:00:00Z', endedAt: '2026-03-02T10:00:00Z', timeZone: 'Europe/Berlin', state: 'recorded', warnings: [], transcript: { state: 'done', revision: 1 } },
     { id: 'none', title: 'FaceTime call', app: 'facetime', startedAt: '2026-03-01T15:00:00Z', endedAt: '2026-03-01T15:05:00Z', timeZone: 'Europe/Berlin', state: 'recorded', warnings: [], transcript: { state: 'failed', problem: 'The speech models are missing.' } }
   ]
-  status: Status = { state: 'waiting', automatic: true, apps: [{ id: 'teams', name: 'Teams', automatic: true, inCall: false }], work: { models: 'ready', queued: [] }, problems: [], changes: 1 }
+  status: Status = { state: 'waiting', automatic: true, apps: [{ id: 'teams', name: 'Teams', automatic: true, inCall: false, custom: false }], work: { models: 'ready', queued: [] }, problems: [], changes: 1 }
   transcript: Transcript = { recording: 'long', revision: 1, duration: 3600, partial: false, warnings: [], lines: talk() }
+  preferences: Preferences = { transcribe: true, notifications: true, keepAudioDays: 90, openAtLogin: false }
+  /** What came with the last request that had something in it. */
+  sent: unknown
   asked: string[] = []
   /** Requests to anywhere but the app. There must never be any. */
   outside: string[] = []
@@ -70,6 +73,7 @@ export class FakeApp {
         if (r.headers().authorization !== 'Bearer k') return json(403, { error: 'Not allowed' })
         const what = `${r.method()} ${url.pathname.slice(4)}`
         if (r.method() !== 'GET') this.asked.push(what)
+        if (r.postData()) this.sent = r.postDataJSON()
         return this.answer(what, json)
       }
       const file = url.pathname.startsWith('/assets/') || url.pathname === '/icon.svg' ? url.pathname : '/index.html'
@@ -79,6 +83,22 @@ export class FakeApp {
 
   private answer(what: string, json: (status: number, value: unknown) => Promise<void>) {
     switch (what) {
+      case 'GET settings': return json(200, this.preferences)
+      case 'POST settings':
+        this.preferences = { ...this.preferences, ...(this.sent as Partial<Preferences>) }
+        return json(200, this.preferences)
+      case 'GET programs': return json(200, [{ id: 'us.zoom.xos', name: 'Zoom' }, { id: 'com.microsoft.teams2', name: 'Microsoft Teams' }])
+      case 'POST apps': {
+        const app = this.sent as { id: string; name?: string; automatic: boolean }
+        const apps = this.status.apps.map((a) => (a.id === app.id ? { ...a, automatic: app.automatic } : a))
+        if (app.name) apps.push({ id: app.id, name: app.name, automatic: true, inCall: false, custom: true })
+        this.status = { ...this.status, apps }
+        return json(200, this.status)
+      }
+      case 'POST check': return json(200, [{ name: 'Microphone', ok: true, detail: 'Allowed.' }, { name: 'Disk space', ok: false, detail: '1 GB free.' }])
+      case 'POST recordings/none/transcribe':
+        this.status = { ...this.status, work: { ...this.status.work, queued: ['none'] } }
+        return json(200, this.status)
       case 'POST automatic':
         this.status = { ...this.status, automatic: !this.status.automatic }
         return json(200, this.status)

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import type { Line } from '../src/api/types'
+import type { Line, Recording } from '../src/api/types'
+import { keepingLabel, losingSound } from '../src/lib/keeping'
 import { clock, day, duration, timeOfDay } from '../src/lib/time'
 import { lineAt, speakerName, turns, voiceColor } from '../src/lib/turns'
 
@@ -34,6 +35,18 @@ describe('names and colours', () => {
   it('knows you, numbered speakers and nobody', () => {
     expect(['you', 's2', undefined].map(speakerName)).toEqual(['You', 'Speaker 2', 'Unknown'])
     expect(['s1', 's6', 's7'].map(voiceColor)).toEqual(['var(--voice-1)', 'var(--voice-6)', 'var(--voice-1)'])
+  })
+})
+
+describe('keeping sound', () => {
+  const recording = (state: 'done' | 'failed', endedAt: string, audioDeletedAt?: string) =>
+    ({ endedAt, startedAt: endedAt, audioDeletedAt, transcript: { state } }) as Recording
+  it('counts only sound that is old, transcribed and still there', () => {
+    const now = Date.parse('2026-03-31T00:00:00Z')
+    const all = [recording('done', '2026-03-01T00:00:00Z'), recording('failed', '2026-01-01T00:00:00Z'),
+      recording('done', '2026-01-01T00:00:00Z', '2026-02-01T00:00:00Z'), recording('done', '2026-03-30T00:00:00Z')]
+    expect([1, 7, 30, 31, 0].map((days) => losingSound(all, days, now))).toEqual([2, 1, 1, 0, 0])
+    expect([0, 1, 30, 365].map(keepingLabel)).toEqual(['For good', '1 day', '30 days', '1 year'])
   })
 })
 

@@ -3,11 +3,9 @@
 # Uses its own folder, so real recordings are never touched. Build first: ./build.sh and probe/build.sh
 set -uo pipefail
 cd "$(dirname "$0")"
-export AFORESAID_HOME="$(mktemp -d)"
-a="build/aforesaid"
+source ./test-app.sh
 fake="probe/build/Aforesaid Fake Call.app"
 failed=0
-trap '$a quit >/dev/null 2>&1; rm -rf "$AFORESAID_HOME"' EXIT
 # Only the fake app, so that a real call during the test is not recorded a second time.
 echo '{"automatic":true,"appAutomatic":{"teams":false},"customApps":[{"id":"fake","name":"Fake","programs":["app.aforesaid.fakecall"],"signal":{"marker":{"_0":"call in progress"}},
   "grace":4,"automaticByDefault":true}]}' > "$AFORESAID_HOME/settings.json"

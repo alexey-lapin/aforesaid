@@ -11,6 +11,8 @@ export interface Recording {
   state: 'recording' | 'recorded' | 'interrupted' | 'discarding'
   warnings: string[]
   incomplete?: boolean
+  /** The sound is gone, the transcript stays. */
+  audioDeletedAt?: string
   transcript?: { state: TranscriptState; revision?: number; problem?: string }
 }
 
@@ -37,10 +39,29 @@ export interface Status {
   state: 'waiting' | 'off' | 'starting' | 'recording' | 'paused'
   automatic: boolean
   suspendedUntil?: string
-  apps: { id: string; name: string; automatic: boolean; inCall: boolean }[]
+  apps: { id: string; name: string; automatic: boolean; inCall: boolean; custom: boolean }[]
   recording?: Recording
   work: { models: 'missing' | 'downloading' | 'ready'; recording?: string; progress?: number; queued: string[]; problem?: string }
   problems: string[]
   /** Another number means that some recording was changed, added or deleted. */
   changes: number
+}
+
+export interface Preferences {
+  transcribe: boolean
+  notifications: boolean
+  /** 0 keeps the sound for good. */
+  keepAudioDays: number
+  openAtLogin: boolean
+}
+
+export interface Program {
+  id: string
+  name: string
+}
+
+export interface Check {
+  name: string
+  ok: boolean
+  detail: string
 }

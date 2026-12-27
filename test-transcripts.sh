@@ -3,10 +3,9 @@
 # Usage: test-transcripts.sh MODELS_DIR [FOLDER_WITH_THE_COMMAND]   (needs bench/data, see engine/check.py)
 set -uo pipefail
 cd "$(dirname "$0")"
+source ./test-app.sh
 models="$(cd "$1" && pwd)"; a="$(cd "${2:-build}" && pwd)/aforesaid"
-export AFORESAID_HOME="$(mktemp -d)"
 failed=0
-trap '$a quit >/dev/null 2>&1; rm -rf "$AFORESAID_HOME"' EXIT
 expect() { if [[ "$3" == *"$2"* ]]; then echo "ok    $1"; else echo "FAIL  $1: wanted '$2', got '$3'"; failed=1; fi; }
 state() { python3 -I -c 'import json,sys; t=json.load(open(sys.argv[1])).get("transcript",{}); print(t.get("state"), t.get("revision"), t.get("problem"))' "$AFORESAID_HOME/recordings/$1/recording.json"; }
 until_is() { for _ in $(seq 150); do [[ "$(state "$1")" == "$2"* ]] && return; sleep 0.2; done; echo "FAIL  waited too long for $1 to be $2, it is $(state "$1")"; failed=1; }

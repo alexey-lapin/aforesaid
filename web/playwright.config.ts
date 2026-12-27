@@ -5,7 +5,7 @@ import { defineConfig } from '@playwright/test'
  * browsers that other projects use. */
 export default defineConfig({
   outputDir: 'test-results',
-  timeout: 15_000,
+  timeout: 8_000,
   use: { viewport: { width: 1280, height: 800 }, timezoneId: 'Europe/Berlin' },
   projects: [
     { name: 'page', testDir: 'tests/browser', use: { browserName: 'chromium' } },

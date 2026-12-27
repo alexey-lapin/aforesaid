@@ -12,7 +12,8 @@ const { mutate: transcribe } = useTranscribe()
 const { mutate: cancel } = useCancelTranscript()
 
 const items = computed<DropdownMenuItem[][]>(() => [
-  [
+  // A transcript is made from the sound.
+  recording.audioDeletedAt ? [] : [
     busy
       ? { label: 'Cancel transcript', icon: 'i-lucide-x', onSelect: () => cancel(recording.id) }
       : { label: recording.transcript?.revision ? 'Make transcript again' : 'Make transcript', icon: 'i-lucide-text', onSelect: () => transcribe(recording.id) }

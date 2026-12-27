@@ -1,0 +1,40 @@
+<script setup lang="ts">
+import CallAppsSetting from '../components/CallAppsSetting.vue'
+import KeepSoundSetting from '../components/KeepSoundSetting.vue'
+import PageSection from '../components/PageSection.vue'
+import SettingRow from '../components/SettingRow.vue'
+import { useStatus } from '../queries/recordings'
+import { usePreferences, useSetPreferences } from '../queries/settings'
+
+const { data: status } = useStatus()
+const { data: preferences, error } = usePreferences()
+const { mutate: set } = useSetPreferences()
+</script>
+
+<template>
+  <UDashboardPanel id="settings">
+    <template #header><UDashboardNavbar title="Settings" /></template>
+    <template #body>
+      <div class="mx-auto w-full max-w-2xl space-y-10 py-2">
+        <CallAppsSetting v-if="status" :apps="status.apps" :automatic="status.automatic" />
+        <p v-if="error" class="text-error">{{ error.message }}</p>
+        <template v-else-if="preferences">
+          <PageSection title="After a recording">
+            <SettingRow title="Make a transcript" description="On this Mac. Nothing is sent anywhere.">
+              <USwitch :model-value="preferences.transcribe" aria-label="Make a transcript" @update:model-value="set({ transcribe: $event })" />
+            </SettingRow>
+            <KeepSoundSetting :days="preferences.keepAudioDays" @change="set({ keepAudioDays: $event })" />
+          </PageSection>
+          <PageSection title="This Mac">
+            <SettingRow title="Show notifications" description="When a recording starts, is saved, or has a problem.">
+              <USwitch :model-value="preferences.notifications" aria-label="Show notifications" @update:model-value="set({ notifications: $event })" />
+            </SettingRow>
+            <SettingRow title="Open at login" description="Calls are only recorded while Aforesaid is open.">
+              <USwitch :model-value="preferences.openAtLogin" aria-label="Open at login" @update:model-value="set({ openAtLogin: $event })" />
+            </SettingRow>
+          </PageSection>
+        </template>
+      </div>
+    </template>
+  </UDashboardPanel>
+</template>

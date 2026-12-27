@@ -3,7 +3,7 @@ import { computed } from 'vue'
 import { clock, timeOfDay } from '../lib/time'
 import { speakerName, voiceColor, type Turn } from '../lib/turns'
 
-const { turn, startedAt, timeZone } = defineProps<{ turn: Turn; current?: number; startedAt: string; timeZone: string }>()
+const { turn, startedAt, timeZone } = defineProps<{ turn: Turn; current?: number; startedAt: string; timeZone: string; playable: boolean }>()
 const emit = defineEmits<{ play: [time: number] }>()
 
 const color = computed(() => voiceColor(turn.speaker))
@@ -26,7 +26,8 @@ function play(start: number) {
       <span class="text-dimmed tabular-nums">+{{ clock(turn.start) }}</span>
     </header>
     <p class="mt-1 max-w-[34rem] rounded-lg px-3 py-2 leading-relaxed text-default" :class="turn.mine ? 'bg-primary/10' : 'bg-elevated'">
-      <template v-for="line in turn.lines" :key="line.id">
+      <template v-if="!playable">{{ turn.lines.map((line) => line.text).join(' ') }}</template>
+      <template v-for="line in turn.lines" v-else :key="line.id">
         <span
           role="button" tabindex="0" :aria-current="line.id === current ? 'true' : undefined" class="line" :class="{ current: line.id === current }"
           @click="play(line.start)" @keydown.enter="emit('play', line.start)" @keydown.space.prevent

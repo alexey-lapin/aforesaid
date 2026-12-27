@@ -20,9 +20,10 @@ const finished = computed(() => recording.value !== undefined && recording.value
 const { data: transcript, error: transcriptError, isLoading } = useTranscript(() => id, () => recording.value?.transcript?.revision)
 const all = computed(() => turns(transcript.value?.lines ?? []))
 
-const { data: sound, error: soundError } = useSound(() => id, finished)
+const hasSound = computed(() => finished.value && !recording.value?.audioDeletedAt)
+const { data: sound, error: soundError } = useSound(() => id, hasSound)
 // Nothing is left to listen to once the recording is deleted, also when that happened elsewhere.
-const soundUrl = computed(() => (finished.value ? sound.value?.url : undefined))
+const soundUrl = computed(() => (hasSound.value ? sound.value?.url : undefined))
 const player = usePlayer(useTemplateRef<HTMLAudioElement>('audio'), soundUrl)
 
 const { mutate: transcribe } = useTranscribe()
@@ -67,7 +68,7 @@ const warnings = computed(() =>
 
         <TranscriptChat
           v-if="all.length" :turns="all" :lines="transcript!.lines" :time="player.time.value" :playing="player.playing.value"
-          :started-at="recording.startedAt" :time-zone="recording.timeZone" @play="player.playFrom"
+          :started-at="recording.startedAt" :time-zone="recording.timeZone" :playable="hasSound" @play="player.playFrom"
         />
         <div v-else-if="isLoading" class="mx-auto w-full max-w-3xl space-y-4 p-6"><USkeleton v-for="n in 5" :key="n" class="h-16" /></div>
         <div v-else class="m-auto max-w-sm space-y-3 p-6 text-center text-muted">
@@ -86,10 +87,13 @@ const warnings = computed(() =>
     <template #footer>
       <audio ref="audio" preload="metadata" />
       <PlayerBar
-        v-if="finished" :turns="all" :time="player.time.value" :duration="player.duration.value || transcript?.duration || 0"
+        v-if="hasSound" :turns="all" :time="player.time.value" :duration="player.duration.value || transcript?.duration || 0"
         :playing="player.playing.value" :rate="player.rate.value" :ready="sound !== undefined" :problem="soundError?.message ?? player.problem.value"
         @toggle="player.toggle" @seek="player.seek" @rate="player.setRate"
       />
+      <p v-else-if="recording?.audioDeletedAt" class="border-t border-default px-6 py-3 text-sm text-muted">
+        The sound was deleted on {{ day(recording.audioDeletedAt, recording.timeZone) }}. The transcript stays.
+      </p>
     </template>
   </UDashboardPanel>
 </template>

@@ -98,7 +98,7 @@ Shows whether Aforesaid is waiting, recording, processing or has a problem. It n
 7. **Open the microphone before the app tap.** With the opposite order, a Bluetooth headset can leave the tap empty.
 8. **Stopping never blocks the next recording.** Mixing and transcription run in the background.
 9. **Write `recording.json` before recording starts,** so a crash never leaves audio that nothing can find.
-10. Audio is deleted after 30 days by default. Transcripts stay.
+10. Audio is deleted after 30 days by default, but only if there is a transcript. Transcripts stay.
 
 The bugs behind these rules are in [lessons.md](docs/lessons.md).
 

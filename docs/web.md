@@ -4,7 +4,7 @@
 the internet. What each page shows is in [PLAN.md](../PLAN.md#browser-page).
 
 **Built:** recordings, the chat of one recording with its player, start, pause, stop, automatic recording, make or cancel a
-transcript, delete. **Not yet:** live text, search, people, settings, status, export.
+transcript, delete, settings, status. **Not yet:** live text, search, people, export.
 
 ## Access
 
@@ -35,8 +35,8 @@ again when needed. The server sends parts of a file (`Range`), because without t
 | `lib/` | Plain functions, and the player |
 | `components/`, `pages/` | Vue components with `<script setup>`, Nuxt UI, and its colour names instead of fixed colours |
 
-The status is fetched every two seconds while the page is visible, and the list only when `changes` in it is another number. One open
-connection replaces this when live text needs it.
+The status is fetched every two seconds while the page is visible, and the list only when `changes` in it is another number. Live text
+will replace this with server-sent events: one connection from the app to the page, read with `fetch` so that the key stays in a header.
 
 `npm run dev` in `web/` shows changes at once and talks to the running app. Take the address from `aforesaid web --print` and
 replace its host and port with those Vite prints.

@@ -12,6 +12,8 @@ const { turns, lines, time, playing } = defineProps<{
   playing: boolean
   startedAt: string
   timeZone: string
+  /** False once the sound is deleted. The text can then only be read. */
+  playable: boolean
 }>()
 const emit = defineEmits<{ play: [time: number] }>()
 
@@ -51,7 +53,7 @@ const virtualize = { estimateSize: 96, paddingStart: 24, paddingEnd: 24, getItem
     <UScrollArea ref="area" v-slot="{ item, index }" :items="turns" :virtualize="virtualize" class="h-full" tabindex="0" aria-label="Transcript">
       <TranscriptTurn
         :turn="item" :current="currentTurn === index ? current : undefined" :started-at="startedAt"
-        :time-zone="timeZone" @play="emit('play', $event)"
+        :time-zone="timeZone" :playable="playable" @play="emit('play', $event)"
       />
     </UScrollArea>
     <UButton

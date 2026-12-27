@@ -48,6 +48,9 @@ Everything is in `~/Library/Application Support/Aforesaid`, or in `AFORESAID_HOM
 - `timing.jsonl`: where each file belongs in time (`anchor`), what is missing (`gap`), and device changes and warnings.
 - `playback.m4a`: both sides in one file for listening. It can be made again, see [web.md](web.md#sound).
 
+Sound is deleted 30 days after the recording, or as set with `aforesaid config --keep-audio`. The app looks once an hour, not during a call.
+Only sound with a readable transcript goes; `audioDeletedAt` is noted first, so that an interrupted deletion is finished later.
+
 ## Code
 
 Which part holds what, and the rules, are in [CLAUDE.md](../CLAUDE.md). How sound travels: the audio thread copies it into a
@@ -62,6 +65,5 @@ To see afterwards what the app did (no names or content are logged):
 
 ## Not built yet
 
-- Old audio is not deleted yet.
 - The settings for one app, such as the grace period, can only be changed in `settings.json`.
 - `search`, `play` and the search index. The browser page has [its own document](web.md).

@@ -1,0 +1,71 @@
+import { expect } from '@playwright/test'
+import { origin, test } from './app'
+
+test.beforeEach(async ({ page, app }) => {
+  void app
+  await page.goto(`${origin}/#code=good`)
+})
+test.afterEach(({ app }) => {
+  expect(app.outside, 'errors, and requests that left this Mac').toEqual([])
+})
+
+test('changes only the setting that was touched', async ({ page, app }) => {
+  await page.getByRole('link', { name: 'Settings' }).click()
+  const login = page.getByRole('switch', { name: 'Open at login' })
+  await expect(login).not.toBeChecked()
+  await login.click()
+  await expect(login).toBeChecked()
+  expect(app.sent).toEqual({ openAtLogin: true })
+  await page.screenshot({ path: 'test-results/settings.png' })
+})
+
+test('asks before old sound is deleted, but not when nothing is lost', async ({ page, app }) => {
+  await page.getByRole('link', { name: 'Settings' }).click()
+  const keep = page.getByRole('combobox', { name: 'Keep the sound' })
+  const choose = async (name: string) => {
+    await keep.click()
+    await page.getByRole('option', { name, exact: true }).click()
+  }
+  await choose('For good')
+  await expect(keep).toHaveText('For good')
+  await choose('7 days')
+  await expect(page.getByRole('dialog')).toContainText('The sound of 1 recording')
+  await page.getByRole('button', { name: 'Keep it' }).click()
+  expect(app.preferences.keepAudioDays).toBe(0)
+  await choose('7 days')
+  await page.getByRole('button', { name: 'Delete old sound' }).click()
+  await expect(keep).toHaveText('7 days')
+})
+
+test('adds a call app that is not in the list yet', async ({ page, app }) => {
+  await page.getByRole('link', { name: 'Settings' }).click()
+  await page.getByRole('button', { name: 'Add an app' }).click()
+  await expect(page.getByRole('option')).toHaveText(['Zoom'])
+  await page.getByRole('option', { name: 'Zoom' }).click()
+  await page.getByRole('button', { name: 'Add', exact: true }).click()
+  await expect(page.getByRole('switch', { name: 'Record Zoom calls' })).toBeChecked()
+  expect(app.sent).toEqual({ id: 'us.zoom.xos', name: 'Zoom', automatic: true })
+  await expect(page.getByRole('button', { name: 'Remove Zoom' })).toBeVisible()
+})
+
+test('shows what failed, tries it again, and checks recording only when asked', async ({ page, app }) => {
+  await page.getByRole('link', { name: 'Status' }).click()
+  await expect(page.getByText('The speech models are missing.')).toBeVisible()
+  expect(app.asked).toEqual([])
+  await page.getByRole('button', { name: 'Try again' }).click()
+  await expect(page.getByText('Waiting', { exact: true })).toBeVisible()
+  await page.getByRole('button', { name: 'Check now' }).click()
+  await expect(page.getByText('1 GB free.')).toBeVisible()
+  await page.screenshot({ path: 'test-results/status.png' })
+})
+
+test('still shows the transcript when the sound is deleted', async ({ page, app }) => {
+  app.recordings = app.recordings.map((r) => ({ ...r, audioDeletedAt: '2026-04-01T09:00:00Z' }))
+  app.status = { ...app.status, changes: 2 }
+  await page.reload()
+  await page.getByRole('link', { name: /Teams call/ }).click()
+  await expect(page.getByText('Good morning, can everybody hear me?').first()).toBeVisible()
+  await expect(page.getByText('The sound was deleted on')).toBeVisible()
+  await expect(page.getByRole('region', { name: 'Player' })).toBeHidden()
+  expect(app.asked).toEqual([])
+})
