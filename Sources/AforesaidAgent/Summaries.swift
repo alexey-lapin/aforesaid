@@ -40,8 +40,8 @@ final class Summaries {
 
     /// The user wants it now.
     func add(_ id: String) throws {
-        guard settings().tool != nil else {
-            throw APIError("Choose first which program writes summaries: in the settings, or with aforesaid config --summary.")
+        guard settings().command != nil else {
+            throw APIError("Say first which command writes summaries: in the settings, or with aforesaid config --summary-command.")
         }
         guard try store.find(id).transcript?.revision != nil else { throw APIError("\(id) has no transcript yet.") }
         if running?.recording == id { return }
@@ -53,7 +53,7 @@ final class Summaries {
 
     /// There is a new transcript. A summary that is there already may have been read or changed, so it stays.
     func transcribed(_ id: String) {
-        guard settings().automatic, settings().tool != nil, (try? store.summary(id)) == nil else { return }
+        guard settings().automatic, (try? store.summary(id)) == nil else { return }
         guard attempt(Log.summaries, "Noting that a summary is wanted", { try want(id, automatic: true) }) != nil else { return }
         queue.append((id, false))
         run()
@@ -131,7 +131,7 @@ final class Summaries {
                 guard let revision = m.transcript?.revision else { throw StorageError("There is no transcript.") }
                 let transcript = try store.transcript(id, revision)
                 guard !transcript.lines.isEmpty else { throw StorageError("Nothing was said in this recording.") }
-                return (revision, Summary.instructions(transcript.markdown(m, try store.names(id, revision)), wishes: settings.wishes))
+                return (revision, Summary.input(transcript.markdown(m, try store.names(id, revision)), instructions: settings.instructions))
             }
             DispatchQueue.main.async { self?.start(text, wanted, settings, id, job) }
         }
@@ -140,9 +140,10 @@ final class Summaries {
     /// The user chose who gets the text. If that is no longer so, nobody does.
     private func changed(_ wanted: Summary, _ then: SummarySettings) -> String? {
         let now = settings()
-        if wanted.automatic == true, !now.automatic { return "Automatic summaries were switched off before it began." }
-        return wanted.receiver == now.receiver && then.receiver == now.receiver
-            ? nil : "The program for summaries was changed before it began."
+        guard wanted.receiver == now.receiver, then.receiver == now.receiver else {
+            return "The command for summaries was changed before it began."
+        }
+        return wanted.automatic == true && !now.automatic ? "Automatic summaries were switched off before it began." : nil
     }
 
     private func start(
@@ -152,12 +153,11 @@ final class Summaries {
         do {
             if let changed = changed(wanted, settings) { throw StorageError(changed) }
             let (revision, input) = try text.get()
-            let name = SummaryTool.all.first { $0.id == settings.tool }?.name ?? "your command"
             running!.run = try mac.summarize(settings, input) { [weak self] result in
                 guard let self, running?.job == job else { return }
                 running = nil
                 do {
-                    try finish(id, try result.get(), by: name, revision: revision)
+                    try finish(id, try result.get(), by: settings.program, revision: revision)
                     notify("Summary ready", (try? store.find(id))?.title ?? id)
                 } catch { failed(id, error.localizedDescription) }
                 run()

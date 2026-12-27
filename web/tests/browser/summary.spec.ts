@@ -2,26 +2,38 @@ import { expect } from '@playwright/test'
 import { origin, test } from './app'
 
 test.afterEach(({ app }) => {
-  expect(app.outside, 'errors, and requests that left this Mac').toEqual([])
+  expect(app.outside, 'errors, and requests that left this computer').toEqual([])
 })
 
-test('says who gets the text before a summary is written, and shows it', async ({ page, app }) => {
+test('a command is set with an example, once the app was told to allow it', async ({ page, app }) => {
   await page.goto(`${origin}/recordings/long#code=good`)
   await page.getByRole('tab', { name: 'Summary' }).click()
-  await expect(page.getByText('Choose in the settings which program writes summaries.')).toBeVisible()
+  await expect(page.getByText('Set the command that writes summaries in the settings.')).toBeVisible()
   await page.getByRole('link', { name: 'in the settings' }).click()
-  await page.getByLabel('Written by', { exact: true }).click()
-  await expect(page.getByRole('option', { name: 'Codex (not found)' })).toBeDisabled()
-  await page.getByRole('option', { name: 'Claude Code' }).click()
-  await expect(page.getByText('Sends the text of a transcript to Anthropic.')).toBeVisible()
+  const command = page.getByLabel('Command', { exact: true })
+  await expect(page.getByRole('switch', { name: 'After every transcript' })).toBeHidden()
+  await page.getByRole('button', { name: 'Examples' }).click()
+  await page.getByRole('menuitem', { name: 'One Writer' }).click()
+  await expect(command).toHaveValue('one --no-tools')
+  expect(app.sent).toBeUndefined()
+  app.approves = false
+  await page.getByRole('button', { name: 'Save' }).click()
+  await expect(page.getByText('The command was not changed.').first()).toBeVisible()
+  await expect(command).toHaveValue('one --no-tools') // for another try
+  expect(app.outside.splice(0)).toEqual([expect.stringContaining('409')]) // the refusal, and nothing else
+  app.approves = true
+  await command.press('Enter')
+  await expect(page.getByRole('switch', { name: 'After every transcript' })).not.toBeChecked()
+  await expect(page.getByRole('button', { name: 'Save' })).toBeHidden()
+  expect(app.sent).toEqual({ summary: { command: 'one --no-tools' } })
 
   await page.getByRole('link', { name: /Teams call/ }).click()
   await page.getByRole('tab', { name: 'Summary' }).click()
-  await expect(page.getByText('sends it to Anthropic')).toBeVisible()
+  await expect(page.getByText('Your command gets the text of this transcript and may send it to its provider: one --no-tools')).toBeVisible()
   await page.getByRole('button', { name: 'Write a summary' }).click()
   await expect(page.getByText('A summary is being written.')).toBeVisible()
 
-  app.summary = { state: 'done', revision: 1, madeBy: 'Claude Code', text: 'All **good** [0:00:20].\n\n## Next steps\n- <b>Tom</b> checks it' }
+  app.summary = { state: 'done', revision: 1, madeBy: 'one', text: 'All **good** [0:00:20].\n\n## Next steps\n- <b>Tom</b> checks it' }
   app.status = { ...app.status, changes: 2 }
   const text = page.getByRole('article', { name: 'Summary' })
   await expect(text).toContainText('<b>Tom</b> checks it')
@@ -30,8 +42,8 @@ test('says who gets the text before a summary is written, and shows it', async (
   await expect(page.getByRole('button', { name: 'Pause playback' })).toBeVisible()
 })
 
-test('a failed summary keeps the old one, and an own command is only shown', async ({ page, app }) => {
-  app.preferences.summary = { automatic: false, tool: 'command', command: 'llm -m local' }
+test('a failed summary keeps the old one, and the instructions can be changed', async ({ page, app }) => {
+  app.preferences.summary = { automatic: false, command: 'llm -m local' }
   app.summary = { state: 'failed', problem: 'No more credits.', text: 'Old text.', revision: 0, madeBy: 'your command' }
   await page.goto(`${origin}/recordings/long#code=good`)
   await page.getByRole('tab', { name: 'Summary' }).click()
@@ -39,8 +51,15 @@ test('a failed summary keeps the old one, and an own command is only shown', asy
   await expect(page.getByRole('article', { name: 'Summary' })).toHaveText('Old text.')
   await expect(page.getByText('There is a newer transcript since.')).toBeVisible()
   await page.goto(`${origin}/settings`)
-  await expect(page.getByText('Runs: llm -m local')).toBeVisible()
-  await page.getByLabel('What a summary should be like').fill('In Russian.')
-  await page.getByLabel('What a summary should be like').blur()
-  await expect.poll(() => app.sent).toEqual({ summary: { wishes: 'In Russian.' } })
+  const instructions = page.getByLabel('Instructions', { exact: true })
+  await expect(instructions).toHaveValue('Begin with a short summary.')
+  await instructions.fill('In Russian.')
+  await page.getByRole('button', { name: 'Cancel' }).click()
+  await expect(instructions).toHaveValue('Begin with a short summary.')
+  await instructions.fill('In Russian.')
+  await page.getByRole('button', { name: 'Save' }).click()
+  await expect.poll(() => app.sent).toEqual({ summary: { instructions: 'In Russian.' } })
+  await page.getByRole('button', { name: 'Use the standard text' }).click()
+  await expect.poll(() => app.sent).toEqual({ summary: { instructions: '' } })
+  await page.getByRole('region', { name: 'Summaries' }).screenshot({ path: 'test-results/summaries.png' })
 })

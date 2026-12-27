@@ -71,9 +71,15 @@ extension Server {
             case ("GET", ["v1", "settings"]): send(c, 200, controller.preferences)
             case ("POST", ["v1", "settings"]):
                 let change = try JSON.decoder.decode(PreferencesRequest.self, from: r.body)
-                // Whoever can set it can run programs. A flaw in the page must not be enough for that.
-                if change.summary?.command != nil, key != access.secret {
-                    throw APIError("For safety, a command can only be set in the terminal: aforesaid config --summary-command")
+                // Whoever can set it can run programs. A flaw in the page must not be enough for that, so the app itself asks the user.
+                if let command = change.summary?.command, !command.isEmpty, key != access.secret {
+                    return try controller.approval.ask(command) { [self] result in
+                        do {
+                            try result.get()
+                            try controller.setPreferences(.init(summary: .init(command: command)))
+                            send(c, 200, controller.preferences)
+                        } catch { send(c, 409, APIError(error.localizedDescription)) }
+                    }
                 }
                 try controller.setPreferences(change)
                 send(c, 200, controller.preferences)
@@ -90,7 +96,7 @@ extension Server {
                 guard FileManager.default.fileExists(atPath: url.path) else { throw APIError("This folder does not exist yet.") }
                 NSWorkspace.shared.open(url)
                 send(c, 200, [String: String]())
-            case ("GET", ["v1", "summary-tools"]): send(c, 200, SummaryTool.all.map(SummaryToolState.init))
+            case ("GET", ["v1", "summary-guide"]): send(c, 200, SummaryGuide())
             case ("POST", ["v1", "search"]):
                 let request = try JSON.decoder.decode(SearchRequest.self, from: r.body), search: Search = controller.search
                 answer(c) { try await search.find(request) }

@@ -29,7 +29,7 @@ final class Checks {
                 Check(
                     "Microphone", granted && device != nil,
                     granted
-                        ? device.map { "Allowed. Using \($0)." } ?? "Allowed, but this Mac has no microphone."
+                        ? device.map { "Allowed. Using \($0)." } ?? "Allowed, but this computer has no microphone."
                         : "Allow Aforesaid in System Settings > Privacy & Security > Microphone."),
                 sound,
                 Check("Disk space", free > 5_000_000_000, "\(free / 1_000_000_000) GB free."),

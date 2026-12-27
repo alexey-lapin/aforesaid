@@ -29,7 +29,7 @@ function play(start: number) {
 
 <template>
   <article class="mx-auto flex max-w-3xl flex-col px-6 py-2" :class="turn.mine ? 'items-end' : 'items-start'">
-    <header class="flex items-baseline gap-2 px-1 text-sm">
+    <header class="flex flex-wrap items-baseline gap-x-2 px-1 text-sm" :class="{ 'justify-end': turn.mine }">
       <button
         v-if="canName" type="button" class="rounded font-semibold outline-primary hover:underline focus-visible:outline-2" :style="{ color }"
         :title="hint ?? 'Say who this is'" @click="emit('name', turn.speaker!)"

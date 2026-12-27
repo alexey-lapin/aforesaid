@@ -10,13 +10,10 @@ struct Config: AsyncParsableCommand {
     @Option(help: "Make a transcript after every recording.") var transcribe: Switch?
     @Option(help: "Show the text while a call is being recorded.") var live: Switch?
     @Option(help: "Translate new recordings into this language, such as `ru`, or `off`.") var translate: String?
-    @Option(
-        help: "Who writes summaries: `claude`, `codex`, `opencode`, `command` or `off`. It gets the text, and most send it to a provider.")
-    var summary: String?
-    @Option(help: "Your own command for summaries. It reads instructions and transcript from its input and prints Markdown.")
+    @Option(help: "The command that writes summaries, or `off`. It reads instructions and transcript from its input and prints Markdown.")
     var summaryCommand: String?
     @Option(help: "Write a summary after every transcript, without asking.") var summaryAuto: Switch?
-    @Option(help: "What summaries should be like, in your words. Empty for nothing special.") var summaryWishes: String?
+    @Option(help: "What a summary should be like, or `standard` for what Aforesaid asks for by itself.") var summaryInstructions: String?
     @Option(help: "Show notifications.") var notifications: Switch?
     @Option(help: "Days to keep the original sound of transcribed recordings, 1 to 3650, or `forever`. The merged sound stays longer.")
     var keepOriginals: Period?
@@ -36,9 +33,9 @@ struct Config: AsyncParsableCommand {
         }
     }
     private var summaryChange: SummaryChange? {
-        // A command that is set is also the one to use.
-        let tool = summary.map { $0 == "off" ? "" : $0 } ?? (summaryCommand?.isEmpty == false ? "command" : nil)
-        let change = SummaryChange(tool: tool, command: summaryCommand, automatic: summaryAuto.map { $0 == .on }, wishes: summaryWishes)
+        let change = SummaryChange(
+            command: summaryCommand == "off" ? "" : summaryCommand, automatic: summaryAuto.map { $0 == .on },
+            instructions: summaryInstructions == "standard" ? "" : summaryInstructions)
         return change == SummaryChange() ? nil : change
     }
     private func translateTo() async throws -> String? {
@@ -69,9 +66,9 @@ struct Config: AsyncParsableCommand {
             print("transcribe     \(word(p.transcribe))")
             print("live           \(word(p.live))")
             print("translate      \(p.translateTo ?? "off")")
-            print("summary        \(p.summary.tool ?? "off")\(p.summary.automatic ? ", after every transcript" : "")")
+            print("summary        \(p.summary.command == nil ? "off" : p.summary.automatic ? "after every transcript" : "when asked")")
             if let command = p.summary.command { print("  command      \(command)") }
-            if let wishes = p.summary.wishes { print("  wishes       \(wishes)") }
+            if let text = p.summary.instructions { print("  instructions \(text)") }
             print("notifications  \(word(p.notifications))")
             func period(_ days: Int) -> String { days == 0 ? "forever" : days == 1 ? "1 day" : "\(days) days" }
             print("keep-originals \(period(p.keeping.originals))")

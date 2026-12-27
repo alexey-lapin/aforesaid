@@ -61,7 +61,7 @@ import Testing
         d.pass(5)  // the Mac takes a moment to fall asleep
         #expect(d.recorders.count == 1)
         d.recorders[0].finish()
-        #expect(try d.store.find("latest").stoppedBecause == "the Mac went to sleep")
+        #expect(try d.store.find("latest").stoppedBecause == "the computer went to sleep")
         d.controller.didWake()
         d.pass(1)
         #expect(d.recorders.count == 2)

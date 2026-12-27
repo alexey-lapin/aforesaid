@@ -21,7 +21,7 @@ const RATES = [0.75, 1, 1.25, 1.5, 1.75, 2].map((value) => ({ value, label: `${v
       <VoiceStrip :turns="turns" :time="time" :duration="duration" :disabled="!ready" class="flex-1" @seek="emit('seek', $event)" />
       <span class="w-14 text-sm text-muted tabular-nums">{{ clock(duration) }}</span>
       <USelect
-        :model-value="rate" :items="RATES" :content="{ side: 'top' }" aria-label="Speed" color="neutral" variant="ghost" class="w-20 tabular-nums"
+        :model-value="rate" :items="RATES" trailing-icon="i-lucide-chevron-up" :content="{ side: 'top' }" aria-label="Speed" color="neutral" variant="ghost" class="w-20 tabular-nums"
         @update:model-value="emit('rate', $event)"
       />
     </template>

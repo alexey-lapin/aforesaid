@@ -12,12 +12,12 @@ import Testing
         return id
     }
     private func on(_ d: Desk, automatic: Bool = false) throws {
-        try d.controller.setPreferences(.init(summary: .init(tool: "claude", automatic: automatic, wishes: "In Russian.")))
+        try d.controller.setPreferences(.init(summary: .init(command: "writer -p", automatic: automatic, instructions: "In Russian.")))
     }
 
     @Test func isWrittenWhenAskedAndKeptBesideTheTranscript() async throws {
         let d = try Desk(), id = try await transcribed(d), s: Summaries = d.controller.summaries
-        #expect(throws: (any Error).self) { try s.add(id) }  // nobody was chosen, so nothing leaves this Mac
+        #expect(throws: (any Error).self) { try s.add(id) }  // no command is set, so nothing goes anywhere
         try on(d)
         d.pass(3)
         #expect(d.commands.isEmpty)
@@ -28,7 +28,7 @@ import Testing
         #expect(try d.store.summary(id)?.state == .queued)
         run.done(.success("Everybody said hello [0:00:00]."))
         let got = try #require(try d.store.summary(id))
-        #expect(got.state == .done && got.revision == 1 && got.madeBy == "Claude Code")
+        #expect(got.state == .done && got.revision == 1 && got.madeBy == "writer")
         #expect(try String(contentsOf: d.store.folder(id).appendingPathComponent("summary.md"), encoding: .utf8).contains("said hello"))
 
         // A failure keeps what is there, and is not tried again by itself.
@@ -85,13 +85,12 @@ import Testing
         d.engines.last!.end(3)
         try await d.wait("queued") { (try? d.store.summary(id))?.state == .queued }
         // Another program is chosen before it is its turn.
-        try d.controller.setPreferences(.init(summary: .init(tool: "codex")))
+        try d.controller.setPreferences(.init(summary: .init(command: "other")))
         d.controller.stop(call.id)
         d.recorders.last!.finish()
         d.pass(2)
         #expect(try d.commands.isEmpty && d.store.summary(id)?.problem?.contains("changed") == true)
-        // An own command is only the one that was set then.
-        try d.controller.setPreferences(.init(summary: .init(tool: "command", command: "a")))
+        try d.controller.setPreferences(.init(summary: .init(command: "a")))
         let next = try d.controller.start()
         try d.controller.summaries.add(id)
         try d.controller.setPreferences(.init(summary: .init(command: "b")))
@@ -99,14 +98,14 @@ import Testing
         #expect(try d.commands.isEmpty && d.store.summary(id)?.receiver?.contains("command ") == true)
         d.controller.stop(next.id, discard: true)
         d.recorders.last!.finish()
-        try d.controller.setPreferences(.init(summary: .init(tool: "codex")))
+        try d.controller.setPreferences(.init(summary: .init(command: "other")))
         // Asked for again, it goes there.
         try d.controller.summaries.add(id)
         try await d.wait("begun") { d.commands.count == 1 }
         // Changed while the transcript was being read.
         try d.controller.summaries.cancel(id)
         try d.controller.summaries.add(id)  // nothing has gone out yet in this very moment
-        try d.controller.setPreferences(.init(summary: .init(tool: "claude")))
+        try d.controller.setPreferences(.init(summary: .init(command: "writer -p")))
         try await d.wait("given up") { (try? d.store.summary(id))?.state == .failed }
         #expect(d.commands.count == 1)
     }
@@ -135,7 +134,6 @@ import Testing
     @Test func aProgramReadsWritesAndIsStopped() async throws {
         func run(_ command: String, _ input: String = "x") async -> Result<String, any Error> {
             var s = SummarySettings()
-            s.tool = "command"
             s.command = command
             return await withCheckedContinuation { c in
                 do { _ = try CommandRun.launch(s, input) { c.resume(returning: $0) } } catch { c.resume(returning: .failure(error)) }

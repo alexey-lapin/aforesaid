@@ -17,39 +17,34 @@ const { mutate: set } = useSetPreferences()
   <UDashboardPanel id="settings">
     <template #header><UDashboardNavbar title="Settings" /></template>
     <template #body>
-      <div class="mx-auto w-full max-w-2xl space-y-10 py-2">
+      <div class="mx-auto w-full max-w-2xl space-y-6">
         <CallAppsSetting v-if="status" :apps="status.apps" :automatic="status.automatic" />
         <p v-if="error" class="text-error">{{ error.message }}</p>
         <template v-else-if="preferences">
-          <PageSection title="During a recording">
-            <SettingRow title="Live text" description="Shows what is being said. Uses some battery during calls.">
+          <PageSection title="Text and translation" description="All of this happens on this computer. Nothing is sent anywhere.">
+            <SettingRow title="Live text" description="Shows what is being said during a call. Uses some battery.">
               <USwitch :model-value="preferences.live" aria-label="Live text" @update:model-value="set({ live: $event })" />
             </SettingRow>
-          </PageSection>
-          <PageSection title="Translation">
-            <SettingRow title="Translate new recordings" description="On this Mac, below each sentence. What is said in this language already stays as it is. You can choose another one for each recording.">
+            <SettingRow title="Make a transcript" description="After each recording. More accurate than the live text, and with the speakers told apart.">
+              <USwitch :model-value="preferences.transcribe" aria-label="Make a transcript" @update:model-value="set({ transcribe: $event })" />
+            </SettingRow>
+            <SettingRow title="Translate new recordings" description="Below each sentence that is not in this language already. Each recording can have another one.">
               <LanguageSelect :language="preferences.translateTo" label="Translate new recordings" @change="set({ translateTo: $event })" />
             </SettingRow>
           </PageSection>
-          <PageSection title="After a recording">
-            <SettingRow title="Make a transcript" description="On this Mac. Nothing is sent anywhere.">
-              <USwitch :model-value="preferences.transcribe" aria-label="Make a transcript" @update:model-value="set({ transcribe: $event })" />
-            </SettingRow>
+          <SummarySetting :summary="preferences.summary" />
+          <PageSection title="Keeping sound" description="Transcripts always stay. Sound without a complete transcript is never deleted.">
             <KeepSoundSetting
-              sound="originals" :keeping="preferences.keeping" title="Keep the original tracks"
-              description="Needed to make a transcript again. Sound without a complete transcript is never deleted."
+              sound="originals" :keeping="preferences.keeping" title="Keep the original tracks" description="Needed to make a transcript again."
               @change="set({ keeping: $event, keepingBefore: preferences.keeping })"
             />
             <KeepSoundSetting
               sound="merged" :keeping="preferences.keeping" title="Keep the merged sound"
-              description="For listening, and over ten times smaller. Never goes before the originals. Transcripts always stay."
+              description="For listening, and over ten times smaller. Never goes before the originals."
               @change="set({ keeping: $event, keepingBefore: preferences.keeping })"
             />
           </PageSection>
-          <PageSection title="Summaries">
-            <SummarySetting :summary="preferences.summary" @change="set({ summary: $event })" />
-          </PageSection>
-          <PageSection title="This Mac">
+          <PageSection title="General">
             <SettingRow title="Show notifications" description="When a recording starts, is saved, or has a problem.">
               <USwitch :model-value="preferences.notifications" aria-label="Show notifications" @update:model-value="set({ notifications: $event })" />
             </SettingRow>

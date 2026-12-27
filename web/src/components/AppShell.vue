@@ -7,6 +7,7 @@ import { useRoute } from 'vue-router'
 import { keys } from '../queries/keys'
 import { useStatus } from '../queries/recordings'
 import AutomaticSwitch from './AutomaticSwitch.vue'
+import AboutApp from './AboutApp.vue'
 import RecorderControls from './RecorderControls.vue'
 import RecordingList from './RecordingList.vue'
 import SearchField from './SearchField.vue'
@@ -36,8 +37,11 @@ watch(() => status.value?.changes, () => {
 
 <template>
   <UDashboardGroup storage="local" storage-key="aforesaid">
-    <UDashboardSidebar resizable :min-size="16" :default-size="22" :max-size="35" :ui="{ body: 'p-0 gap-0', header: 'h-auto py-3', footer: 'border-t border-default' }">
+    <UDashboardSidebar resizable :min-size="16" :default-size="22" :max-size="35" :ui="{ body: 'p-0 gap-0', header: 'h-auto flex-col items-stretch gap-3 py-3', footer: 'border-t border-default' }">
       <template #header>
+        <RouterLink to="/" class="flex items-center gap-2 self-start rounded-md font-semibold text-highlighted outline-offset-2 outline-primary focus-visible:outline-2">
+          <img src="/icon.svg" alt="" class="size-6"> Aforesaid
+        </RouterLink>
         <RecorderControls v-if="status" :status="status" class="w-full" />
         <USkeleton v-else class="h-9 w-full" />
       </template>
@@ -46,12 +50,13 @@ watch(() => status.value?.changes, () => {
         description="Start it again, then open this page from the menu bar."
       />
       <UAlert v-for="problem in status?.problems" :key="problem" color="warning" variant="soft" :title="problem" class="rounded-none" />
-      <div class="px-4 pb-1"><SearchField /></div>
+      <div class="px-4 py-1"><SearchField /></div>
       <RecordingList :work="status?.work" />
       <template #footer>
         <div class="w-full space-y-3 py-1">
           <AutomaticSwitch v-if="status" :status="status" />
           <UNavigationMenu :items="pages" orientation="vertical" aria-label="More pages" class="-mx-2.5" />
+          <AboutApp />
         </div>
       </template>
     </UDashboardSidebar>

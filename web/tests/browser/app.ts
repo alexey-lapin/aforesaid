@@ -45,6 +45,8 @@ export class FakeApp {
   transcript: Transcript = { recording: 'long', revision: 1, duration: 3600, partial: false, warnings: [], lines: talk() }
   preferences: Preferences = { transcribe: true, live: true, notifications: true, keeping: { originals: 7, merged: 90 }, openAtLogin: false, summary: { automatic: false } }
   summary: Summary | null = null
+  /** What the user answers when the app asks about a new command. */
+  approves = true
   live: LiveSegment[] = []
   speakers: RecordingSpeakers = { revision: 1, live: {}, transcript: { s2: { person: 'ann', name: 'Ann', source: 'suggested' } } }
   translations: RecordingTranslations = { revision: 1, live: {}, transcript: {}, left: 0, isWorking: false }
@@ -115,6 +117,7 @@ export class FakeApp {
       case 'GET recordings/now/live': return json(200, { segments: this.live })
       case 'GET settings': return json(200, this.preferences)
       case 'POST settings':
+        if ((this.sent as Partial<Preferences>).summary?.command && !this.approves) return json(409, { error: 'The command was not changed.' })
         this.preferences = { ...this.preferences, ...(this.sent as Partial<Preferences>), summary: { ...this.preferences.summary, ...(this.sent as Partial<Preferences>).summary } }
         return json(200, this.preferences)
       case 'GET storage': return json(200, {
@@ -141,7 +144,7 @@ export class FakeApp {
       case 'POST recordings/long/speakers':
         this.name(this.sent as SpeakerChange)
         return json(200, {})
-      case 'GET summary-tools': return json(200, [{ id: 'claude', name: 'Claude Code', receiver: 'Anthropic', installed: true }, { id: 'codex', name: 'Codex', receiver: 'OpenAI', installed: false }])
+      case 'GET summary-guide': return json(200, { instructions: 'Begin with a short summary.', examples: [{ id: 'one', name: 'One Writer', command: 'one --no-tools' }] })
       case 'GET recordings/long/summary': return json(200, this.summary)
       case 'POST recordings/long/summary':
         this.summary = { ...this.summary, state: 'queued' }

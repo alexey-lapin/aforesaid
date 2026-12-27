@@ -2,7 +2,7 @@
 import { computed } from 'vue'
 import { blocks } from '../lib/markdown'
 import { usePreferences } from '../queries/settings'
-import { useCancelSummary, useSummarize, useSummary, useSummaryTools } from '../queries/summaries'
+import { useCancelSummary, useSummarize, useSummary } from '../queries/summaries'
 import SummaryPieces from './SummaryPieces.vue'
 
 const { id, revision } = defineProps<{ id: string; revision?: number; playable: boolean }>()
@@ -10,20 +10,13 @@ const emit = defineEmits<{ play: [time: number] }>()
 
 const { data: summary, isPending } = useSummary(() => id)
 const { data: preferences } = usePreferences()
-const { data: tools } = useSummaryTools()
 const { mutate: summarize, isLoading: asking } = useSummarize()
 const { mutate: cancel } = useCancelSummary()
 
 const content = computed(() => blocks(summary.value?.text ?? ''))
 const working = computed(() => summary.value?.state === 'queued')
 const isOld = computed(() => summary.value?.text !== undefined && summary.value.revision !== revision)
-const chosen = computed(() => preferences.value?.summary.tool)
-/** Said right where the button is, because the text can leave this Mac. */
-const where = computed(() => {
-  if (chosen.value === 'command') return 'Your own command gets the text of this transcript.'
-  const tool = tools.value?.find((t) => t.id === chosen.value)
-  return tool && `${tool.name} gets the text of this transcript and sends it to ${tool.receiver}.`
-})
+const chosen = computed(() => preferences.value?.summary.command)
 </script>
 
 <template>
@@ -47,9 +40,10 @@ const where = computed(() => {
 
       <footer v-if="!working" class="space-y-3 text-sm text-muted" :class="{ 'border-t border-default pt-4': content.length }">
         <p v-if="content.length">Written by {{ summary?.madeBy }}. It can be wrong; the times lead to what was said.<template v-if="isOld"> There is a newer transcript since.</template></p>
-        <p v-if="!chosen">Choose <ULink to="/settings" class="text-primary">in the settings</ULink> which program writes summaries.</p>
+        <p v-if="!chosen">Set the command that writes summaries <ULink to="/settings" class="text-primary">in the settings</ULink>.</p>
         <template v-else>
-          <p>{{ where }}</p>
+          <!-- Said right where the button is, because the text can leave this computer. -->
+          <p>Your command gets the text of this transcript and may send it to its provider: <code class="font-mono text-xs break-all">{{ chosen }}</code></p>
           <UButton :label="content.length ? 'Write it again' : 'Write a summary'" :loading="asking" :variant="content.length ? 'outline' : 'solid'" :color="content.length ? 'neutral' : 'primary'" @click="summarize(id)" />
         </template>
       </footer>

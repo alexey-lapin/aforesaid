@@ -14,7 +14,7 @@ test.beforeEach(async ({ page, app }) => {
   await page.getByRole('link', { name: /^Recording/ }).click()
 })
 test.afterEach(({ app }) => {
-  expect(app.outside, 'errors, and requests that left this Mac').toEqual([])
+  expect(app.outside, 'errors, and requests that left this computer').toEqual([])
 })
 
 test('shows the text as it is spoken, and keeps it after the call', async ({ page, app }) => {

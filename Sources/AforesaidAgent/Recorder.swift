@@ -341,7 +341,7 @@ actor Recorder: RecordingRun {
 
     /// Everything slow is read before taking the lock, because the menu waits for it.
     private func publish() {
-        if mic.lostBuffers + remote.lostBuffers > 0 { warn("lost", "Some sound was lost because this Mac could not keep up.") }
+        if mic.lostBuffers + remote.lostBuffers > 0 { warn("lost", "Some sound was lost because this computer could not keep up.") }
         let m = mic.readLevel(reset: true), r = remote.readLevel(reset: true), time = now() - origin
         let failure = mic.failure ?? remote.failure ?? log.failure
         let quiet = now() - lastRemoteSound, lost = mic.lostBuffers + remote.lostBuffers > 0

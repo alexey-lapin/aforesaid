@@ -66,6 +66,6 @@ $a summarize old >/dev/null 2>&1 && { echo "FAIL  nobody was chosen for summarie
 $a config --summary-command 'grep -c "second sentence"; echo "**Test** [0:00:12]"' >/dev/null
 [[ "$($a summarize old)" == $'1\n**Test** [0:00:12]' && "$($a summary old)" == *"[0:00:12]" ]] || { echo "FAIL  summary"; $a summarize old; exit 1; }
 echo "By hand." | $a summarize old --input && [[ "$($a summary old)" == "By hand." ]] || { echo "FAIL  summary by hand"; $a summary old; exit 1; }
-[[ -z "${WITH_CLAUDE:-}" ]] || { $a config --summary claude >/dev/null; $a summarize latest || exit 1; }
+[[ -z "${WITH_CLAUDE:-}" ]] || { $a config --summary-command "claude -p --restricted --safe-mode --tools '' --strict-mcp-config --no-session-persistence --disable-slash-commands" >/dev/null; $a summarize latest || exit 1; }
 $a name old 7 "Tom" >/dev/null 2>&1 && { echo "FAIL  there is no speaker 7"; exit 1; }
 cd web && AFORESAID_PAGE="$page" npx playwright test --project real --reporter=line && echo PASS

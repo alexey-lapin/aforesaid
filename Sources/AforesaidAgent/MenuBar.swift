@@ -107,7 +107,7 @@ final class MenuBar: NSObject, NSMenuDelegate {
         switch s.work.models {
         case .ready: break
         case .downloading: label("Downloading speech models" + (s.work.progress.map { ", \(Int($0 * 100))%" } ?? ""))
-        case .missing: add("Download Speech Models (690 MB)", #selector(download))
+        case .missing: add("Download Speech Models (\(ModelFile.size))", #selector(download))
         }
         if let problem = s.work.problem { label("⚠︎ " + problem.prefix(90)) }
         add("Show Recordings", #selector(openPage))
@@ -117,6 +117,8 @@ final class MenuBar: NSObject, NSMenuDelegate {
         }
         add("Open Recordings Folder", #selector(openFolder))
         add("Open at Login", #selector(toggleLogin(_:)), on: controller.preferences.openAtLogin)
+        menu.addItem(.separator())
+        add("About Aforesaid", #selector(about))
         add("Quit Aforesaid", #selector(quit))
     }
 
@@ -203,6 +205,15 @@ final class MenuBar: NSObject, NSMenuDelegate {
     @objc private func openFolder() { NSWorkspace.shared.open(controller.store.recordings) }
     @objc private func toggleLogin(_ sender: NSMenuItem) {
         attempt { try controller.setPreferences(.init(openAtLogin: sender.state != .on)) }
+    }
+    /// Name, icon and version come from the app itself.
+    @objc private func about() {
+        NSApp.activate()
+        NSApp.orderFrontStandardAboutPanel(options: [
+            .credits: NSAttributedString(
+                string: "Records calls and writes them down, on this computer.",
+                attributes: [.font: NSFont.systemFont(ofSize: NSFont.smallSystemFontSize), .foregroundColor: NSColor.labelColor])
+        ])
     }
     @objc private func quit() { NSApp.terminate(nil) }
 }

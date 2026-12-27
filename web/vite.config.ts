@@ -11,6 +11,9 @@ function app() {
   return { target, changeOrigin: true, headers: { origin: target } }
 }
 
+/** Of the app that this page is built into. */
+const version = readFileSync(new URL('../App/Info.plist', import.meta.url), 'utf8').match(/CFBundleShortVersionString<\/key><string>([^<]+)/)![1]
+
 export default defineConfig(({ command, mode }) => ({
   plugins: [
     vue(),
@@ -21,7 +24,8 @@ export default defineConfig(({ command, mode }) => ({
     })
   ],
   server: command === 'serve' && mode === 'development' ? { host: '127.0.0.1', proxy: { '/v1': app(), '/page': app(), '/audio': app() } } : {},
-  // Everything comes from this Mac, so one larger file does not matter.
+  define: { __VERSION__: JSON.stringify(version) },
+  // Everything comes from this computer, so one larger file does not matter.
   build: { license: { fileName: 'licenses.md' }, chunkSizeWarningLimit: 1500 },
   test: { environment: 'happy-dom', include: ['tests/**/*.test.ts'] }
 }))

@@ -30,6 +30,7 @@ struct Mac {
     var translate: @Sendable (_ text: String, _ from: String, _ to: String) async throws -> String
     var canTranslate: @Sendable (_ from: String, _ to: String) async -> Bool
     var summarize: CommandLaunch
+    var approve: Approval.Question
     /// Nil in a build without the transcription program.
     var engine: EngineLaunch?
 
@@ -60,6 +61,7 @@ struct Mac {
             translate: { try await AppleTranslation.translate($0, from: $1, to: $2) },
             canTranslate: { await AppleTranslation.isInstalled(from: $0, to: $1) },
             summarize: { try CommandRun.launch($0, $1, $2) },
+            approve: { Approval.window($0, $1) },
             engine: EngineProcess.launcher)
     }
 }

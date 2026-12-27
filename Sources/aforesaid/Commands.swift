@@ -6,7 +6,7 @@ import Foundation
 @main
 struct Aforesaid: AsyncParsableCommand {
     static let configuration = CommandConfiguration(
-        commandName: "aforesaid", abstract: "Records and transcribes calls on this Mac.",
+        commandName: "aforesaid", abstract: "Records and transcribes calls on this computer.",
         discussion: "RECORDING is an ID from `aforesaid list`, or `latest`, or `current`.\n"
             + "Exit codes: 0 worked, 1 failed, 2 Aforesaid is not running, 64 wrong usage.",
         version: "0.1.0",
@@ -306,7 +306,7 @@ struct Models: AsyncParsableCommand {
     }
     struct Download: AsyncParsableCommand {
         static let configuration = CommandConfiguration(
-            abstract: "Check the models and download what is missing or damaged from Hugging Face, 890 MB in all.")
+            abstract: "Check the models and download what is missing or damaged from Hugging Face, \(ModelFile.size) in all.")
         func run() async throws {
             try await Client.run {
                 var s: AgentStatus = try await Client.call("POST", "models/download")
@@ -368,7 +368,7 @@ struct Skill: AsyncParsableCommand {
     static let text = """
         ---
         name: aforesaid
-        description: Find, read, search and summarize calls recorded on this Mac with the aforesaid command. Use when asked what was said, who said it, or for notes from a call.
+        description: Find, read, search and summarize calls recorded on this computer with the aforesaid command. Use when asked what was said, who said it, or for notes from a call.
         ---
         Run `aforesaid commands` first. It lists every command and option. Use only commands it lists.
         Run `aforesaid status --json` to see whether Aforesaid is running. This never starts a recording.

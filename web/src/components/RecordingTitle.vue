@@ -30,5 +30,8 @@ function save() {
     v-if="editing" ref="field" v-model="draft" aria-label="Title" maxlength="200" class="w-80 max-w-full"
     @keydown.enter="!$event.isComposing && save()" @keydown.esc="editing = false" @blur="save"
   />
-  <button v-else type="button" title="Rename" class="min-w-0 truncate rounded text-left hover:text-primary" @click="editing = true">{{ title }}</button>
+  <button v-else type="button" title="Rename" class="group flex min-w-0 items-center gap-1.5 rounded text-left outline-primary hover:text-primary focus-visible:outline-2" @click="editing = true">
+    <span class="truncate">{{ title }}</span>
+    <UIcon name="i-lucide-pencil" class="size-3.5 shrink-0 opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100" />
+  </button>
 </template>

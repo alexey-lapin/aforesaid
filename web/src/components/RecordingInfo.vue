@@ -1,16 +1,19 @@
 <script setup lang="ts">
 import { computed, watch } from 'vue'
-import type { Recording, SoundPlan } from '../api/types'
+import type { Line, Recording, SoundPlan } from '../api/types'
 import { planText, type Sound } from '../lib/keeping'
+import type { Speakers } from '../lib/people'
 import { size } from '../lib/size'
 import { day, duration, timeOfDay } from '../lib/time'
 import { useChangeRecording, useFiles } from '../queries/recordings'
 import { useShowFolder } from '../queries/settings'
 import PageSection from './PageSection.vue'
+import RecordingSpeakers from './RecordingSpeakers.vue'
 import SettingRow from './SettingRow.vue'
 
 /** `changes` is another number when something on the disk has changed. */
-const { recording, changes } = defineProps<{ recording: Recording; changes?: number }>()
+const { recording, changes } = defineProps<{ recording: Recording; changes?: number; lines: Line[]; speakers: Speakers }>()
+const emit = defineEmits<{ name: [speaker: string] }>()
 const { data: info, error, refetch } = useFiles(() => recording.id)
 const { mutate: change } = useChangeRecording()
 const { mutate: show } = useShowFolder()
@@ -41,8 +44,9 @@ const when = computed(() => {
 
 <template>
   <div class="min-h-0 flex-1 overflow-y-auto">
-    <div class="mx-auto w-full max-w-2xl space-y-10 p-6">
+    <div class="mx-auto w-full max-w-2xl space-y-6 p-4 sm:p-6">
       <p v-if="error" class="text-error">{{ error.message }}</p>
+      <RecordingSpeakers v-if="lines.length" :lines="lines" :speakers="speakers" @name="emit('name', $event)" />
       <PageSection title="Sound" description="Keep excludes this recording from cleaning up. Without it, old sound goes as set in Settings.">
         <SettingRow v-for="row in sound" :key="row.name" :title="row.title" :description="row.description">
           <UCheckbox
@@ -58,7 +62,7 @@ const when = computed(() => {
         </SettingRow>
       </PageSection>
       <PageSection v-if="info" title="Files">
-        <dl>
+        <dl class="py-2">
           <div v-for="file in info.files" :key="file.name" class="flex justify-between gap-4 py-1.5 text-sm">
             <dt class="min-w-0 truncate text-toned">{{ file.name }}</dt>
             <dd class="shrink-0 text-muted tabular-nums">{{ size(file.bytes) }}</dd>

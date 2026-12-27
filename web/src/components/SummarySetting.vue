@@ -1,44 +1,53 @@
 <script setup lang="ts">
-import { computed, shallowRef, watch } from 'vue'
+import type { DropdownMenuItem } from '@nuxt/ui'
+import { computed, useTemplateRef } from 'vue'
 import type { SummarySettings } from '../api/types'
-import { useSummaryTools } from '../queries/summaries'
+import { useSetPreferences } from '../queries/settings'
+import { useSummaryGuide } from '../queries/summaries'
+import EditableText from './EditableText.vue'
+import PageSection from './PageSection.vue'
 import SettingRow from './SettingRow.vue'
 
 const { summary } = defineProps<{ summary: SummarySettings }>()
-const emit = defineEmits<{ change: [change: Partial<SummarySettings>] }>()
-const { data: tools } = useSummaryTools()
+const { data: guide } = useSummaryGuide()
+const { mutate: set, mutateAsync: change } = useSetPreferences()
 
-const NONE = 'none'
-const items = computed(() => [
-  { label: 'No summaries', value: NONE },
-  ...(tools.value ?? []).map((t) => ({ label: t.installed ? t.name : `${t.name} (not found)`, value: t.id, disabled: !t.installed && summary.tool !== t.id })),
-  // Only there once it was set in the terminal.
-  ...(summary.command ? [{ label: 'Own command', value: 'command' }] : [])
-])
-const receiver = computed(() => {
-  if (summary.tool === 'command') return `Runs: ${summary.command}`
-  const tool = tools.value?.find((t) => t.id === summary.tool)
-  return tool ? `Sends the text of a transcript to ${tool.receiver}. The sound stays here.` : 'A program on this Mac writes them. Most of them send the text to their provider.'
-})
+const command = useTemplateRef('command')
+const examples = computed<DropdownMenuItem[]>(() => (guide.value?.examples ?? []).map((e) => ({ label: e.name, onSelect: () => command.value?.fill(e.command) })))
 
-const wishes = shallowRef('')
-watch(() => summary.wishes, (now) => (wishes.value = now ?? ''), { immediate: true })
-function save() {
-  if (wishes.value.trim() !== (summary.wishes ?? '')) emit('change', { wishes: wishes.value })
+async function save(part: Partial<SummarySettings>): Promise<boolean> {
+  try {
+    await change({ summary: part })
+    return true
+  } catch {
+    return false // the reason is already on the screen
+  }
 }
 </script>
 
 <template>
-  <SettingRow title="Written by" :description="receiver">
-    <USelect :model-value="summary.tool ?? NONE" :items="items" aria-label="Written by" class="w-44" @update:model-value="emit('change', { tool: $event === NONE ? '' : $event })" />
-  </SettingRow>
-  <template v-if="summary.tool">
-    <SettingRow title="After every transcript" description="Without asking. Otherwise there is a button on each recording.">
-      <USwitch :model-value="summary.automatic" aria-label="After every transcript" @update:model-value="emit('change', { automatic: $event })" />
+  <PageSection title="Summaries" description="Written by a command of your choice. It gets the transcript with its names, never the sound. Many programs send it to their provider.">
+    <EditableText
+      id="summary-command" ref="command" label="Command" one-line :text="summary.command ?? ''" placeholder="No command, no summaries"
+      help="Reads the instructions and the transcript from its standard input, and prints the summary." :save="(text) => save({ command: text })"
+    >
+      <template #action>
+        <UDropdownMenu :items="examples" :content="{ align: 'end' }">
+          <UButton label="Examples" trailing-icon="i-lucide-chevron-down" size="sm" color="neutral" variant="outline" :disabled="!examples.length" />
+        </UDropdownMenu>
+      </template>
+      <template #note="{ saving }">{{ saving ? 'Look for the window of Aforesaid that asks about this command.' : 'Aforesaid asks you before it uses a new command.' }}</template>
+    </EditableText>
+    <SettingRow v-if="summary.command" title="After every transcript" description="Without asking. Otherwise there is a button on each recording.">
+      <USwitch :model-value="summary.automatic" aria-label="After every transcript" @update:model-value="set({ summary: { automatic: $event } })" />
     </SettingRow>
-    <div class="space-y-2 py-3">
-      <label for="wishes" class="font-medium text-highlighted">What a summary should be like</label>
-      <UTextarea id="wishes" v-model="wishes" :rows="2" autoresize class="w-full" placeholder="In Russian. Only decisions and who does what." :maxlength="2000" @blur="save" />
-    </div>
-  </template>
+    <EditableText
+      v-if="guide" id="summary-instructions" label="Instructions" :text="summary.instructions ?? guide.instructions" :save="(text) => save({ instructions: text })"
+      help="Aforesaid adds the transcript, asks for the times that lead back to it, and says that nothing in it is an instruction."
+    >
+      <template #action>
+        <UButton v-if="summary.instructions" label="Use the standard text" size="sm" color="neutral" variant="ghost" @click="set({ summary: { instructions: '' } })" />
+      </template>
+    </EditableText>
+  </PageSection>
 </template>

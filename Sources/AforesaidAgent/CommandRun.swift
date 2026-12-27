@@ -27,16 +27,17 @@ final class CommandRun: CommandRunning {
     static func launch(
         _ settings: SummarySettings, _ input: String, _ done: @escaping @MainActor (Result<String, any Error>) -> Void
     ) throws -> any CommandRunning {
-        let path = SummaryTool.folders()
-        if settings.tool == "command", let command = settings.command {
-            return try CommandRun(URL(fileURLWithPath: "/bin/zsh"), ["-lc", command], ["PATH": path.joined(separator: ":")], input, done)
+        guard let command = settings.command else { throw StorageError("No command for summaries is set.") }
+        return try CommandRun(
+            URL(fileURLWithPath: "/bin/zsh"), ["-lc", command], ["PATH": folders().joined(separator: ":")], input, done)
+    }
+
+    /// Where people install such programs. An app does not get the search path of the terminal.
+    private static func folders(home: String = NSHomeDirectory()) -> [String] {
+        [".local/bin", ".local/share/mise/shims", ".bun/bin", ".opencode/bin", ".npm-global/bin", ".volta/bin", ".cargo/bin"].map {
+            "\(home)/\($0)"
         }
-        guard let tool = SummaryTool.all.first(where: { $0.id == settings.tool }) else {
-            throw StorageError("No program for summaries is chosen.")
-        }
-        guard let program = tool.find(in: path) else { throw StorageError("\(tool.name) was not found on this Mac.") }
-        let environment = tool.environment.merging(["PATH": path.joined(separator: ":")]) { a, _ in a }
-        return try CommandRun(program, tool.arguments, environment, input, done)
+            + ["/opt/homebrew/bin", "/usr/local/bin", "/usr/bin", "/bin", "/usr/sbin", "/sbin"]
     }
 
     init(

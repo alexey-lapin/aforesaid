@@ -41,6 +41,6 @@ const items = computed<DropdownMenuItem[]>(() => [
 
 <template>
   <UDropdownMenu :items="items" :content="{ align: 'end' }">
-    <UButton label="Another Mac" icon="i-lucide-monitor-smartphone" trailing-icon="i-lucide-chevron-down" color="neutral" variant="outline" />
+    <UButton label="Export or import" icon="i-lucide-arrow-left-right" trailing-icon="i-lucide-chevron-down" color="neutral" variant="outline" />
   </UDropdownMenu>
 </template>

@@ -35,7 +35,7 @@ The same words are used in the menu, the commands, the browser page, the files a
 - Handles English, Russian, and calls that switch between them.
 - Lets you name speakers, and recognizes named people in later recordings.
 - Produces a better final transcript after the call. The live version is kept too.
-- Writes an optional summary through Claude Code, Codex, OpenCode or any command.
+- Writes an optional summary through any command, with examples for Claude Code, Codex and OpenCode.
 - Never needs the Accessibility permission.
 - Shows a recording as a chat in the browser, with the clock time and the time from the start. Clicking a sentence plays it.
 - Has a full command line, and a small skill that lets an agent find its way around it.

@@ -6,7 +6,7 @@ import { useCancelTranscript, useTranscribe } from '../queries/recordings'
 import { useShowFolder } from '../queries/settings'
 
 const { recording, busy } = defineProps<{ recording: Recording; busy: boolean }>()
-const emit = defineEmits<{ delete: []; rename: [] }>()
+const emit = defineEmits<{ delete: [] }>()
 
 const asking = shallowRef(false)
 const { mutate: transcribe } = useTranscribe()
@@ -15,7 +15,6 @@ const { mutate: show } = useShowFolder()
 
 const items = computed<DropdownMenuItem[][]>(() => [
   [
-    { label: 'Rename', icon: 'i-lucide-pencil', onSelect: () => emit('rename') },
     { label: 'Show in Finder', icon: 'i-lucide-folder', onSelect: () => show({ folder: 'recording', id: recording.id }) }
   ],
   // A transcript is made from the original tracks.

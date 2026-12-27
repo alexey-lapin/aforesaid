@@ -48,6 +48,8 @@ final class Desk {
     var recorders: [FakeRecorder] = []
     var engines: [FakeEngine] = []
     var commands: [FakeCommand] = []
+    /// Commands from the page that wait for the user.
+    var questions: [(command: String, answer: @MainActor (Bool) -> Void)] = []
     var told: [String] = []
 
     init(models: Bool = true, transcribe: Bool = true, live: Bool = false) throws {
@@ -113,6 +115,7 @@ final class Desk {
                     commands.append(run)
                     return run
                 },
+                approve: { [unowned self] command, answer in questions.append((command, answer)) },
                 engine: { [unowned self] request, event in
                     engines.append(FakeEngine(request, event))
                     return engines.last!

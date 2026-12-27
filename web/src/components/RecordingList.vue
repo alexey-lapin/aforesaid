@@ -60,7 +60,7 @@ const virtualize = { estimateSize: 64, getItemKey: (index: number) => rows.value
     <h2 v-if="item.heading" class="px-4 pt-4 pb-1 text-sm font-semibold text-muted">{{ item.heading }}</h2>
     <RouterLink
       :to="{ name: 'recording', params: { id: item.id } }" active-class="bg-elevated"
-      class="mx-2 block rounded-md px-2 py-2 text-sm outline-primary hover:bg-elevated/60 focus-visible:outline-2"
+      class="mx-2 block rounded-md px-2 py-2 text-sm -outline-offset-2 outline-primary hover:bg-elevated/60 focus-visible:outline-2"
     >
       <span class="flex items-baseline gap-2">
         <span class="min-w-0 flex-1 truncate font-medium text-highlighted">{{ item.title }}</span>

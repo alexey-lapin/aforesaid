@@ -23,6 +23,11 @@ public struct StorageUse: Codable, Equatable, Sendable {
     public var freeBytes: Int
 }
 
+extension ModelFile {
+    /// Of everything together, as text.
+    public static let size = (all + liveSpeakers + voices).reduce(0) { $0 + $1.bytes }.formatted(.byteCount(style: .file))
+}
+
 extension Store {
     /// Looks at every file, so not on the main thread of the app.
     public func use() -> StorageUse {

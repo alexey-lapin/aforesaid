@@ -30,7 +30,7 @@ struct Summarize: AsyncParsableCommand {
     static let configuration = CommandConfiguration(
         abstract: "Have a summary written, and print it.",
         discussion:
-            "The program from `aforesaid config --summary` gets the transcript. Most of them send it to a provider. With --input the summary "
+            "The command from `aforesaid config --summary-command` gets the transcript. Most programs send it to a provider. With --input the summary "
             + "comes from the standard input instead, and nothing is sent anywhere.")
     @Argument var recording = "latest"
     @Flag(help: "Save the Markdown from the standard input as the summary.") var input = false

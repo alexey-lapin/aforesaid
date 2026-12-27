@@ -4,7 +4,6 @@ import { useRouter } from 'vue-router'
 import LanguageSelect from '../components/LanguageSelect.vue'
 import NameSpeaker from '../components/NameSpeaker.vue'
 import PlayerBar from '../components/PlayerBar.vue'
-import RecordingHighlights from '../components/RecordingHighlights.vue'
 import RecordingInfo from '../components/RecordingInfo.vue'
 import RecordingMenu from '../components/RecordingMenu.vue'
 import RecordingSummary from '../components/RecordingSummary.vue'
@@ -12,7 +11,7 @@ import RecordingTitle from '../components/RecordingTitle.vue'
 import TranscriptChat from '../components/TranscriptChat.vue'
 import { usePlayer } from '../lib/player'
 import { useText } from '../lib/text'
-import { day, duration, timeOfDay } from '../lib/time'
+import { day, timeOfDay } from '../lib/time'
 import { turns } from '../lib/turns'
 import { useSpeakers } from '../queries/people'
 import { useTranslate } from '../queries/translations'
@@ -31,7 +30,7 @@ const { translated, translations, transcript, error: transcriptError, isLoading,
 const all = computed(() => turns(lines.value))
 const tabItems = computed(() => tabs.value.map((value) => ({ value, label: { transcript: 'Transcript', summary: 'Summary', live: 'Live text', info: 'Info' }[value] })))
 const { data: known } = useSpeakers(() => id)
-/** The Info tab counts the speakers of the transcript, if there is one. */
+/** The Info tab shows the speakers of the transcript, if there is one. */
 const showsLive = computed(() => isLive.value || tab.value === 'live' || !transcript.value)
 /** Text and names arrive separately. Number 1 of a new transcript can be somebody else, so names wait for their own text. */
 const speakers = computed(() => {
@@ -86,15 +85,16 @@ const warnings = computed(() =>
 <template>
   <UDashboardPanel id="recording" :ui="{ body: 'p-0 sm:p-0 gap-0 overflow-hidden' }">
     <template #header>
-      <UDashboardNavbar>
+      <!-- The title is cut by itself. Here that would also cut the glow of its field. -->
+      <UDashboardNavbar :ui="{ title: 'overflow-visible min-w-0' }">
         <template #title>
           <RecordingTitle v-if="recording" v-model:editing="renaming" :title="recording.title" @rename="change({ id, change: { title: $event } })" />
           <template v-else>Recording</template>
         </template>
-        <template #trailing><span class="truncate text-sm text-muted">{{ when }}</span></template>
+        <template #trailing><span class="hidden truncate text-sm text-muted sm:inline">{{ when }}</span></template>
         <template #right>
           <LanguageSelect v-if="recording && translated" :language="translated.to" label="Translate into" @change="translate({ id, to: $event, isLive })" />
-          <RecordingMenu v-if="recording" :recording="recording" :busy="working || waiting" @rename="renaming = true" @delete="deleteIt" />
+          <RecordingMenu v-if="recording" :recording="recording" :busy="working || waiting" @delete="deleteIt" />
         </template>
       </UDashboardNavbar>
     </template>
@@ -107,10 +107,7 @@ const warnings = computed(() =>
           Making the transcript <UProgress :model-value="(status?.work.progress ?? 0) * 100" size="sm" class="flex-1" />
         </div>
 
-        <div class="flex shrink-0 flex-wrap items-center border-b border-default px-4 pt-1">
-          <UTabs v-model="tab" :items="tabItems" :content="false" variant="link" size="sm" color="neutral" :ui="{ list: 'border-0' }" />
-          <RecordingHighlights v-if="all.length" :lines="lines" :speakers="speakers" :length="duration(recording.startedAt, recording.endedAt)" @name="naming = $event" />
-        </div>
+        <UTabs v-model="tab" :items="tabItems" :content="false" variant="link" color="neutral" class="shrink-0" :ui="{ list: 'px-4' }" />
         <p v-if="translated?.problem" class="shrink-0 border-b border-default px-6 py-2 text-sm text-warning">{{ translated.problem }}</p>
         <NameSpeaker :id="id" v-model:speaker="naming" :speakers="speakers" :revision="showsLive ? undefined : transcript?.revision" />
         <p v-if="tab === 'live' && !isLive" class="shrink-0 border-b border-default px-6 py-2 text-sm text-muted">
@@ -118,7 +115,7 @@ const warnings = computed(() =>
         </p>
         <p v-if="running && all.length && status?.live === 'failed'" class="shrink-0 border-b border-default px-6 py-2 text-sm text-warning">{{ waitingForText }}</p>
 
-        <RecordingInfo v-if="tab === 'info'" :key="id" :recording="recording" :changes="status?.changes" />
+        <RecordingInfo v-if="tab === 'info'" :key="id" :recording="recording" :changes="status?.changes" :lines="lines" :speakers="speakers" @name="naming = $event" />
         <RecordingSummary v-else-if="tab === 'summary'" :id="id" :key="`summary ${id}`" :revision="recording.transcript?.revision" :playable="hasSound" @play="player.playFrom" />
         <TranscriptChat
           v-else-if="all.length" :key="isLive ? 'live' : tab" :live="isLive" :turns="all" :lines="lines" :time="player.time.value" :playing="player.playing.value"

@@ -6,7 +6,7 @@ test.beforeEach(async ({ page, app }) => {
   await page.goto(`${origin}/#code=good`)
 })
 test.afterEach(({ app }) => {
-  expect(app.outside, 'errors, and requests that left this Mac').toEqual([])
+  expect(app.outside, 'errors, and requests that left this computer').toEqual([])
 })
 
 test('changes only the setting that was touched', async ({ page, app }) => {
@@ -66,8 +66,9 @@ test('shows what failed, tries it again, and checks recording only when asked', 
 
 test('shows what takes up space, and where', async ({ page, app }) => {
   await page.getByRole('link', { name: 'Status' }).click()
-  await expect(page.getByText('Installed, 486 MB')).toBeVisible()
-  await expect(page.getByText('Not installed, 200 MB to download')).toBeVisible()
+  await expect(page.getByText('GigaAM v4, 486 MB')).toBeVisible()
+  await expect(page.getByText('Not installed')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Download 200 MB' })).toBeVisible()
   await expect(page.getByText('/Users/x/Library/Application Support/Aforesaid/models')).toBeVisible()
   await page.getByRole('button', { name: 'Show the models in Finder' }).click()
   await expect.poll(() => app.sent).toEqual({ folder: 'models' })
@@ -83,4 +84,11 @@ test('still shows the transcript when the sound is deleted', async ({ page, app 
   await expect(page.getByText('The sound was deleted on')).toBeVisible()
   await expect(page.getByRole('region', { name: 'Player' })).toBeHidden()
   expect(app.asked).toEqual([])
+})
+
+test('says which version this is', async ({ page }) => {
+  await expect(page.getByRole('link', { name: 'Aforesaid', exact: true })).toBeVisible()
+  await page.getByRole('button', { name: /^Aforesaid \d+\.\d+/ }).click()
+  await expect(page.getByRole('dialog', { name: 'About Aforesaid' })).toContainText(/Version \d+\.\d+/)
+  await page.screenshot({ path: 'test-results/about.png' })
 })

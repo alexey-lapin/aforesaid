@@ -8,7 +8,7 @@ export const keys = {
   speakers: ['speakers'] as const,
   translations: ['translations'] as const,
   summaries: ['summaries'] as const,
-  summaryTools: ['summary-tools'] as const,
+  summaryGuide: ['summary-guide'] as const,
   search: ['search'] as const,
   languages: ['languages'] as const,
   people: ['people'] as const,

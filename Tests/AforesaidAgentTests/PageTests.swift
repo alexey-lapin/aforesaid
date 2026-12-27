@@ -121,6 +121,33 @@ extension PageAccessTests {
         try await s.desk.wait("the place is free again") { s.server.streams == 0 }
     }
 
+    @Test func aCommandFromThePageWaitsForTheUser() async throws {
+        let s = try await site(), code = try #require(try s.server.pageLink().fragment?.dropFirst("code=".count))
+        defer { s.server.stop() }
+        let key = try JSON.decoder.decode(PageKey.self, from: try await s.ask("POST", "/page/key", body: "{\"code\":\"\(code)\"}").1).key
+        func send(_ summary: String, _ key: String) async throws -> Int {
+            try await s.ask("POST", "/v1/settings", key: key, body: "{\"summary\":\(summary)}").0.statusCode
+        }
+        func command() -> String? { s.desk.controller.settings.summary.command }
+        async let refused = send(#"{"command":"evil"}"#, key)
+        try await s.desk.wait("the question") { s.desk.questions.count == 1 }
+        #expect(command() == nil && s.desk.questions[0].command == "evil")
+        #expect(try await send(#"{"command":"second"}"#, key) == 409)  // one question at a time
+        s.desk.questions[0].answer(false)
+        #expect(try await refused == 409 && command() == nil)
+
+        // What was not shown in the question does not slip through with it.
+        async let allowed = send(#"{"command":"good","automatic":true}"#, key)
+        try await s.desk.wait("the question") { s.desk.questions.count == 2 }
+        s.desk.questions[1].answer(true)
+        #expect(try await allowed == 200 && command() == "good" && !s.desk.controller.settings.summary.automatic)
+        #expect(try await send(#"{"command":"a\nb"}"#, key) == 409 && s.desk.questions.count == 2)
+
+        #expect(try await send(#"{"command":""}"#, key) == 200 && command() == nil)
+        #expect(try await send(#"{"command":"typed"}"#, s.server.access.secret) == 200 && command() == "typed")
+        #expect(s.desk.questions.count == 2)
+    }
+
     @Test func onlyThePagesOwnFilesAreServed() async throws {
         let s = try await site()
         defer { s.server.stop() }

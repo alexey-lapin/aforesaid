@@ -6,7 +6,7 @@ test.beforeEach(async ({ page, app }) => {
   await page.goto(`${origin}/#code=good`)
 })
 test.afterEach(({ app }) => {
-  expect(app.outside, 'errors, and requests that left this Mac').toEqual([])
+  expect(app.outside, 'errors, and requests that left this computer').toEqual([])
 })
 
 test('opens with the code, keeps the key after a reload, and takes the code out of the address', async ({ page }) => {
@@ -145,8 +145,7 @@ test('gives a recording another title, or leaves it', async ({ page, app }) => {
   await page.keyboard.press('Escape')
   await expect(page.getByRole('button', { name: 'Teams call', exact: true })).toBeVisible()
   expect(app.sent).toBeUndefined()
-  await page.getByRole('button', { name: 'More' }).click()
-  await page.getByRole('menuitem', { name: 'Rename' }).click()
+  await page.getByRole('button', { name: 'Teams call', exact: true }).click()
   await page.getByRole('textbox', { name: 'Title' }).fill('Weekly plan')
   await page.keyboard.press('Enter')
   await expect(page.getByRole('link', { name: /Weekly plan/ })).toBeVisible()
@@ -155,8 +154,9 @@ test('gives a recording another title, or leaves it', async ({ page, app }) => {
 
 test('shows who spoke, the files, and keeps sound when asked', async ({ page, app }) => {
   await page.getByRole('link', { name: /Teams call/ }).click()
-  await expect(page.getByRole('list', { name: 'Highlights' })).toContainText('4 speakers')
   await page.getByRole('tab', { name: 'Info' }).click()
+  await expect(page.getByRole('list', { name: 'Speakers' }).getByRole('listitem')).toHaveCount(4)
+  await expect(page.getByRole('list', { name: 'Speakers' })).toContainText('Speaker 115:03')
   await expect(page.getByText('691 MB. Old enough to go.')).toBeVisible()
   await expect(page.getByText('43 MB. Stays until 1 April 2026 at least')).toBeVisible()
   await expect(page.getByText('remote-01.caf')).toBeVisible()

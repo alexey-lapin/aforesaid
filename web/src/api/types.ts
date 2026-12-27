@@ -93,19 +93,16 @@ export interface Summary {
   problem?: string
 }
 export interface SummarySettings {
-  /** The ID of a program, or `command`. */
-  tool?: string
-  /** Can only be set in the terminal. */
+  /** For the shell. Without one there are no summaries. From the page, the app asks the user before it keeps one. */
   command?: string
   automatic: boolean
-  wishes?: string
+  /** Instead of the standard ones. */
+  instructions?: string
 }
-export interface SummaryTool {
-  id: string
-  name: string
-  /** Who gets the text. */
-  receiver: string
-  installed: boolean
+export interface SummaryGuide {
+  /** The standard ones. */
+  instructions: string
+  examples: { id: string; name: string; command: string }[]
 }
 
 /** Only passed on. */

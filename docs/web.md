@@ -12,7 +12,7 @@ transcript, delete, settings, status. **Not yet:** search, people, export.
 2. The page exchanges it at `/page/key` for a key of its own and takes it out of the address before the router starts, which would remember it.
 3. Every request to `/v1/` carries the key in a header. Not in a cookie: cookies also go to other servers on this Mac.
 4. The key lives in `sessionStorage`, so it survives a reload. The app forgets it after half a day without use, or
-   when it ends. Closing the tab only removes the page's copy. A key may do everything the command may.
+   when it ends. Closing the tab only removes the page's copy. A key may do everything the command may, except set the command for summaries: the app asks the user about that itself.
 
 A player cannot send a header, so `POST v1/recordings/ID/listen` returns an address that is itself the secret.
 It ends with the key it was given to, or when the recording is deleted.

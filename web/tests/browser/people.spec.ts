@@ -6,7 +6,7 @@ test.beforeEach(async ({ page, app }) => {
   await page.goto(`${origin}/#code=good`)
 })
 test.afterEach(({ app }) => {
-  expect(app.outside, 'errors, and requests that left this Mac').toEqual([])
+  expect(app.outside, 'errors, and requests that left this computer').toEqual([])
 })
 
 test('names a speaker, and corrects the name', async ({ page, app }) => {
@@ -18,7 +18,6 @@ test('names a speaker, and corrects the name', async ({ page, app }) => {
   await page.screenshot({ path: 'test-results/name.png' })
   await dialog.getByLabel('Name').press('Enter')
   await expect(page.getByRole('article').getByRole('button', { name: 'Tom', exact: true }).first()).toBeVisible()
-  await expect(page.getByRole('list', { name: 'Highlights' }).getByRole('button', { name: 'Tom' })).toBeVisible()
   expect(app.sent).toEqual({ revision: 1, speaker: 's1', name: 'Tom' })
   await page.screenshot({ path: 'test-results/named.png' })
 
@@ -97,14 +96,14 @@ test('names of another transcript are not shown', async ({ page, app }) => {
   await expect(page.getByRole('article').getByRole('button', { name: 'Ann' })).toHaveCount(0)
 })
 
-test('takes people to another Mac', async ({ page, app }) => {
+test('takes people to another computer', async ({ page, app }) => {
   await page.getByRole('link', { name: 'People' }).click()
-  await page.getByRole('button', { name: 'Another Mac' }).click()
+  await page.getByRole('button', { name: 'Export or import' }).click()
   const saved = page.waitForEvent('download')
   await page.getByRole('menuitem', { name: 'Save names and voices' }).click()
   const file = await (await saved).path()
   const choose = async (from: Parameters<import('@playwright/test').FileChooser['setFiles']>[0]) => {
-    await page.getByRole('button', { name: 'Another Mac' }).click()
+    await page.getByRole('button', { name: 'Export or import' }).click()
     const chooser = page.waitForEvent('filechooser')
     await page.getByRole('menuitem', { name: 'Add from a file…' }).click()
     await (await chooser).setFiles(from)

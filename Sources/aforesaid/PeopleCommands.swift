@@ -71,7 +71,7 @@ struct People: AsyncParsableCommand {
 
     struct Export: AsyncParsableCommand {
         static let configuration = CommandConfiguration(
-            abstract: "Save names and voices to a file, for another Mac.",
+            abstract: "Save names and voices to a file, for another computer.",
             discussion: "The file has nothing from any recording except how each person sounds. Whoever has it can recognize these voices.")
         @Argument(help: "A new file.", completion: .file()) var file: String
         func run() async throws {
@@ -89,8 +89,8 @@ struct People: AsyncParsableCommand {
     }
     struct Import: AsyncParsableCommand {
         static let configuration = CommandConfiguration(
-            abstract: "Add names and voices from another Mac.",
-            discussion: "Whoever has the same name is the same person. Names that you gave on this Mac stay.")
+            abstract: "Add names and voices from another computer.",
+            discussion: "Whoever has the same name is the same person. Names that you gave on this computer stay.")
         @Argument(completion: .file()) var file: String
         func run() async throws {
             try await Client.run {

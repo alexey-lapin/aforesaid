@@ -34,6 +34,7 @@ final class Controller {
     /// When the current recording began, by `clock`.
     private var begunAt = 0.0
     let playback: Playback
+    let approval: Approval
     var onChange: () -> Void = {}
     /// `recording` is set when the notification is about the current recording.
     var notify: (_ title: String, _ body: String, _ recording: String?) -> Void = { _, _, _ in }
@@ -42,6 +43,7 @@ final class Controller {
         self.store = store
         self.mac = mac
         playback = Playback(store: store, mac: mac)
+        approval = Approval(show: mac.approve)
         checks = Checks(mac: mac, folder: store.root)
         oldSound = OldSound(store: store, mac: mac, playback: playback)
         try store.prepare()
@@ -314,7 +316,7 @@ final class Controller {
         asleepSince = clock
         guard let recorder else { return }
         if recorder.pauseWanted { policy.userStopped(kind) }  // do not record after waking what the user had paused
-        finish("the Mac went to sleep")
+        finish("the computer went to sleep")
     }
     func didWake() { asleepSince = nil }
 
@@ -322,7 +324,7 @@ final class Controller {
 
     func start(app only: String? = nil) throws -> Recording {
         guard !quitting else { throw APIError("Aforesaid is closing.") }
-        guard asleepSince == nil else { throw APIError("The Mac is going to sleep. Try again in a moment.") }
+        guard asleepSince == nil else { throw APIError("The computer is going to sleep. Try again in a moment.") }
         if let recording { throw APIError("\(recording.id) is already being recorded.") }
         if let only, !settings.apps.contains(where: { $0.id == only }) {
             throw APIError("There is no call app \(only). See: aforesaid apps")

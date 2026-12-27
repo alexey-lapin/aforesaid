@@ -47,7 +47,7 @@ function submit() {
 </script>
 
 <template>
-  <UModal v-model:open="open" :title="asked?.name ?? `Who is ${speakerName(asked?.speaker)}?`" description="Names stay on this Mac.">
+  <UModal v-model:open="open" :title="asked?.name ?? `Who is ${speakerName(asked?.speaker)}?`" description="Names stay on this computer.">
     <template #body>
       <div v-if="asked?.perhaps" class="mb-5 flex flex-wrap items-center gap-2">
         <p class="flex-1 text-default">Is this {{ asked.perhaps }}?</p>

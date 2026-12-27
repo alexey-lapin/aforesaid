@@ -121,23 +121,28 @@ transcripts never wait for it.
 
 ## Summaries
 
-A program that the user chose gets the transcript on its input and prints Markdown (`Summaries`, `CommandRun`). Nobody is chosen at first.
-Choosing one is the permission to send it text, so the page says who receives it in the settings and beside the button.
+A command that the user set gets instructions and transcript on its input and prints Markdown (`Summaries`, `CommandRun`). There is none at
+first. Setting one is the permission to send it text, so the page says so in the settings and beside the button. The app knows no program by
+name: Claude Code, Codex and OpenCode are only examples to copy (`SummaryExample`).
+
+- **The instructions** are Aforesaid's own and can be replaced (`Summary.standardInstructions`). The user's text never touches what keeps
+  the transcript apart as data, and what asks for the times that the page makes into links (`Summary.input`).
 
 - `summary.json` holds what is wanted, the text, who wrote it and from which transcript. `summary.md` is a copy for reading. A failed try
   keeps the old text and is not repeated by itself, because each one can cost money. After a crash it goes on once.
-- **Anybody in a call can say something that sounds like an instruction.** The programs therefore start without tools, settings, plugins and
-  saved sessions, as far as each allows (`SummaryTool`), in an empty folder and without this app's environment. Instructions and text go
+- **Anybody in a call can say something that sounds like an instruction.** The examples therefore start their programs without tools, settings,
+  plugins and saved sessions, as far as each allows. Any command runs in an empty folder and without this app's environment. Instructions and text go
   through the input and never appear in the list of running programs. The page shows the result without HTML, links or pictures.
 - **Codex needs its tools switched off one by one.** Its read-only sandbox only forbids writing. In a trial on 27 December 2026 it still read
-  a file and listed the tools of connected apps. With the features in `SummaryTool`
+  a file and listed the tools of connected apps. With the features in its example
   disabled it answered that it had no tool to read the file, and so did Claude Code. OpenCode's denial was not tried this way. If an
   update of Codex drops one of these names, expect it to refuse to start. Repeat the trial after changing the arguments.
-- A text only goes to the program that was chosen when the summary was asked for. If another one is chosen before it begins, or automatic
+- A text only goes to the command that was set when the summary was asked for. If another one is chosen before it begins, or automatic
   summaries are switched off, it stops and says so.
 - A program that ends before it has read everything gives no summary. What it leaves running is ended with it.
-- Only the terminal can set an own command, because otherwise a flaw in the page would be enough to run any program. The page can choose the
-  one that is set, and switch it to automatic.
+- A command from the page is only kept after the app has shown it in a window of its own and the user allowed it (`Approval`). Otherwise a
+  flaw in the page, or an extension that reads it, could run any program. Commands with line breaks or invisible characters are refused
+  there. The terminal sets a command without a question. A new command is never automatic at first.
 - With "after every transcript" it waits until no call is being recorded, and never replaces a summary that is there.
 - A summary keeps the names it was written with, also after a person is renamed or forgotten.
 - Tried on 27 December 2026 with a made-up talk in which somebody told the assistant to run a command: Claude Code 2.1.358 (4 s) and
@@ -153,7 +158,7 @@ aforesaid transcript [ID]        read it, or --json
 aforesaid search WORDS           find what was said, also in other forms of the words
 aforesaid open [ID] --at 12:05   open the page at a moment
 aforesaid transcribe [ID]        make a new one; --cancel stops it
-aforesaid summarize [ID]         have a summary written; --input saves your own; `config --summary claude` chooses the program
+aforesaid summarize [ID]         have a summary written; --input saves your own; `config --summary-command` sets who writes it
 aforesaid summary [ID]           read it
 aforesaid translate [ID ru]      translate it, or list the languages; `config --translate ru` is for new recordings
 ```

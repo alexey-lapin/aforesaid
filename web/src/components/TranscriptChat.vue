@@ -67,7 +67,7 @@ const virtualize = { estimateSize: 96, paddingStart: 24, paddingEnd: 24, getItem
 
 <template>
   <div class="relative min-h-0 flex-1">
-    <UScrollArea ref="area" v-slot="{ item, index }" :items="turns" :virtualize="virtualize" class="h-full" tabindex="0" aria-label="Transcript">
+    <UScrollArea ref="area" v-slot="{ item, index }" :items="turns" :virtualize="virtualize" class="h-full -outline-offset-2 outline-primary focus-visible:outline-2" tabindex="0" aria-label="Transcript">
       <TranscriptTurn
         :turn="item" :current="currentTurn === index ? current : undefined" :started-at="startedAt"
         :time-zone="timeZone" :playable="playable" :live="live" :speakers="speakers" :translations="translations" @play="emit('play', $event)" @name="emit('name', $event)"
