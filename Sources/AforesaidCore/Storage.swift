@@ -56,6 +56,8 @@ public struct Recording: Codable, Equatable, Sendable {
     /// The names of the apps that were recorded besides the microphone.
     public var sources: [String]?
     public var transcript: Processing?
+    /// Set before the sound is deleted. The transcript stays.
+    public var audioDeletedAt: Date?
 
     public var seconds: Double? { endedAt.map { $0.timeIntervalSince(startedAt) } }
 }
@@ -245,6 +247,32 @@ public struct Store: Sendable {
         }
         changed()
         try FileManager.default.removeItem(at: gone)
+    }
+
+    // MARK: Sound
+
+    private func soundFiles(_ id: String) throws -> [URL] {
+        try FileManager.default.contentsOfDirectory(at: folder(id), includingPropertiesForKeys: nil)
+            .filter { ["caf", "m4a"].contains($0.pathExtension) }
+    }
+
+    /// Whether the sound may go. Never without a transcript that can be read, because then it is all there is.
+    public func soundIsDue(_ m: Recording, days: Int, at now: Date) -> Bool {
+        if m.audioDeletedAt != nil { return (try? soundFiles(m.id))?.isEmpty == false }  // it was interrupted
+        guard days > 0, m.state != .recording, m.state != .discarding, m.transcript?.state == .done,
+            now.timeIntervalSince(m.endedAt ?? m.startedAt) >= Double(days) * 86400, let revision = transcripts(m.id).last
+        else { return false }
+        return (try? transcript(m.id, revision)) != nil
+    }
+
+    /// Notes it first, so that the rest is finished later if this is interrupted.
+    public func deleteSound(_ id: String, at now: Date) throws {
+        var m = try find(id)
+        if m.audioDeletedAt == nil {
+            m.audioDeletedAt = now
+            try save(m)
+        }
+        for file in try soundFiles(m.id) { try FileManager.default.removeItem(at: file) }
     }
 
     // MARK: Transcripts

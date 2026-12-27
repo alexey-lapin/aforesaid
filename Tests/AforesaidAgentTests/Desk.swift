@@ -10,6 +10,8 @@ final class Desk {
     let store = Store(root: FileManager.default.temporaryDirectory.appendingPathComponent("aforesaid-test-\(UUID().uuidString)"))
     private(set) var controller: Controller!
     var time = 1000.0
+    var date = Date()
+    var opensAtLogin = false
     private let mixGate = DispatchSemaphore(value: 1)
     /// Apps that are in a call.
     var calls: Set<String> = []
@@ -46,6 +48,7 @@ final class Desk {
             store: store,
             mac: Mac(
                 clock: { [unowned self] in time },
+                date: { [unowned self] in date },
                 calls: { [unowned self] apps, inCall in
                     Dictionary(
                         uniqueKeysWithValues: apps.map {
@@ -65,6 +68,8 @@ final class Desk {
                     mixGate.signal()
                     try Data("sound".utf8).write(to: output)
                 },
+                opensAtLogin: { [unowned self] in opensAtLogin },
+                setOpensAtLogin: { [unowned self] in opensAtLogin = $0 },
                 engine: { [unowned self] request, event in
                     engines.append(FakeEngine(request, event))
                     return engines.last!

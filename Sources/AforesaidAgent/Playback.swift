@@ -20,12 +20,15 @@ final class Playback {
         self.mix = mix
     }
 
+    func isMaking(_ id: String) -> Bool { waiting[id] != nil }
     private func url(_ id: String) -> URL { store.folder(id).appendingPathComponent("playback.m4a") }
 
     /// The file of a finished recording. The first time can take a few seconds per hour of sound.
     func file(_ id: String, _ done: @escaping (Result<Sound, any Error>) -> Void) {
         do {
-            guard try store.find(id).state != .recording else { throw APIError("\(id) is still being recorded.") }
+            let m = try store.find(id)
+            guard m.state != .recording else { throw APIError("\(id) is still being recorded.") }
+            guard m.audioDeletedAt == nil else { throw APIError("The sound of \(id) was deleted.") }
         } catch { return done(.failure(error)) }
         let final = url(id)
         waiting[id, default: []].append(done)

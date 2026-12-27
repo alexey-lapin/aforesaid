@@ -1,6 +1,5 @@
 import AforesaidCore
 import AppKit
-import ServiceManagement
 import UniformTypeIdentifiers
 
 /// The icon in the menu bar. It only shows the controller's state and passes clicks on.
@@ -117,7 +116,7 @@ final class MenuBar: NSObject, NSMenuDelegate {
             menu.items.last?.representedObject = last
         }
         add("Open Recordings Folder", #selector(openFolder))
-        add("Open at Login", #selector(toggleLogin), on: SMAppService.mainApp.status == .enabled)
+        add("Open at Login", #selector(toggleLogin(_:)), on: controller.preferences.openAtLogin)
         add("Quit Aforesaid", #selector(quit))
     }
 
@@ -201,8 +200,8 @@ final class MenuBar: NSObject, NSMenuDelegate {
     }
     @objc private func openPage() { attempt { NSWorkspace.shared.open(try page()) } }
     @objc private func openFolder() { NSWorkspace.shared.open(controller.store.recordings) }
-    @objc private func toggleLogin() {
-        attempt { SMAppService.mainApp.status == .enabled ? try SMAppService.mainApp.unregister() : try SMAppService.mainApp.register() }
+    @objc private func toggleLogin(_ sender: NSMenuItem) {
+        attempt { try controller.setPreferences(.init(openAtLogin: sender.state != .on)) }
     }
     @objc private func quit() { NSApp.terminate(nil) }
 }

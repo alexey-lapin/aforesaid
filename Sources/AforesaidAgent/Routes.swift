@@ -67,7 +67,15 @@ extension Server {
                 send(c, 200, controller.status)
             case ("POST", ["v1", "check"]): controller.check { self.send(c, 200, $0) }
             case ("POST", ["v1", "quit"]): send(c, 200, controller.status) { quitApp() }
-            case ("GET", ["v1", "settings"]): send(c, 200, controller.settings)
+            case ("GET", ["v1", "settings"]): send(c, 200, controller.preferences)
+            case ("POST", ["v1", "settings"]):
+                try controller.setPreferences(JSON.decoder.decode(PreferencesRequest.self, from: r.body))
+                send(c, 200, controller.preferences)
+            case ("GET", ["v1", "programs"]):
+                DispatchQueue.global(qos: .userInitiated).async { @Sendable in
+                    let programs = installedPrograms()
+                    DispatchQueue.main.async { self.send(c, 200, programs) }
+                }
             case ("GET", ["v1", "recordings"]): send(c, 200, try controller.store.list())
             case ("GET", _) where parts.count == 3 && parts[0] == "v1" && parts[1] == "recordings":
                 send(c, 200, try controller.store.find(parts[2]))

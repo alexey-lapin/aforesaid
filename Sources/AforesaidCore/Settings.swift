@@ -12,6 +12,8 @@ public struct Settings: Codable, Equatable, Sendable {
     /// Make a transcript after every recording.
     public var transcribe = true
     public var notifications = true
+    /// Days until the sound of a transcribed recording is deleted. 0 keeps it for good.
+    public var keepAudioDays = 30
 
     public init() {}
 
@@ -24,6 +26,7 @@ public struct Settings: Codable, Equatable, Sendable {
         customApps = try c.decodeIfPresent([CallApp].self, forKey: .customApps) ?? customApps
         transcribe = try c.decodeIfPresent(Bool.self, forKey: .transcribe) ?? transcribe
         notifications = try c.decodeIfPresent(Bool.self, forKey: .notifications) ?? notifications
+        keepAudioDays = try c.decodeIfPresent(Int.self, forKey: .keepAudioDays) ?? keepAudioDays
     }
 
     /// Built-in apps come first and cannot be replaced.
@@ -63,6 +66,15 @@ public struct Settings: Codable, Equatable, Sendable {
         }
         guard apps.contains(where: { $0.id == request.id }) else { throw StorageError("There is no call app \(request.id).") }
         appAutomatic[request.id] = request.automatic
+    }
+
+    public mutating func apply(_ request: PreferencesRequest) throws {
+        if let days = request.keepAudioDays {
+            guard (0...3650).contains(days) else { throw StorageError("Sound can be kept for 1 to 3650 days, or 0 for good.") }
+            keepAudioDays = days
+        }
+        transcribe = request.transcribe ?? transcribe
+        notifications = request.notifications ?? notifications
     }
 
     public mutating func removeApp(_ id: String) throws {

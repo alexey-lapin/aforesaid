@@ -1,12 +1,15 @@
 import AVFoundation
 import AforesaidCore
 import Foundation
+import ServiceManagement
 
 /// Everything the controller needs from macOS. Tests replace it, so they need no microphone, call or speech model.
 @MainActor
 struct Mac {
     /// Seconds since the Mac was started, without the time it slept. The same clock as `now()`.
     var clock: () -> Double
+    /// The date. Only for what a person would look up in a calendar.
+    var date: () -> Date
     /// What every call app is doing. See `CallDetector.look`.
     var calls: (_ apps: [CallApp], _ inCall: (String) -> Bool) -> [String: Set<String>?]
     /// Nil when the user has not been asked yet.
@@ -19,12 +22,15 @@ struct Mac {
     var testSound: (_ done: @escaping @MainActor @Sendable (Bool, Check) -> Void) -> Void
     /// Makes the file for listening. Slow, and not called on the main thread.
     var mix: @Sendable (_ folder: URL, _ output: URL) throws -> Void
+    var opensAtLogin: () -> Bool
+    var setOpensAtLogin: (Bool) throws -> Void
     /// Nil in a build without the transcription program.
     var engine: EngineLaunch?
 
     static var real: Mac {
         Mac(
             clock: { ProcessInfo.processInfo.systemUptime },
+            date: { Date() },
             calls: { CallDetector.look(at: $0, inCall: $1) },
             mayUseMicrophone: {
                 let permission = AVCaptureDevice.authorizationStatus(for: .audio)
@@ -42,6 +48,8 @@ struct Mac {
                 }
             },
             mix: { try AforesaidAgent.mix($0, to: $1) },
+            opensAtLogin: { SMAppService.mainApp.status == .enabled },
+            setOpensAtLogin: { $0 ? try SMAppService.mainApp.register() : try SMAppService.mainApp.unregister() },
             engine: EngineProcess.launcher)
     }
 }

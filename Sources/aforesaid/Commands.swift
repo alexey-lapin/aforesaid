@@ -12,7 +12,8 @@ struct Aforesaid: AsyncParsableCommand {
         version: "0.1.0",
         subcommands: [
             Status.self, Doctor.self, Start.self, Stop.self, Pause.self, Resume.self, Discard.self, Auto.self,
-            Apps.self, List.self, Show.self, Read.self, Transcribe.self, Models.self, Web.self, Open.self, Delete.self, Launch.self,
+            Apps.self, List.self, Show.self, Read.self, Transcribe.self, Models.self, Config.self, Web.self, Open.self, Delete.self,
+            Launch.self,
             Quit.self,
             Skill.self, Commands.self
         ])

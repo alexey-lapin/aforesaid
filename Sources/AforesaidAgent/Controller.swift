@@ -14,8 +14,7 @@ final class Controller {
     private var kind = CallPolicy.Origin.none
     private var problems: [String] = []
     private var told: Set<String> = []
-    /// Everyone waiting for the running check. They all get the same answer.
-    private var waiting: [([Check]) -> Void] = []
+    private let checks: Checks
     /// Recordings that have ended but whose files are not complete yet.
     private var closing: Set<String> = []
     private var whenClosed: [() -> Void] = []
@@ -24,6 +23,8 @@ final class Controller {
     private var unsaved: [Recording] = []
     /// Set while the Mac goes to sleep and sleeps, so that nothing starts again just before it does.
     private var asleepSince: Double?
+    /// When old sound was last looked for.
+    private var soundLooked = -Double.infinity
     private(set) var jobs: Jobs!
     let playback: Playback
     var onChange: () -> Void = {}
@@ -34,6 +35,7 @@ final class Controller {
         self.store = store
         self.mac = mac
         playback = Playback(store: store, mix: mac.mix)
+        checks = Checks(mac: mac, folder: store.root)
         try store.prepare()
         settings = try store.loadSettings()
         policy = CallPolicy(apps: settings.apps)
@@ -98,8 +100,24 @@ final class Controller {
             finish("the disk could not be written")
         }
         jobs.watch()
-        if let recorder, let id = recording?.id { examine(recorder.snapshot, id) } else { jobs.run() }
+        if let recorder, let id = recording?.id {
+            examine(recorder.snapshot, id)
+        } else {
+            jobs.run()
+            deleteOldSound()
+        }
         onChange()
+    }
+
+    /// Once an hour, and not during a call. One that fails is tried again an hour later.
+    private func deleteOldSound() {
+        guard !isBusy, clock - soundLooked >= 3600 else { return }
+        soundLooked = clock
+        let now = mac.date()
+        for m in attempt(Log.sound, "Looking for old sound", { try store.list() }) ?? []
+        where store.soundIsDue(m, days: settings.keepAudioDays, at: now) && !playback.isMaking(m.id) {
+            attempt(Log.sound, "Deleting old sound") { try store.deleteSound(m.id, at: now) }
+        }
     }
 
     /// Tells the user about anything wrong with the running recording, once each.
@@ -315,6 +333,11 @@ final class Controller {
 
     func setAutomatic(_ request: AutomaticRequest) throws { try change { $0.apply(request) } }
     func setApp(_ request: AppRequest) throws { try change { try $0.apply(request) } }
+    var preferences: Preferences { .init(settings, openAtLogin: mac.opensAtLogin()) }
+    func setPreferences(_ request: PreferencesRequest) throws {
+        try change { try $0.apply(request) }
+        if let on = request.openAtLogin, on != mac.opensAtLogin() { try mac.setOpensAtLogin(on) }
+    }
     func removeApp(_ id: String) throws {
         if kind == .call(app: id) { throw APIError("A call of this app is being recorded.") }
         try change { try $0.removeApp(id) }
@@ -359,34 +382,6 @@ final class Controller {
 
     func reportServerFailure(_ text: String) { report("The aforesaid command does not work until you restart Aforesaid: \(text)") }
 
-    // MARK: Checks
-
-    func check(_ done: @escaping ([Check]) -> Void) {
-        waiting.append(done)
-        guard waiting.count == 1 else { return }
-        mac.testSound { [self] granted, sound in
-            let free = mac.freeSpace(store.root) ?? 0
-            let seen = mac.calls(settings.apps) { policy.inCall($0) }
-            let unknown = settings.apps.filter { (seen[$0.id] ?? nil) == nil }.map(\.name)
-            let calls = settings.apps.filter { (seen[$0.id] ?? nil)?.isEmpty == false }.map(\.name)
-            let device = mac.microphone()
-            let result = [
-                Check(
-                    "Microphone", granted && device != nil,
-                    granted
-                        ? device.map { "Allowed. Using \($0)." } ?? "Allowed, but this Mac has no microphone."
-                        : "Allow Aforesaid in System Settings > Privacy & Security > Microphone."),
-                sound,
-                Check("Disk space", free > 5_000_000_000, "\(free / 1_000_000_000) GB free."),
-                Check(
-                    "Call detection", unknown.isEmpty,
-                    !unknown.isEmpty
-                        ? "macOS did not answer for \(unknown.joined(separator: ", "))."
-                        : calls.isEmpty ? "No call right now." : "In a call: \(calls.joined(separator: ", ")).")
-            ]
-            let all = waiting
-            waiting = []
-            all.forEach { $0(result) }
-        }
-    }
+    /// Tests recording for real: permissions, a silent test sound, disk and call detection.
+    func check(_ done: @escaping ([Check]) -> Void) { checks.run(settings.apps, inCall: policy.inCall, done) }
 }

@@ -126,6 +126,45 @@ public struct AppRequest: Codable, Sendable {
     }
 }
 
+/// The settings that are not about call apps.
+public struct Preferences: Codable, Equatable, Sendable {
+    public var transcribe: Bool
+    public var notifications: Bool
+    /// 0 keeps the sound for good.
+    public var keepAudioDays: Int
+    public var openAtLogin: Bool
+    public init(_ settings: Settings, openAtLogin: Bool) {
+        transcribe = settings.transcribe
+        notifications = settings.notifications
+        keepAudioDays = settings.keepAudioDays
+        self.openAtLogin = openAtLogin
+    }
+}
+
+/// Changes only what is named.
+public struct PreferencesRequest: Codable, Sendable {
+    public var transcribe: Bool?
+    public var notifications: Bool?
+    public var keepAudioDays: Int?
+    public var openAtLogin: Bool?
+    public init(transcribe: Bool? = nil, notifications: Bool? = nil, keepAudioDays: Int? = nil, openAtLogin: Bool? = nil) {
+        self.transcribe = transcribe
+        self.notifications = notifications
+        self.keepAudioDays = keepAudioDays
+        self.openAtLogin = openAtLogin
+    }
+}
+
+/// An app on this Mac that could be added as a call app.
+public struct Program: Codable, Equatable, Sendable {
+    public var id: String
+    public var name: String
+    public init(id: String, name: String) {
+        self.id = id
+        self.name = name
+    }
+}
+
 public struct Check: Codable, Sendable {
     public var name: String
     public var ok: Bool
