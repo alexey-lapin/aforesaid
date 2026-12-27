@@ -58,14 +58,33 @@ Texts never change, so names are kept beside them (`People.swift`):
 | File | Holds |
 |---|---|
 | `people/<id>.json` | A person: a permanent ID and perhaps a name. Taking the name away keeps the person |
-| `recordings/<id>/people.json` | What the user said: speaker 2 of transcript 1 is this person, or is not |
+| `recordings/<id>/people.json` | What the user said, in this order: speaker 2 of transcript 1 is this person, or is not |
+| `recordings/<id>/voices/<n>.json` | How each speaker of transcript n sounds, also those without a name |
 
 - **A guess is never saved.** `WhoIsWho` works out names for the other texts of a recording each time they are read. A name is carried over if
-  two speakers talk at the same times: at least 5 seconds, and 90% of what both said. Less than that only asks the user. So a correction
-  counts everywhere at once, and one guess is never the reason for the next.
-- The newest word of the user counts. What was said about this very text counts most.
+  two speakers talk at the same times: at least 5 seconds, 90% of the time that both texts know, and half of everything either of them
+  said. Less than that, or a second named person in the same speech, only asks the user. So a correction counts everywhere at once, and one
+  guess is never the reason for the next.
+- The newest word of the user counts, by its place in the file and not by the clock. What was said about this very text counts most. "Not Tom"
+  holds for every part of that speech until the user says Tom again.
+- Changing a person needs their present ID. An ID from before a merge is only good for reading.
 - Merging leaves a file that leads to the other person, so no recording has to be rewritten. Forgetting deletes the person first; a link that
   leads nowhere is ignored.
+
+### Voices
+
+After a transcript the engine takes up to ten seconds of each of the others, only from moments in which nobody else speaks, and at least five.
+WeSpeaker turns them into 256 numbers. The microphone is never measured. A failure here only means that there are no suggestions.
+
+- A voice **only ever asks**: "Tom?". It needs a likeness of 0.50 and must be 0.05 better than the next person (`VoiceMatch`). The newest three
+  recordings in which the user named somebody are compared. A suggestion that nobody confirmed is never among them.
+- Measured with `engine/voices.py`: 16 AMI meetings of four groups, ten minutes each, with our own speaker detection. All 59 voices got the
+  right name after one earlier meeting, and none of 59 strangers got one. The same person had 0.59 or more, others at most 0.43. These are
+  headset recordings in English. Teams sound, Russian, and one person with two microphones are not measured.
+- Forgetting a person deletes their voice from the recordings in which they had the name. Voices of speakers whom nobody named stay with
+  their recording, and go when it is deleted.
+- Transcripts from before this feature have no voices. A new transcript adds them, as long as the originals exist.
+- The two model files (15 MB) come from pyannote's Community-1, with WeSpeaker, by way of Fluid Inference, CC BY 4.0.
 
 ## Commands
 

@@ -76,6 +76,8 @@ export interface SpeakerIdentity {
 }
 /** By speaker, for both texts. */
 export interface RecordingSpeakers {
+  /** The transcript that `transcript` is about. */
+  revision?: number
   live: Record<string, SpeakerIdentity>
   transcript: Record<string, SpeakerIdentity>
 }
@@ -91,6 +93,8 @@ export interface Person {
   id: string
   name?: string
   recordings: { id: string; title: string; startedAt: string }[]
+  /** Where they can be heard alone, if that sound still exists. */
+  sample?: { recording: string; start: number; end: number }
 }
 
 export interface Status {

@@ -61,6 +61,8 @@ public struct SpeakerIdentity: Codable, Equatable, Sendable {
 
 /// Both texts that are shown.
 public struct RecordingSpeakers: Codable, Equatable, Sendable {
+    /// Which transcript this is about. Numbers mean somebody else in another one.
+    public var revision: Int?
     public var live: [String: SpeakerIdentity]
     public var transcript: [String: SpeakerIdentity]
 }
@@ -103,6 +105,13 @@ public struct PersonSummary: Codable, Equatable, Sendable {
     public var name: String?
     /// Newest first.
     public var recordings: [Appearance]
+    /// Where they can be heard alone, if any sound with them is left.
+    public var sample: Sample?
+    public struct Sample: Codable, Equatable, Sendable {
+        public var recording: String
+        public var start: Double
+        public var end: Double
+    }
 }
 
 /// Finds out who the speakers of one text are from what the user said about any text of the recording. Worked out again every time, so that
@@ -110,73 +119,109 @@ public struct PersonSummary: Codable, Equatable, Sendable {
 public enum WhoIsWho {
     /// How long two speakers of two texts must have been heard at the same time before a name is carried over.
     static let enough = 5.0
-    /// And how much of both must be the same.
+    /// How much of the time that both texts know must be the same.
     static let clear = 0.9
+    /// How much of everything that each of them said. The live text may have begun late, but a few seconds never name a long talker.
+    static let covered = 0.5
 
-    /// `texts` has the lines of every text that somebody was named in, and of `revision` itself.
+    /// `texts` has the lines of every text that somebody was named in, and of `revision` itself. `namings` are in the order in which the user
+    /// said them; clocks can be set back. `byVoice` is asked about speakers whom nothing else explains, with the people who it is not.
     public static func identities(
-        _ revision: Int?, _ texts: [Int?: [Transcript.Line]], _ namings: [Naming], _ people: [String: Person]
+        _ revision: Int?, _ texts: [Int?: [Transcript.Line]], _ namings: [Naming], _ people: [String: Person],
+        byVoice: (_ speaker: String, _ not: Set<String>) -> String? = { _, _ in nil }
     ) -> [String: SpeakerIdentity] {
         let speakers = Set((texts[revision] ?? []).compactMap(\.speaker)).subtracting(["you"])
-        let newest = namings.filter { people[$0.person] != nil }.sorted { $0.at > $1.at }
+        let newest = namings.reversed().filter { people[$0.person] != nil }
         var matches: [Int?: Matches] = [:]
         for other in Set(newest.map(\.revision)) where other != revision {
             matches[other] = Matches(texts[other] ?? [], texts[revision] ?? [])
         }
-        /// 1 is clearly the same speaker, 0 clearly another one.
-        func sameness(_ n: Naming, _ speaker: String) -> Double {
-            n.revision == revision ? (n.speaker == speaker ? 1 : 0) : matches[n.revision]?.sameness(n.speaker, speaker) ?? 0
-        }
         var out: [String: SpeakerIdentity] = [:]
         for speaker in speakers {
-            func identity(_ n: Naming, _ source: SpeakerIdentity.Source) -> SpeakerIdentity {
-                .init(person: people[n.person]!.id, name: people[n.person]!.name, source: source)
+            func identity(_ person: String, _ source: SpeakerIdentity.Source) -> SpeakerIdentity {
+                .init(person: people[person]!.id, name: people[person]!.name, source: source)
             }
             if let own = newest.first(where: { $0.revision == revision && $0.speaker == speaker && $0.isWrong != true }) {
-                out[speaker] = identity(own, .confirmed)
+                out[speaker] = identity(own.person, .confirmed)
                 continue
             }
-            let wrong = Set(newest.filter { $0.isWrong == true && sameness($0, speaker) >= 0.5 }.map { people[$0.person]!.id })
-            let possible = newest.filter { $0.isWrong != true && $0.revision != revision && !wrong.contains(people[$0.person]!.id) }
-                .map { ($0, sameness($0, speaker)) }
-            // The newest word counts. A name that only fits partly is a question.
-            if let (n, same) = possible.first(where: { $0.1 >= 0.3 }) { out[speaker] = identity(n, same >= clear ? .carried : .suggested) }
+            var not: Set<String> = []
+            for n in newest where out[speaker] == nil || n.isWrong == true {
+                let person = people[n.person]!.id
+                if n.isWrong == true {
+                    // Enough that most of this speaker was in what the user meant. A "no" only speaks against what was said before it.
+                    let same = n.revision == revision ? n.speaker == speaker : matches[n.revision]!.isPart(speaker, of: n.speaker)
+                    if same { not.insert(person) }
+                } else if n.revision != revision, !not.contains(person), let match = matches[n.revision]!.match(n.speaker, speaker) {
+                    // Two people who were told apart there are one speaker here. Nobody can say which one.
+                    let isMixed = newest.contains {
+                        $0.revision == n.revision && $0.isWrong != true && $0.speaker != n.speaker && people[$0.person]!.id != person
+                            && matches[n.revision]!.shared($0.speaker, speaker) >= 2
+                    }
+                    out[speaker] = identity(person, match == .clear && !isMixed ? .carried : .suggested)
+                }
+            }
+            if out[speaker] == nil, let person = byVoice(speaker, not), people[person] != nil {
+                out[speaker] = identity(person, .suggested)
+            }
         }
         return out
     }
 
     /// Which speakers of two texts talk at the same times.
     private struct Matches {
-        private var shared: [String: [String: Double]] = [:]
-        private var ofFirst: [String: Double] = [:]
-        private var ofSecond: [String: Double] = [:]
+        enum Match { case clear, partly }
+        private var both: [String: [String: Double]] = [:]
+        /// How much of each speaker the other text knows, and how much there is.
+        private var knownFirst: [String: Double] = [:], knownSecond: [String: Double] = [:]
+        private var allFirst: [String: Double] = [:], allSecond: [String: Double] = [:]
 
         init(_ first: [Transcript.Line], _ second: [Transcript.Line]) {
-            // Where several people talk at once, nobody can say whose time it is.
-            func clean(_ lines: [Transcript.Line]) -> [Transcript.Line] {
-                lines.filter { $0.track == "remote" && $0.speaker != nil && $0.flags?.contains(.overlap) != true }.sorted {
-                    $0.start < $1.start
-                }
-            }
-            let a = clean(first), b = clean(second), longest = b.map { $0.end - $0.start }.max() ?? 0
+            let a = Self.clean(first, &allFirst), b = Self.clean(second, &allSecond)
+            let longest = b.map { $0.end - $0.start }.max() ?? 0
             var from = 0
             for line in a {
                 while from < b.count, b[from].start + longest <= line.start { from += 1 }
                 for other in b[from...].prefix(while: { $0.start < line.end }) {
                     let time = min(line.end, other.end) - max(line.start, other.start)
                     guard time > 0 else { continue }
-                    shared[line.speaker!, default: [:]][other.speaker!, default: 0] += time
-                    ofFirst[line.speaker!, default: 0] += time
-                    ofSecond[other.speaker!, default: 0] += time
+                    both[line.speaker, default: [:]][other.speaker, default: 0] += time
+                    knownFirst[line.speaker, default: 0] += time
+                    knownSecond[other.speaker, default: 0] += time
                 }
             }
         }
 
-        /// The smaller share of the two, because one of them can be two people taken for one.
-        func sameness(_ first: String, _ second: String) -> Double {
-            guard let time = shared[first]?[second], time >= 1 else { return 0 }
-            let same = min(time / ofFirst[first]!, time / ofSecond[second]!)
-            return time >= WhoIsWho.enough ? same : min(same, 0.5)
+        /// Where several people talk at once, nobody can say whose time it is. No moment of a speaker counts twice.
+        private static func clean(_ lines: [Transcript.Line], _ all: inout [String: Double]) -> [(
+            speaker: String, start: Double, end: Double
+        )] {
+            var ends: [String: Double] = [:]
+            return lines.sorted { $0.start < $1.start }.compactMap { line in
+                guard line.track == "remote", let speaker = line.speaker, line.flags?.contains(.overlap) != true else { return nil }
+                let start = max(line.start, ends[speaker] ?? 0)
+                guard line.end > start else { return nil }
+                ends[speaker] = line.end
+                all[speaker, default: 0] += line.end - start
+                return (speaker, start, line.end)
+            }.sorted { $0.start < $1.start }
+        }
+
+        func shared(_ first: String, _ second: String) -> Double { both[first]?[second] ?? 0 }
+
+        /// Nil if they have little to do with each other. Otherwise the smaller share counts, because one of them can be two people.
+        func match(_ first: String, _ second: String) -> Match? {
+            let time = shared(first, second)
+            guard time >= 1 else { return nil }
+            let same = min(time / knownFirst[first]!, time / knownSecond[second]!)
+            let ofAll = min(time / allFirst[first]!, time / allSecond[second]!)
+            if time >= enough, same >= WhoIsWho.clear, ofAll >= covered { return .clear }
+            return same >= 0.3 ? .partly : nil
+        }
+
+        func isPart(_ second: String, of first: String) -> Bool {
+            let time = shared(first, second)
+            return time >= 1 && time / knownSecond[second]! >= 0.5
         }
     }
 }
@@ -187,6 +232,13 @@ extension Store {
     private func personFile(_ id: String) throws -> URL {
         guard let id = UUID(uuidString: id) else { throw StorageError("There is no such person.") }
         return peopleFolder.appendingPathComponent(id.uuidString.lowercased() + ".json")
+    }
+    /// When anybody was named, renamed, merged or forgotten for the last time.
+    var peopleChanged: Date {
+        let files = (try? FileManager.default.contentsOfDirectory(at: peopleFolder, includingPropertiesForKeys: nil)) ?? []
+        return ([peopleFolder] + files).compactMap {
+            try? FileManager.default.attributesOfItem(atPath: $0.path)[.modificationDate] as? Date
+        }.max() ?? .distantPast
     }
     private func namingFile(_ id: String) -> URL { folder(id).appendingPathComponent("people.json") }
     private struct Namings: Codable {
@@ -212,8 +264,13 @@ extension Store {
         }
     }
 
-    public func person(_ id: String) throws -> Person {
-        guard let found = people()[id] else { throw StorageError("There is no such person.") }
+    /// To change someone. An ID from before a merge is refused, because whoever sent it has not seen whom it means now.
+    public func person(_ id: String) throws -> Person { try Self.person(id, people()) }
+    private static func person(_ id: String, _ people: [String: Person]) throws -> Person {
+        guard let found = people[id] else { throw StorageError("There is no such person.") }
+        guard found.id == id else {
+            throw StorageError("This person is now the same as \(found.name ?? "somebody else"). Please look again.")
+        }
         return found
     }
 
@@ -225,9 +282,11 @@ extension Store {
     }
 
     /// `live` is the live text if it is newer than the file.
-    public func identities(_ id: String, _ revision: Int?, live: LiveText? = nil) throws -> [String: SpeakerIdentity] {
+    public func identities(
+        _ id: String, _ revision: Int?, live: LiveText? = nil, byVoice: ((_ speaker: String, _ not: Set<String>) -> String?)? = nil
+    ) throws -> [String: SpeakerIdentity] {
         let namings = try namings(id)
-        if namings.isEmpty { return [:] }
+        if namings.isEmpty, byVoice == nil { return [:] }
         var texts: [Int?: [Transcript.Line]] = [:]
         for r in Set(namings.map(\.revision) + [revision]) {
             if let r {
@@ -237,7 +296,7 @@ extension Store {
                 texts[nil] = (live ?? liveText(id)).segments.flatMap(\.lines)
             }
         }
-        return WhoIsWho.identities(revision, texts, namings, people())
+        return WhoIsWho.identities(revision, texts, namings, people(), byVoice: byVoice ?? { _, _ in nil })
     }
 
     /// The names to show, without mere suggestions.
@@ -245,11 +304,12 @@ extension Store {
         try identities(id, revision, live: live).filter { $0.value.source != .suggested }.compactMapValues(\.name)
     }
 
+    /// With everything there is to ask, also by voice. Can read many files, so not on the main thread of the app.
     public func speakers(_ id: String, live: LiveText? = nil) throws -> RecordingSpeakers {
-        let m = try find(id)
+        let m = try find(id), revision = m.transcript?.revision
         return RecordingSpeakers(
-            live: try identities(m.id, nil, live: live),
-            transcript: try m.transcript?.revision.map { try identities(m.id, $0, live: live) } ?? [:])
+            revision: revision, live: try identities(m.id, nil, live: live),
+            transcript: try revision.map { try identities(m.id, $0, live: live, byVoice: byVoice(m.id, $0)) } ?? [:])
     }
 
     public func name(_ id: String, _ change: SpeakerChange, live: LiveText? = nil, at now: Date) throws {
@@ -269,16 +329,20 @@ extension Store {
         var all = try namings(m.id)
         func isThisSpeaker(_ n: Naming) -> Bool { n.revision == change.revision && n.speaker == change.speaker }
         func set(_ person: String) {
+            // The earlier name was wrong here, and stays wrong if the new person is forgotten.
+            if let before, before.source != .suggested, before.person != person {
+                all.removeAll { isThisSpeaker($0) && $0.isWrong == true && people[$0.person]?.id == before.person }
+                all.append(.init(revision: change.revision, speaker: change.speaker, person: before.person, isWrong: true, at: now))
+            }
             all.removeAll { isThisSpeaker($0) && ($0.isWrong != true || people[$0.person]?.id == person) }
             all.append(.init(revision: change.revision, speaker: change.speaker, person: person, at: now))
         }
         if let not = change.not {
-            guard let person = people[not]?.id else { throw StorageError("There is no such person.") }
+            let person = try Self.person(not, people).id
             all.removeAll { isThisSpeaker($0) && people[$0.person]?.id == person }
             all.append(.init(revision: change.revision, speaker: change.speaker, person: person, isWrong: true, at: now))
         } else if let id = change.person {
-            guard let person = people[id] else { throw StorageError("There is no such person.") }
-            set(person.id)
+            set(try Self.person(id, people).id)
         } else {
             let name = try Person.checked(change.name!)
             let known = people.filter { $0.key == $0.value.id && $0.value.name?.compare(name, options: .caseInsensitive) == .orderedSame }
@@ -310,14 +374,19 @@ extension Store {
     public func setName(of id: String, _ name: String) throws {
         var p = try person(id)
         p.name = name.isEmpty ? nil : try Person.checked(name)
+        if let name = p.name,
+            people().values.contains(where: { $0.id != id && $0.name?.compare(name, options: .caseInsensitive) == .orderedSame })
+        {
+            throw StorageError("Someone else is called \(name). If it is the same person, make them one.")
+        }
         try save(p)
     }
 
     /// Two that are the same person. The first one's ID leads to the second one from now on, so no recording has to be changed.
     public func merge(_ id: String, into other: String) throws {
+        guard id != other else { throw StorageError("These are the same person already.") }
         var p = try person(id)
         var survivor = try person(other)
-        guard p.id != survivor.id else { throw StorageError("These are the same person already.") }
         if survivor.name == nil, let name = p.name {
             survivor.name = name
             try save(survivor)
@@ -330,6 +399,8 @@ extension Store {
     /// The recordings lose the link too. Without the person, a link that is still there after a crash leads nowhere.
     public func forget(_ id: String) throws {
         let gone = try person(id).id, ids = Set(people().filter { $0.value.id == gone }.keys)
+        // Voices first, because without the names nobody knows whose they are. If this stops halfway, it can be done again.
+        for m in try list() where try namings(m.id).contains(where: { ids.contains($0.person) }) { try forgetVoices(of: gone, in: m) }
         // Those who lead to this person go first, so that after a crash nobody leads nowhere.
         for each in ids.filter({ $0 != gone }) + [gone] { try FileManager.default.removeItem(at: personFile(each)) }
         changed()
@@ -340,17 +411,22 @@ extension Store {
     }
 
     /// Everyone, with the recordings in which the user named them. Those with a name first.
-    public func peopleList() throws -> [PersonSummary] {
-        let people = people()
+    /// Looking for a sample of each voice can read many files, so not on the main thread of the app.
+    public func peopleList(samples: Bool = false) throws -> [PersonSummary] {
+        let people = people(), heard = samples ? try knownVoices(where: { $0.audioDeletedAt == nil }) : [:]
         var found: [String: [PersonSummary.Appearance]] = [:]
         for m in try list() {
             let named = ((try? namings(m.id)) ?? []).filter { $0.isWrong != true }.compactMap { people[$0.person]?.id }
             for id in Set(named) { found[id, default: []].append(.init(id: m.id, title: m.title, startedAt: m.startedAt)) }
         }
-        return people.filter { $0.key == $0.value.id }.values.map { .init(id: $0.id, name: $0.name, recordings: found[$0.id] ?? []) }
-            .sorted {
-                guard let a = $0.name, let b = $1.name else { return $0.name != nil || $1.name == nil && $0.id < $1.id }
-                return a.localizedStandardCompare(b) == .orderedAscending
-            }
+        return people.filter { $0.key == $0.value.id }.values.map { person in
+            .init(
+                id: person.id, name: person.name, recordings: found[person.id] ?? [],
+                sample: heard[person.id]?.first.map { .init(recording: $0.recording, start: $0.voice.start, end: $0.voice.end) })
+        }
+        .sorted {
+            guard let a = $0.name, let b = $1.name else { return $0.name != nil || $1.name == nil && $0.id < $1.id }
+            return a.localizedStandardCompare(b) == .orderedAscending
+        }
     }
 }

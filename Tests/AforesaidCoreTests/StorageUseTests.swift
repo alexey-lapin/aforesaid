@@ -7,8 +7,10 @@ import Testing
         let s = Store(root: FileManager.default.temporaryDirectory.appendingPathComponent("aforesaid-use-\(UUID().uuidString)"))
         defer { try? FileManager.default.removeItem(at: s.root) }
         try s.prepare()
-        #expect(s.use().models.map(\.state) == [.missing, .missing, .missing])
-        #expect(s.use().models.map(\.fullBytes).reduce(0, +) == (ModelFile.all + ModelFile.liveSpeakers).reduce(0) { $0 + $1.bytes })
+        #expect(s.use().models.map(\.state) == [.missing, .missing, .missing, .missing])
+        #expect(
+            s.use().models.map(\.fullBytes).reduce(0, +)
+                == (ModelFile.all + ModelFile.liveSpeakers + ModelFile.voices).reduce(0) { $0 + $1.bytes })
         for file in ModelFile.all where file.path.hasPrefix(ModelFile.speechFolder) || file.path.hasSuffix(".mil") {
             let url = s.models.appendingPathComponent(file.path)
             try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
@@ -19,7 +21,7 @@ import Testing
         try Data(count: 1000).write(to: s.folder(m.id).appendingPathComponent("mic-01.caf"))
         try Data(count: 500).write(to: s.folder(m.id).appendingPathComponent("playback.m4a"))
         let use = s.use()
-        #expect(use.models.map(\.state) == [.installed, .incomplete, .missing])
+        #expect(use.models.map(\.state) == [.installed, .incomplete, .missing, .missing])
         #expect(use.models[0].bytes == use.models[0].fullBytes)
         #expect(use.recordings == 1 && use.soundBytes == 1500 && use.textBytes > 0 && use.freeBytes > 0)
     }

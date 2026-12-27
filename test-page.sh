@@ -25,6 +25,8 @@ with open(f"{f}/recording.json", "w") as file: json.dump({"version": 1, "id": id
 line = lambda i, track, who, start, text: {"id": i, "track": track, "speaker": who, "start": start, "end": start + 5, "language": "en", "text": text}
 with open(f"{f}/transcripts/1.json", "w") as file: json.dump({"version": 1, "recording": id, "revision": 1, "job": "test", "models": "test", "createdAt": at(60), "duration": 20,
   "partial": False, "warnings": [], "lines": [line(1, "mic", "you", 2, "The first sentence."), line(2, "remote", "s1", 12, "The second sentence.")]}, file)
+os.makedirs(f"{f}/voices")
+with open(f"{f}/voices/1.json", "w") as file: json.dump({"version": 1, "revision": 1, "model": "test", "voices": {"s1": {"vector": [1, 0.5], "start": 12, "end": 17}}}, file)
 # The same recording 31 days ago: starting the app must not delete its sound at once.
 old = f"{home}/recordings/old"; shutil.copytree(f, old)
 for name in ("recording.json", "transcripts/1.json"):
@@ -42,7 +44,8 @@ $a rename old "Another  title" >/dev/null && $a keep old --merged on >/dev/null 
   || { echo "FAIL  the commands for title and sound"; $a show old; $a config; exit 1; }
 $a keep old >/dev/null 2>&1 && { echo "FAIL  keep must say what"; exit 1; }
 $a config --keep-merged 0 >/dev/null 2>&1 && { echo "FAIL  0 days must be refused"; exit 1; }
-$a name old 1 "Tom" >/dev/null && $a name latest 1 "tom" >/dev/null && $a people rename Tom Thomas >/dev/null
+$a name old 1 "Tom" >/dev/null && [[ "$($a name latest)" == "1  perhaps Tom" ]] || { echo "FAIL  the voice suggests no name"; $a name latest; exit 1; }
+$a name latest 1 "tom" >/dev/null && $a people rename Tom Thomas >/dev/null
 [[ "$($a name old)" == "1  Thomas" && "$($a transcript latest)" == *"**Thomas**"* && "$($a people)" == *"Thomas  2 recordings" ]] \
   || { echo "FAIL  the commands for names"; $a name old; $a transcript latest; $a people; exit 1; }
 $a name latest 1 --wrong >/dev/null && [[ "$($a name latest)" == "1  no name" && "$($a people)" == *"Thomas  1 recording" ]] \

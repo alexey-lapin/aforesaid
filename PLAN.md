@@ -114,10 +114,12 @@ recordings/2026-12-25_1430_weekly-sync/
   timing.jsonl       clock anchors, gaps and device changes
   live.jsonl         live events, only ever appended
   transcripts/<n>.json   final sentences: id, speaker, language, start, end, text, translation. Never overwritten
+  people.json        who the speakers are, as you said it
+  voices/<n>.json    how each speaker of a transcript sounds, for suggesting names
   edits.jsonl        your corrections, tied to a track and time range, so a new pass never destroys them
   transcript.md      readable copy
   summary.md         summary
-people/<id>.json     name and voice samples; also the export format
+people/<id>.json     a person: a permanent ID and perhaps a name
 index.sqlite         sentences, full-text search, recordings, people
 ```
 
@@ -168,7 +170,8 @@ aforesaid tail [--json]                      follow the current recording
 aforesaid list | show | transcript | search | open   find, read, and open in the browser at a time (open <id> --at 12:05)
 aforesaid play <id> --at 12:05               hear a moment
 aforesaid edit | transcribe | translate | summarize | export | delete
-aforesaid people list | name | merge | split | forget | export | import
+aforesaid name <id> <number> <name>          who a speaker is
+aforesaid people list | rename | unname | merge | forget | export | import
 aforesaid jobs list | retry | cancel         background work
 aforesaid models | config | index | skill
 aforesaid commands --json                    every command, option and output format, for agents
@@ -227,7 +230,7 @@ detection run on Core ML through FluidAudio (Apache-2.0). Translation uses Apple
   automatic names after its tests showed that people in the same room sound alike to the matcher.
 - Automatic names are switched on only if our test on Teams calls supports them. They need a tested threshold and a clear lead
   over the second-best person.
-- Only names you confirm update a saved voice. `aforesaid people forget`, `export` and `import` manage them.
+- Only names you give or confirm are compared with later voices. `aforesaid people forget`, `export` and `import` manage them.
 
 ## Delivery
 

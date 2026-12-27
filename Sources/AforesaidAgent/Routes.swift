@@ -94,7 +94,13 @@ extension Server {
                     DispatchQueue.main.async { self.send(c, 200, programs) }
                 }
             case ("GET", ["v1", "recordings"]): send(c, 200, try controller.store.list())
-            case ("GET", ["v1", "people"]): send(c, 200, try controller.store.peopleList())
+            case ("GET", ["v1", "people"]):
+                DispatchQueue.global(qos: .userInitiated).async { @Sendable [store = controller.store] in
+                    let people = Result { try store.peopleList(samples: true) }
+                    DispatchQueue.main.async {
+                        do { self.send(c, 200, try people.get()) } catch { self.send(c, 409, APIError(error.localizedDescription)) }
+                    }
+                }
             case (_, _) where parts.count > 2 && parts.starts(with: ["v1", "people"]):
                 switch (r.method, Array(parts[3...])) {
                 case ("POST", []): try controller.rename(person: parts[2], JSON.decoder.decode(PersonChange.self, from: r.body).name)

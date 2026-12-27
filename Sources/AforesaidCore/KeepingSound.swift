@@ -220,13 +220,14 @@ extension Store {
         return try writeCopy(transcript(m.id, revision), of: m)
     }
 
-    /// Missing, or from before the last change of the recording.
+    /// Missing, or from before the last change of the recording or of the names in it.
     public func hasOldCopy(_ m: Recording) -> Bool {
         func changed(_ name: String) -> Date? {
             (try? FileManager.default.attributesOfItem(atPath: folder(m.id).appendingPathComponent(name).path))?[.modificationDate] as? Date
         }
         guard m.transcript?.revision != nil, let recording = changed("recording.json") else { return false }
-        return changed("transcript.md").map { $0 < recording } ?? true
+        guard let copy = changed("transcript.md") else { return true }
+        return copy < recording || changed("people.json").map { copy < max($0, peopleChanged) } ?? false
     }
 
     /// Looks at every file and reads the transcript, so not on the main thread of the app.

@@ -59,6 +59,7 @@ if out="$($a start 2>&1)"; then
 elif [[ "$out" == *"microphone"* || "$out" == *"macOS is asking"* ]]; then echo "skip  a recording goes first: $out"; until_is a done
 else echo "FAIL  a recording could not start: $out"; failed=1; until_is a done; fi
 
+expect "how the speakers sound is kept" "wespeaker" "$(cat "$AFORESAID_HOME"/recordings/a/voices/*.json)"
 $a quit >/dev/null; m="$AFORESAID_HOME/recordings/a"; rm "$m/transcript.md"
 python3 -I - "$m" <<'P'
 import json, os, sys

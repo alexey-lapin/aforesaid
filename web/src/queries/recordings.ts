@@ -39,6 +39,12 @@ export function useSavedLive(id: MaybeRefOrGetter<string>, ready: MaybeRefOrGett
   })
 }
 
+/** For a sound that is only wanted after a click. */
+export function useFindSound() {
+  const access = useAccessStore()
+  return async (id: string) => (await access.ask<{ url: string }>('POST', `${path(id)}/listen`)).url
+}
+
 /** The address of the sound. The first time, the app has to prepare it, which can take a while. */
 export function useSound(id: MaybeRefOrGetter<string>, ready: MaybeRefOrGetter<boolean>) {
   const access = useAccessStore()

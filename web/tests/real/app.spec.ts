@@ -27,6 +27,6 @@ test('opens, shows and plays a recording', async ({ page }) => {
   expect(problems).toEqual([])
 
   await page.getByRole('link', { name: 'Status' }).click()
-  await expect(page.getByText(/^Not installed, \d+ MB to download$/)).toHaveCount(3)
+  await expect(page.getByText(/^Not installed, \d+ MB to download$/)).toHaveCount(4)
   await expect(page.getByText('2 recordings')).toBeVisible()
 })

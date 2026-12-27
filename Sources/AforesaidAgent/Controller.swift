@@ -397,14 +397,14 @@ final class Controller {
                 for r in person.recordings { all[r.id, default: []].insert(person.id + (person.name ?? "")) }
             }
         }
-        let before = try named()
-        try work()
+        let before = try named(), result = Result { try work() }  // even if it failed halfway, copies show what is saved
         let after = try named()
         for id in Set(before.keys).union(after.keys).union([recording].compactMap(\.self)) where before[id] != after[id] || id == recording
         {
             if try store.find(id).transcript?.revision != nil { jobs.refreshCopy(id) }
         }
         onChange()
+        try result.get()
     }
 
     func delete(_ id: String, _ done: @escaping (Result<Void, Error>) -> Void) {

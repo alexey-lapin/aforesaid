@@ -18,6 +18,9 @@ final class Jobs {
         var job: String
         /// The unfinished transcript. A download has none.
         var output: URL?
+        /// How the speakers sound. May be missing.
+        var voices: URL? { output.map(Self.voices) }
+        static func voices(_ output: URL) -> URL { output.appendingPathExtension("voices") }
         var last = EngineMessage()
         var intent = Intent.finish
         /// Called once nothing touches the recording any more.
@@ -71,7 +74,7 @@ final class Jobs {
                 queue.append(m.id)
             }
         }
-        for m in try store.list() where m.transcript?.state == .done && store.hasOldCopy(m) { refreshCopy(m.id) }
+        for m in try store.list() where store.hasOldCopy(m) { refreshCopy(m.id) }
         // Also holds what is left of recordings whose deletion was interrupted.
         if FileManager.default.fileExists(atPath: store.work.path) {
             attempt(Log.transcripts, "Emptying the work folder") { try FileManager.default.removeItem(at: store.work) }
@@ -173,7 +176,8 @@ final class Jobs {
             }
             let m = try store.find(id)
             let request = EngineRequest(
-                work: .transcribe, models: store.models, folder: store.folder(id), output: output, recording: id,
+                work: .transcribe, models: store.models, folder: store.folder(id), output: output, voices: Running.voices(output),
+                recording: id,
                 revision: (store.transcripts(id).last ?? 0) + 1, job: job, incomplete: m.incomplete)
             launch(launchEngine, id, request, job, output)
         } catch {
@@ -233,8 +237,12 @@ final class Jobs {
         // Reading and writing the result can take a moment, and a call may begin meanwhile.
         running!.publishing = true
         guard let output = r.output else { return }
-        background.async { [store, job = r.job] in
+        background.async { [store, job = r.job, voices = r.voices!] in
             let result = Result { try store.publish(output, recording: id, job: job) }
+            // Only suggestions depend on them, so the transcript counts without.
+            if case .success(let t) = result, FileManager.default.fileExists(atPath: voices.path) {
+                attempt(Log.transcripts, "Saving the voices") { try store.publishVoices(voices, recording: id, revision: t.revision) }
+            }
             DispatchQueue.main.async { self.published(result, id) }
         }
     }
@@ -284,7 +292,8 @@ final class Jobs {
     private func end() {
         guard let r = running else { return }
         running = nil
-        if let output = r.output { try? FileManager.default.removeItem(at: output) }  // normally moved away already
+        // Normally moved away already.
+        for file in [r.output, r.voices].compactMap(\.self) { try? FileManager.default.removeItem(at: file) }
         r.waiters.forEach { $0() }
         run()
         onChange()

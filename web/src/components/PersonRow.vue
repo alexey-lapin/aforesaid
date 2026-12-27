@@ -6,7 +6,8 @@ import { personName, sameName } from '../lib/people'
 import { day } from '../lib/time'
 import { useForgetPerson, useMergePeople, useRenamePerson } from '../queries/people'
 
-const { person, people } = defineProps<{ person: Person; people: Person[] }>()
+const { person, people } = defineProps<{ person: Person; people: Person[]; /** Their voice. */ playing: boolean }>()
+const emit = defineEmits<{ play: []; stop: [] }>()
 const { mutate: rename } = useRenamePerson()
 const { mutate: merge } = useMergePeople()
 const { mutate: forget } = useForgetPerson()
@@ -39,7 +40,7 @@ const title = computed(() => ({ rename: 'Name', merge: `Who is the same person a
 const text = computed(() => ({
   rename: 'Changes in all recordings.',
   merge: 'Both become one person in all recordings. This cannot be undone.',
-  forget: 'The speaker gets a number again in all recordings. Recordings and texts stay, also where the name was said aloud.'
+  forget: 'The speaker gets a number again in all recordings, and the voice is forgotten too. Recordings and texts stay, also where the name was said aloud.'
 })[asking.value ?? 'rename'])
 const ready = computed(() => asking.value === 'forget' || (asking.value === 'merge' ? into.value !== undefined : draft.value.trim() !== '' && !isTaken.value))
 
@@ -53,7 +54,11 @@ function confirm() {
 </script>
 
 <template>
-  <li class="flex items-start gap-4 py-3">
+  <li class="flex items-start gap-3 py-3">
+    <UButton
+      :icon="playing ? 'i-lucide-square' : 'i-lucide-volume-2'" :aria-label="playing ? 'Stop' : `Hear ${name}`" color="neutral" variant="ghost"
+      :disabled="!person.sample" :title="person.sample ? undefined : 'There is no sound with this voice alone.'" @click="playing ? emit('stop') : emit('play')"
+    />
     <div class="min-w-0 flex-1">
       <p class="font-medium break-words" :class="person.name ? 'text-highlighted' : 'text-muted'">{{ name }}</p>
       <p class="flex flex-wrap gap-x-3 text-sm text-muted">

@@ -1,8 +1,13 @@
 <script setup lang="ts">
+import { onBeforeUnmount } from 'vue'
 import PersonRow from '../components/PersonRow.vue'
+import { useSample } from '../lib/sample'
 import { usePeople } from '../queries/people'
+import { useFindSound } from '../queries/recordings'
 
 const { data: people, error, isPending } = usePeople()
+const { playing, problem, play, stop } = useSample(useFindSound())
+onBeforeUnmount(stop)
 </script>
 
 <template>
@@ -15,9 +20,15 @@ const { data: people, error, isPending } = usePeople()
         <p v-else-if="!people?.length" class="max-w-prose text-muted">
           Nobody has a name yet. Open a recording and click on “Speaker 1” to say who that is. It works during a call too.
         </p>
-        <ul v-else aria-label="People" class="divide-y divide-default">
-          <PersonRow v-for="person in people" :key="person.id" :person="person" :people="people" />
-        </ul>
+        <template v-else>
+          <p v-if="problem" role="alert" class="pb-2 text-sm text-error">{{ problem }}</p>
+          <ul aria-label="People" class="divide-y divide-default">
+            <PersonRow
+              v-for="person in people" :key="person.id" :person="person" :people="people" :playing="playing === person.id"
+              @play="person.sample && play(person.id, person.sample)" @stop="stop"
+            />
+          </ul>
+        </template>
       </div>
     </template>
   </UDashboardPanel>

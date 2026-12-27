@@ -10,6 +10,8 @@ public struct EngineRequest: Codable, Sendable {
     /// The rest is for `transcribe` and `live`.
     public var folder: URL?
     public var output: URL?
+    /// Where `transcribe` puts how the speakers sound.
+    public var voices: URL?
     public var recording: String?
     public var revision: Int?
     public var job: String?
@@ -21,13 +23,15 @@ public struct EngineRequest: Codable, Sendable {
     public var replay: Bool?
 
     public init(
-        work: Work, models: URL, folder: URL? = nil, output: URL? = nil, recording: String? = nil, revision: Int? = nil, job: String? = nil,
+        work: Work, models: URL, folder: URL? = nil, output: URL? = nil, voices: URL? = nil, recording: String? = nil, revision: Int? = nil,
+        job: String? = nil,
         incomplete: Bool? = nil, from: [String: Double]? = nil
     ) {
         self.work = work
         self.models = models
         self.folder = folder
         self.output = output
+        self.voices = voices
         self.recording = recording
         self.revision = revision
         self.job = job
@@ -61,7 +65,14 @@ public struct ModelFile: Sendable {
     /// The layout that GigaAM's own library expects.
     public static let speechFolder = "gigaam/v4-rnnt/81ccbcc769fe4ad0f33a6da6329d144072dd095c"
     public static let speakerFolder = "nemotron-3-diarization-coreml"
+    public static let voiceFolder = "speaker-diarization-coreml"
+    /// Written beside every voice.
+    public static let voiceSet = "wespeaker-community1@df2625a"
     private static let sources = [
+        (
+            voiceFolder + "/",
+            "https://huggingface.co/FluidInference/speaker-diarization-coreml/resolve/df2625ac79a7ac6b65ad868fee6d80f320da4232/"
+        ),
         (speechFolder + "/", "https://huggingface.co/pantafive/gigaam-v4-rnnt-mlx/resolve/81ccbcc769fe4ad0f33a6da6329d144072dd095c/"),
         // The loader wants all files in one folder. The source keeps the model itself in another one.
         (
@@ -95,6 +106,34 @@ public struct ModelFile: Sendable {
         ModelFile(
             path: speakerFolder + "/Nemotron3Diarizer_fast.mlmodelc/weights/weight.bin", bytes: 198560128,
             sha256: "5efb213341eb1d772d662d852a9a9cf9f45372a599862e16035880742c491967")
+    ]
+    /// Compares voices between recordings. By pyannote, WeSpeaker and BUT Speech@FIT, converted by Fluid Inference, CC BY 4.0.
+    /// Everything else also works without it.
+    public static let voices: [ModelFile] = [
+        ModelFile(
+            path: voiceFolder + "/Embedding.mlmodelc/analytics/coremldata.bin", bytes: 243,
+            sha256: "8d6706436639b53830b4dbe8aaf9c9a843f7f582d63e16f3cb8bb7c6ccd58682"),
+        ModelFile(
+            path: voiceFolder + "/Embedding.mlmodelc/coremldata.bin", bytes: 704,
+            sha256: "4a705bac27d151d9642f37609296042a15602a42253039e0921dc9e75da7e004"),
+        ModelFile(
+            path: voiceFolder + "/Embedding.mlmodelc/model.mil", bytes: 78432,
+            sha256: "22fa958aef72a561c21f874a07cbdcd30fdf40ee961c0bc2fb67c119273b46d3"),
+        ModelFile(
+            path: voiceFolder + "/Embedding.mlmodelc/weights/weight.bin", bytes: 13412288,
+            sha256: "99356b2985b8d43880a657024d941d450b38820451ccff903f76ed4e52d1868b"),
+        ModelFile(
+            path: voiceFolder + "/FBank.mlmodelc/analytics/coremldata.bin", bytes: 243,
+            sha256: "0e8bd3a8b82ac123580989f490e4d9245127c535857630b543311268accc3f0a"),
+        ModelFile(
+            path: voiceFolder + "/FBank.mlmodelc/coremldata.bin", bytes: 853,
+            sha256: "57ac436bb0671cbb5527a339134d695f752eb77f7a18966b93c6835335595759"),
+        ModelFile(
+            path: voiceFolder + "/FBank.mlmodelc/model.mil", bytes: 15667,
+            sha256: "27aaeb21569e81bdbe2eef87789f50a37cfea800039bd134448a9417de2f30ed"),
+        ModelFile(
+            path: voiceFolder + "/FBank.mlmodelc/weights/weight.bin", bytes: 1776896,
+            sha256: "9e83fdd3ea78064b078069e4d9141603c61c47a27fd19e7e3142ff7476f8db36")
     ]
     /// What a transcript needs.
     public static let all: [ModelFile] = [

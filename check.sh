@@ -18,7 +18,7 @@ allow() { # folder, allowed imports
 allow Sources/AforesaidCore 'CryptoKit|Foundation|Synchronization'
 allow Sources/aforesaid 'AforesaidCore|AppKit|ArgumentParser|Foundation'
 allow Sources/AforesaidAgent 'AforesaidCore|AppKit|AVFoundation|CoreAudio|Foundation|IOKit.pwr_mgt|Network|OSLog|ServiceManagement|Synchronization|UniformTypeIdentifiers|UserNotifications'
-allow engine/Sources 'AforesaidCore|AVFoundation|FluidAudio|Foundation|GigaAM|MLX'
+allow engine/Sources 'AforesaidCore|AVFoundation|FluidAudio|Foundation|GigaAM|MLX|CoreML'
 
 # A file this long does too much. Split it by what it is about; raising the limit is not the way out.
 out="$(find Sources engine/Sources -name '*.swift' -exec awk 'END { if (NR > 500) print FILENAME ": " NR " lines" }' {} \;)"

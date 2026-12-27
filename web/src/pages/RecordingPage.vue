@@ -30,7 +30,11 @@ const tabItems = computed(() => tabs.value.map((value) => ({ value, label: { tra
 const { data: known } = useSpeakers(() => id)
 /** The Info tab counts the speakers of the transcript, if there is one. */
 const showsLive = computed(() => isLive.value || tab.value === 'live' || !transcript.value)
-const speakers = computed(() => (showsLive.value ? known.value?.live : known.value?.transcript) ?? {})
+/** Text and names arrive separately. Number 1 of a new transcript can be somebody else, so names wait for their own text. */
+const speakers = computed(() => {
+  if (showsLive.value) return known.value?.live ?? {}
+  return (known.value?.revision === transcript.value?.revision && known.value?.transcript) || {}
+})
 /** The speaker the reader wants to name. */
 const naming = shallowRef<string>()
 const waitingForText = computed(() => {

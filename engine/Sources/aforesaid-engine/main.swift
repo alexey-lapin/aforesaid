@@ -89,7 +89,7 @@ func transcribe(_ r: EngineRequest) async throws {
         remote = try await words("remote", timeline, folder, speech) { say(.init(progress: 0.45 + $0 * 0.45)) }
         if !remote.isEmpty {
             // Text without names is still useful, so a failure here does not fail the transcript.
-            do { who = try turns(timeline, folder, try await models.loadSpeakers()) { say(.init(progress: 0.9 + $0 * 0.1)) } } catch {
+            do { who = try turns(timeline, folder, try await models.loadSpeakers()) { say(.init(progress: 0.9 + $0 * 0.09)) } } catch {
                 warnings.append("The speakers could not be told apart: \(error.localizedDescription)")
             }
         }
@@ -99,6 +99,12 @@ func transcribe(_ r: EngineRequest) async throws {
         recording: recording, revision: revision, job: job, models: ModelFile.set, createdAt: Date(), duration: timeline.end,
         partial: incomplete, warnings: warnings, lines: LineBuilder.lines(mic: mic, remote: remote, turns: who))
     try JSON.encoder.encode(t).write(to: output, options: .atomic)
+    guard let file = r.voices, !who.isEmpty else { return }
+    // Without this only the suggestions for names are missing, so it is no reason to warn in the transcript.
+    do {
+        let voices = try await voices(who, LineBuilder.numbers(remote: remote, turns: who), timeline, folder, models)
+        try JSON.encoder.encode(Voices(revision: revision, model: ModelFile.voiceSet, voices: voices)).write(to: file, options: .atomic)
+    } catch { FileHandle.standardError.write(Data("No voices: \(type(of: error))\n".utf8)) }
 }
 
 guard let line = readLine(), let request = try? JSON.decoder.decode(EngineRequest.self, from: Data(line.utf8)) else {

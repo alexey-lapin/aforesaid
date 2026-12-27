@@ -79,3 +79,20 @@ test('changes, joins and forgets people', async ({ page, app }) => {
   await page.getByRole('menuitem', { name: 'Remove name' }).click()
   await expect(people.getByText('No name')).toBeVisible()
 })
+
+test('plays a few seconds of a voice', async ({ page, app }) => {
+  await page.getByRole('link', { name: 'People' }).click()
+  await expect(page.getByRole('button', { name: 'Hear No name' })).toBeDisabled()
+  await page.getByRole('button', { name: 'Hear Ann' }).click()
+  await expect(page.getByRole('button', { name: 'Stop' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Hear Ann' })).toBeVisible() // after one second
+  expect(app.asked).toContain('POST recordings/long/listen')
+})
+
+test('names of another transcript are not shown', async ({ page, app }) => {
+  // The names of transcript 2 arrive while transcript 1 is still on the page.
+  app.speakers = { revision: 2, live: {}, transcript: { s1: { person: 'ann', name: 'Ann', source: 'confirmed' } } }
+  await page.getByRole('link', { name: /Teams call/ }).click()
+  await expect(page.getByRole('article').getByRole('button', { name: 'Speaker 1', exact: true }).first()).toBeVisible()
+  await expect(page.getByRole('article').getByRole('button', { name: 'Ann' })).toHaveCount(0)
+})

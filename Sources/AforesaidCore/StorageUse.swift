@@ -29,7 +29,8 @@ extension Store {
         let parts = [
             (name: "GigaAM v4", purpose: "Speech to text", files: ModelFile.all.filter { $0.path.hasPrefix(ModelFile.speechFolder) }),
             (name: "Nemotron 3", purpose: "Who is speaking", files: ModelFile.all.filter { $0.path.hasPrefix(ModelFile.speakerFolder) }),
-            (name: "Nemotron 3 fast", purpose: "Who is speaking, live", files: ModelFile.liveSpeakers)
+            (name: "Nemotron 3 fast", purpose: "Who is speaking, live", files: ModelFile.liveSpeakers),
+            (name: "WeSpeaker", purpose: "Suggesting names by voice", files: ModelFile.voices)
         ]
         let found = parts.map { part in
             let files = part.files, there = files.filter { $0.isPresent(in: models) }

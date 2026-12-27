@@ -9,9 +9,9 @@ import Testing
         [.init(id: Int(from) + 1, track: "remote", speaker: speaker, start: from, end: to, language: "en", text: "Hello.")]
     }
     /// A finished recording in which one of the others speaks for ten seconds.
-    private func recording(_ d: Desk) async throws -> String {
+    private func recording(_ d: Desk, voices: [String: [Float]] = [:]) async throws -> String {
         let id = try d.record()
-        try d.engines.last!.succeed(lines: lines("s1", 0, 10))
+        try d.engines.last!.succeed(lines: lines("s1", 0, 10), voices: voices)
         try await d.wait("published") { d.state(id) == .done }
         return id
     }
@@ -74,12 +74,74 @@ import Testing
         try d.controller.merge(person: tom.id, into: thomas.id)
         #expect(try shown(d, first) == "Thomas" && d.store.peopleList().map(\.recordings.count) == [2])
         #expect(throws: (any Error).self) { try d.controller.merge(person: thomas.id, into: tom.id) }
-        // The old ID still leads to the same person, and forgetting takes both.
-        try d.controller.forget(person: tom.id)
+        // Whoever still sees Tom has not seen that this is Thomas now.
+        for stale in [{ try d.controller.forget(person: tom.id) }, { try d.controller.rename(person: tom.id, "Tim") }] {
+            #expect(throws: (any Error).self) { try stale() }
+        }
+        #expect(try shown(d, first) == "Thomas" && shown(d, second) == "Thomas")
+        try d.controller.forget(person: thomas.id)
         #expect(try d.store.peopleList().isEmpty && shown(d, first) == nil && shown(d, second) == nil)
         #expect(try d.store.namings(first).isEmpty && d.store.namings(second).isEmpty)
         #expect(try FileManager.default.contentsOfDirectory(atPath: d.store.root.path + "/people").isEmpty)
         for bad in ["../settings", "", tom.id] { #expect(throws: (any Error).self) { try d.controller.forget(person: bad) } }
+    }
+
+    @Test func aVoiceOnlyAsksAndIsForgottenWithThePerson() async throws {
+        let d = try Desk(), first = try await recording(d, voices: ["s1": [1, 0, 0]]),
+            second = try await recording(d, voices: ["s1": [0.9, 0.1, 0]])
+        func asked(_ id: String) throws -> SpeakerIdentity? { try d.store.speakers(id).transcript["s1"] }
+        #expect(try asked(second) == nil)
+        try d.controller.name(first, .init(revision: 1, speaker: "s1", name: "Tom"))
+        let tom = try #require(d.store.peopleList(samples: true).first)
+        #expect(tom.sample == .init(recording: first, start: 2, end: 8))
+        #expect(try asked(second) == .init(person: tom.id, name: "Tom", source: .suggested))
+        #expect(try d.store.names(second, 1).isEmpty && !copy(d, second).contains("Tom"))  // nothing says it as a fact
+
+        // A suggestion is not a reason for the next one, and "no" ends it.
+        let third = try await recording(d, voices: ["s1": [0.55, 0.83, 0]])
+        #expect(try asked(third)?.name == "Tom" && d.store.knownVoices()[tom.id]?.count == 1)
+        try d.controller.name(third, .init(revision: 1, speaker: "s1", not: tom.id))
+        #expect(try asked(third) == nil)
+        try d.controller.rename(person: tom.id, "")
+        #expect(try asked(second) == nil)  // nobody to ask for by name
+
+        try d.controller.forget(person: tom.id)
+        #expect(d.store.voices(first, 1)?.voices.isEmpty == true && d.store.voices(second, 1)?.voices.count == 1)
+    }
+
+    @Test func aCorrectionOutlivesThePersonItNamed() async throws {
+        let d = try Desk(live: true), id = try d.controller.start().id
+        d.engines.last!.say(.init(live: .init(track: "remote", from: 0, end: 10, state: .done, lines: lines("s1", 0, 10))))
+        try d.controller.name(id, .init(revision: nil, speaker: "s1", name: "Tom"))
+        d.controller.stop(id)
+        d.recorders.last!.finish()
+        d.engines.last!.end(0)
+        d.pass(2)
+        try #require(d.engines.last).succeed(lines: lines("s1", 0, 10))
+        try await d.wait("published") { d.state(id) == .done }
+        try d.controller.name(id, .init(revision: 1, speaker: "s1", name: "Ann"))
+        try d.controller.forget(person: d.store.peopleList().first { $0.name == "Ann" }!.id)
+        #expect(try shown(d, id) == nil)
+    }
+
+    @Test func aForgottenNameIsNotLeftInACopy() async throws {
+        let d = try Desk(), id = try await recording(d)
+        try d.controller.name(id, .init(revision: 1, speaker: "s1", name: "Tom"))
+        try await d.wait("copied") { copy(d, id).contains("**Tom**") }
+        try d.store.forget(d.store.peopleList()[0].id)  // and the app stops before it writes the copy again
+        #expect(try d.store.hasOldCopy(d.store.find(id)))
+        try d.restart()
+        try await d.wait("copied again") { copy(d, id).contains("**Speaker 1**") }
+        #expect(try !d.store.hasOldCopy(d.store.find(id)))
+    }
+
+    @Test func twoPeopleCannotGetOneName() async throws {
+        let d = try Desk(), first = try await recording(d), second = try await recording(d)
+        try d.controller.name(first, .init(revision: 1, speaker: "s1", name: "Tom"))
+        try d.controller.name(second, .init(revision: 1, speaker: "s1", name: "Ann"))
+        let tom = try d.store.peopleList().first { $0.name == "Tom" }!
+        #expect(throws: (any Error).self) { try d.controller.rename(person: tom.id, "ann") }
+        try d.controller.rename(person: tom.id, "TOM")
     }
 
     @Test func aDamagedFileIsNotWrittenOver() async throws {

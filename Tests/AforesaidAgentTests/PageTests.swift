@@ -198,18 +198,23 @@ extension PageAccessTests {
 
 /// Ends of a connection that reads nothing until it is told to.
 @Suite struct FileSenderTests {
-    @MainActor private func connect(_ url: URL, patience: Double) async throws -> (client: NWConnection, listener: NWListener) {
+    /// Not on the main queue, which other tests keep busy. Returns once the first bytes are there, so that sending has begun.
+    private func connect(_ url: URL, patience: Double) async throws -> (client: NWConnection, listener: NWListener) {
+        let queue = DispatchQueue(label: "test.connection")
         let parameters = NWParameters.tcp
         parameters.requiredLocalEndpoint = .hostPort(host: "127.0.0.1", port: .any)
         let listener = try NWListener(using: parameters)
         listener.newConnectionHandler = { @Sendable c in
-            c.start(queue: .main)
-            attempt(Log.server, "Test") { try FileSender(url, .all, type: "audio/mp4", to: c, patience: patience).start() }
+            c.start(queue: queue)
+            do { try FileSender(url, .all, type: "audio/mp4", to: c, patience: patience).start() } catch { c.cancel() }
         }
-        listener.start(queue: .main)
+        listener.start(queue: queue)
         while (listener.port?.rawValue ?? 0) == 0 { try await Task.sleep(for: .milliseconds(5)) }
         let client = NWConnection(host: "127.0.0.1", port: listener.port!, using: .tcp)
-        client.start(queue: .main)
+        client.start(queue: queue)
+        await withCheckedContinuation { done in
+            client.receive(minimumIncompleteLength: 1, maximumLength: 1) { @Sendable _, _, _, _ in done.resume() }
+        }
         return (client, listener)
     }
     /// Reads to the end and says how much came.
@@ -236,7 +241,7 @@ extension PageAccessTests {
         defer { try? FileManager.default.removeItem(at: url) }
         let (client, listener) = try await connect(url, patience: 5)
         defer { listener.cancel() }
-        #expect(await drain(client) > 60_000_000)
+        #expect(await drain(client) >= 60_000_000)
     }
     @Test func aReaderWhoStopsLosesItsPlace() async throws {
         let url = try large()
@@ -250,7 +255,6 @@ extension PageAccessTests {
         let url = try large()
         let (client, listener) = try await connect(url, patience: 5)
         defer { listener.cancel() }
-        try await Task.sleep(for: .milliseconds(300))
         try FileManager.default.removeItem(at: url)
         #expect(await drain(client) < 60_000_000)
     }

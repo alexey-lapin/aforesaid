@@ -9,7 +9,7 @@ struct Models {
 
     /// Checks every file and gets the missing or damaged ones. A file appears in its place only after it was checked.
     func download(_ progress: @escaping @Sendable (Double) -> Void) async throws {
-        let files = ModelFile.all + ModelFile.liveSpeakers
+        let files = ModelFile.all + ModelFile.liveSpeakers + ModelFile.voices
         let total = Double(files.reduce(0) { $0 + $1.bytes })
         var done = 0.0
         for file in files {

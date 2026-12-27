@@ -45,9 +45,9 @@ export class FakeApp {
   transcript: Transcript = { recording: 'long', revision: 1, duration: 3600, partial: false, warnings: [], lines: talk() }
   preferences: Preferences = { transcribe: true, live: true, notifications: true, keeping: { originals: 7, merged: 90 }, openAtLogin: false }
   live: LiveSegment[] = []
-  speakers: RecordingSpeakers = { live: {}, transcript: { s2: { person: 'ann', name: 'Ann', source: 'suggested' } } }
+  speakers: RecordingSpeakers = { revision: 1, live: {}, transcript: { s2: { person: 'ann', name: 'Ann', source: 'suggested' } } }
   people: Person[] = [
-    { id: 'ann', name: 'Ann', recordings: [{ id: 'none', title: 'FaceTime call', startedAt: '2026-03-01T15:00:00Z' }] },
+    { id: 'ann', name: 'Ann', recordings: [{ id: 'none', title: 'FaceTime call', startedAt: '2026-03-01T15:00:00Z' }], sample: { recording: 'long', start: 4, end: 5 } },
     { id: 'x', recordings: [{ id: 'long', title: 'Teams call', startedAt: '2026-03-02T09:00:00Z' }] }
   ]
   /** The last words still take a moment after the recording. */

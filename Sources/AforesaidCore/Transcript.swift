@@ -129,17 +129,21 @@ public enum LineBuilder: Sendable {
     }
 
     public static func lines(mic: [TimedWord], remote: [TimedWord], turns: [SpeakerTurn]) -> [Transcript.Line] {
-        var numbers: [Int: Int] = [:]
+        let remoteWords = label(remote, turns), numbers = numbers(remoteWords)
         var all = group(mic.map { Labelled(word: $0, speaker: 0, overlap: false) }, track: "mic") { _ in "you" }
-        all += group(label(remote, turns), track: "remote") { speaker in
-            guard let speaker else { return nil }
-            if numbers[speaker] == nil { numbers[speaker] = numbers.count + 1 }
-            return "s\(numbers[speaker]!)"
-        }
+        all += group(remoteWords, track: "remote") { speaker in speaker.flatMap { numbers[$0] } }
         all.sort { ($0.start, $0.track) < ($1.start, $1.track) }
         markEcho(&all, remote: remote)
         for i in all.indices { all[i].id = i + 1 }
         return all
+    }
+
+    /// What the speakers of a transcript are called, in the order in which they first speak.
+    public static func numbers(remote: [TimedWord], turns: [SpeakerTurn]) -> [Int: String] { numbers(label(remote, turns)) }
+    private static func numbers(_ words: [Labelled]) -> [Int: String] {
+        words.reduce(into: [:]) { all, w in
+            if let speaker = w.speaker, !w.word.text.isEmpty, all[speaker] == nil { all[speaker] = "s\(all.count + 1)" }
+        }
     }
 
     /// The lines of one live segment. `turns` are the speakers around it, whose numbers stay the same during the recording.
