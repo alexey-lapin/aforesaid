@@ -10,11 +10,15 @@ struct WebFiles {
     ]
 
     init(_ folder: URL?) {
-        guard let folder, let all = FileManager.default.enumerator(at: folder.resolvingSymlinksInPath(), includingPropertiesForKeys: nil)
+        guard let folder = folder?.resolvingSymlinksInPath(),
+            let all = FileManager.default.enumerator(at: folder, includingPropertiesForKeys: [.isRegularFileKey])
         else { return }
-        let start = folder.resolvingSymlinksInPath().path.count
         for case let url as URL in all where Self.types[url.pathExtension] != nil {
-            files[String(url.resolvingSymlinksInPath().path.dropFirst(start))] = url
+            // Links are left out, as they could point anywhere.
+            let path = url.resolvingSymlinksInPath().path
+            guard (try? url.resourceValues(forKeys: [.isRegularFileKey]))?.isRegularFile == true, path.hasPrefix(folder.path + "/")
+            else { continue }
+            files[String(path.dropFirst(folder.path.count))] = url
         }
     }
 

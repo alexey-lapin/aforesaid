@@ -131,6 +131,11 @@ import Testing
         let id = try d.record()
         d.pass(3)
         #expect(d.engines.isEmpty && d.state(id) == .queued)
+        // Work of others, such as a sound file being made. A download must leave it alone.
+        let other = d.store.work.appendingPathComponent("other")
+        try FileManager.default.createDirectory(at: d.store.work, withIntermediateDirectories: true)
+        try Data("x".utf8).write(to: other)
+        defer { #expect(FileManager.default.fileExists(atPath: other.path)) }
         try d.controller.jobs.download()
         #expect(d.engines[0].request.work == .download)
         #expect(d.controller.status.work.models == .downloading)

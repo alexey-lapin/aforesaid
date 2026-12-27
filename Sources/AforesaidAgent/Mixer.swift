@@ -1,12 +1,19 @@
 import AVFoundation
 import AforesaidCore
 
+private func timeline(_ folder: URL) throws -> Timeline {
+    Timeline(log: try Data(contentsOf: folder.appendingPathComponent("timing.jsonl"))) { name in
+        (try? AVAudioFile(forReading: folder.appendingPathComponent(name))).map { (Int($0.length), $0.fileFormat.sampleRate) }
+    }
+}
+
+/// What cannot be heard although it was recorded.
+func soundProblems(_ folder: URL) -> [String] { (try? timeline(folder).problems) ?? ["timing.jsonl cannot be read."] }
+
 /// Makes one file with everybody's voice that every browser can play. Its time is the recording's time, holes included, so a
 /// line of the transcript is found at its own second. The original tracks are only read.
 func mix(_ folder: URL, to output: URL) throws {
-    let timeline = Timeline(log: try Data(contentsOf: folder.appendingPathComponent("timing.jsonl"))) { name in
-        (try? AVAudioFile(forReading: folder.appendingPathComponent(name))).map { (Int($0.length), $0.fileFormat.sampleRate) }
-    }
+    let timeline = try timeline(folder)
     guard !timeline.spans.isEmpty else { throw StorageError("There is no audio to play.") }
     let format = AVAudioFormat(standardFormatWithSampleRate: TrackReader.rate, channels: 1)!
     let file = try AVAudioFile(
@@ -100,7 +107,8 @@ private final class TrackReader {
             if let error = error ?? s.failure { throw error }
             for i in 0..<Int(part.frameLength) { out[got + i] += part.floatChannelData![0][i] }
             got += Int(part.frameLength)
-            // Rounding can leave the last sample or two of a stretch empty.
+            // Rounding can leave the last sample or two of a stretch empty. More than that is a damaged file.
+            if status == .endOfStream, s.left > 0 { throw StorageError("A sound file ends too early.") }
             if status == .endOfStream || part.frameLength == 0 { return }
         }
     }

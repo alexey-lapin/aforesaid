@@ -40,8 +40,11 @@ actor FileSender {
     private let handle: FileHandle
     private let head: Data
     private var left: Int
+    private var sent = 0
+    private let patience: Double
 
-    init(_ url: URL, _ range: ByteRange, type: String, to connection: NWConnection) throws {
+    init(_ url: URL, _ range: ByteRange, type: String, to connection: NWConnection, patience: Double = 300) throws {
+        self.patience = patience
         self.connection = connection
         handle = try FileHandle(forReadingFrom: url)
         let size = Int(try handle.seekToEnd())
@@ -65,6 +68,11 @@ actor FileSender {
     nonisolated func start() { queue.async { self.assumeIsolated { $0.send($0.head) } } }
 
     private func send(_ data: Data) {
+        sent += 1
+        // A player that stopped reading gives up its place. It asks for the rest when it goes on.
+        queue.asyncAfter(deadline: .now() + patience) { [weak self, sent] in
+            self?.assumeIsolated { if $0.sent == sent { $0.connection.cancel() } }
+        }
         connection.send(
             content: data,
             completion: .contentProcessed { @Sendable [self] error in
@@ -73,7 +81,9 @@ actor FileSender {
     }
 
     private func next(failed: Bool) {
-        guard !failed, left > 0,
+        // A deleted recording is not sent to its end.
+        var file = stat()
+        guard !failed, left > 0, fstat(handle.fileDescriptor, &file) == 0, file.st_nlink > 0,
             let data = attempt(Log.server, "Reading a file", { try handle.read(upToCount: min(left, 1 << 18)) }) ?? nil, !data.isEmpty
         else { return connection.cancel() }
         left -= data.count

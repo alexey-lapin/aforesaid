@@ -80,7 +80,8 @@ final class Controller {
                     custom: custom.contains($0.id))
             },
             recording: recording, mic: sound(s?.micPeak, s?.micReceiving), remote: sound(s?.remotePeak, s?.remoteReceiving),
-            micDevice: s?.micDevice, work: jobs.status, problems: problems + (s?.warnings ?? []))
+            micDevice: s?.micDevice, work: jobs.status, problems: problems + (s?.warnings ?? []),
+            changes: store.changes)
     }
 
     private var clock: Double { mac.clock() }
@@ -223,7 +224,8 @@ final class Controller {
                 } else {
                     try store.save(m)
                     jobs.queued(m)
-                    playback.file(m.id) { _ in }  // so that it is ready when someone wants to listen
+                    // So that it is ready when someone wants to listen. Not while the next call is being recorded.
+                    if recording == nil { playback.file(m.id) { _ in } }
                     notify(
                         last.failure == nil ? "Recording saved" : "Recording saved, but not complete",
                         "\(m.title), \(Int((m.seconds ?? 0) / 60)) min." + (m.heardMic ? "" : " You were not heard.")

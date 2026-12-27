@@ -11,7 +11,11 @@ export function usePlayer(audio: Readonly<Ref<HTMLAudioElement | null>>, url: Re
   const problem = shallowRef<string>()
 
   watch([audio, url], ([element, address]) => {
-    if (!element || !address) return
+    if (!element) return
+    if (!address) {
+      if (element.src) element.pause()
+      return element.removeAttribute('src')
+    }
     element.src = address
     element.defaultPlaybackRate = element.playbackRate = rate.value
     // Somebody chose a sentence before the sound was ready.

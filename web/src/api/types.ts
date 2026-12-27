@@ -41,4 +41,6 @@ export interface Status {
   recording?: Recording
   work: { models: 'missing' | 'downloading' | 'ready'; recording?: string; progress?: number; queued: string[]; problem?: string }
   problems: string[]
+  /** Another number means that some recording was changed, added or deleted. */
+  changes: number
 }

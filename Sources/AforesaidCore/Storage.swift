@@ -94,6 +94,12 @@ public enum JSON {
 
 /// Everything on disk. Files are the source of truth, and only the agent writes.
 public struct Store: Sendable {
+    private final class Counter: Sendable { let value = Atomic(0) }
+    private let counter = Counter()
+    /// Grows with every change to a recording, so that a page knows when to fetch the list again.
+    public var changes: Int { counter.value.load(ordering: .relaxed) }
+    private func changed() { counter.value.add(1, ordering: .relaxed) }
+
     public let root: URL
     public var recordings: URL { root.appendingPathComponent("recordings", isDirectory: true) }
     public var settingsFile: URL { root.appendingPathComponent("settings.json") }
@@ -146,6 +152,7 @@ public struct Store: Sendable {
 
     public func save(_ recording: Recording) throws {
         try write(recording, to: folder(recording.id).appendingPathComponent("recording.json"))
+        changed()
     }
 
     /// Creates the folder and `recording.json` before any audio exists, so a crash never leaves audio nothing can find.
@@ -236,6 +243,7 @@ public struct Store: Sendable {
         guard rename(folder(id).path, gone.path) == 0 else {
             throw StorageError("\(id) could not be deleted: \(String(cString: strerror(errno)))")
         }
+        changed()
         try FileManager.default.removeItem(at: gone)
     }
 

@@ -68,10 +68,13 @@ public struct AgentStatus: Codable, Sendable {
     public var micDevice: String?
     public var work: Work
     public var problems: [String]
+    /// Another number means that some recording was changed, added or deleted.
+    public var changes: Int
 
     public init(
         state: State, automatic: Bool, suspendedUntil: Date?, apps: [App], recording: Recording?, mic: Sound?, remote: Sound?,
-        micDevice: String?, work: Work, problems: [String]
+        micDevice: String?, work: Work, problems: [String],
+        changes: Int
     ) {
         self.state = state
         self.automatic = automatic
@@ -83,6 +86,7 @@ public struct AgentStatus: Codable, Sendable {
         self.micDevice = micDevice
         self.work = work
         self.problems = problems
+        self.changes = changes
     }
 
     public var calls: [App] { apps.filter(\.inCall) }
@@ -221,6 +225,15 @@ public enum ByteRange: Equatable, Sendable {
 public struct PageLink: Codable, Sendable {
     public var url: String
     public init(url: String) { self.url = url }
+}
+/// Where a player finds the sound of a recording, and what is missing in it.
+public struct SoundLink: Codable, Sendable {
+    public var url: String
+    public var problems: [String]
+    public init(url: String, problems: [String]) {
+        self.url = url
+        self.problems = problems
+    }
 }
 public struct PageCode: Codable, Sendable { public var code: String }
 public struct PageKey: Codable, Sendable {

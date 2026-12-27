@@ -4,24 +4,26 @@ import Network
 
 extension Server {
     /// The page itself, which holds no recordings, and the two things it cannot do with a key.
-    func answerPage(_ r: HTTPRequest, _ c: NWConnection) {
+    func answerPage(_ r: HTTPRequest, _ c: NWConnection, _ request: Request) {
         do {
             let path = String(r.path.prefix { $0 != "?" })
             switch r.method {
             case "POST" where path == "/page/key":
                 let code = try JSON.decoder.decode(PageCode.self, from: r.body).code
-                send(c, 200, PageKey(key: try access.key(for: code, at: ProcessInfo.processInfo.systemUptime)))
+                send(c, 200, PageKey(key: try access.key(for: code, at: PageAccess.now)))
             case "GET" where path.hasPrefix("/audio/"):
-                guard let id = access.recording(of: String(path.dropFirst(7))) else {
+                guard let id = access.recording(of: String(path.dropFirst(7)), at: PageAccess.now) else {
                     return send(c, 404, APIError("There is no such sound."))
                 }
                 controller.playback.file(id) { [self] result in
                     do {
-                        let url = try result.get(), size = try url.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0
-                        send(c, Answer(code: 200, type: "audio/mp4", content: .file(url, ByteRange(r.headers["range"], size: size))))
+                        let url = try result.get().url, size = try url.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0
+                        send(
+                            c, Answer(code: 200, type: "audio/mp4", content: .file(url, ByteRange(r.headers["range"], size: size))), request
+                        )
                     } catch { send(c, 409, APIError(error.localizedDescription)) }
                 }
-            case "GET": send(c, try files.answer(path))
+            case "GET": send(c, try files.answer(path), request)
             default: send(c, 404, APIError("There is no \(r.method) \(path)"))
             }
         } catch { send(c, 409, APIError(error.localizedDescription)) }
@@ -29,12 +31,13 @@ extension Server {
 
     /// The address of the page, good for one use.
     func pageLink() throws -> URL {
-        let code = try access.newCode(at: ProcessInfo.processInfo.systemUptime)
+        guard port != 0 else { throw APIError("Aforesaid is still starting. Try again in a moment.") }
+        let code = try access.newCode(at: PageAccess.now)
         return URL(string: "http://127.0.0.1:\(port)/#code=\(code)")!
     }
 
     /// Needs a key.
-    func answer(_ r: HTTPRequest, _ c: NWConnection) {
+    func answer(_ r: HTTPRequest, _ c: NWConnection, key: String) {
         let parts = r.path.split(separator: "/").map { $0.removingPercentEncoding ?? "" }
         let finished: @MainActor (Result<Recording, any Error>) -> Void = { result in
             switch result {
@@ -69,19 +72,24 @@ extension Server {
             case ("DELETE", _) where parts.count == 3 && parts[0] == "v1" && parts[1] == "recordings":
                 controller.delete(parts[2]) { result in
                     switch result {
-                    case .success: self.send(c, 200, [String: String]())
+                    case .success:
+                        self.access.forget(parts[2])
+                        self.send(c, 200, [String: String]())
                     case .failure(let e): self.send(c, 409, APIError(e.localizedDescription))
                     }
                 }
-            case ("GET", _) where parts.count == 4 && parts[0] == "v1" && parts[1] == "recordings" && parts[3] == "transcript":
+            case ("GET", _) where parts.count == 5 && parts[0] == "v1" && parts[1] == "recordings" && parts[3] == "transcripts":
                 let store = controller.store, id = try store.find(parts[2]).id
-                guard let revision = store.transcripts(id).last else { throw APIError("\(id) has no transcript.") }
+                guard let revision = Int(parts[4]), store.transcripts(id).contains(revision) else {
+                    throw APIError("\(id) has no transcript \(parts[4]).")
+                }
                 send(c, 200, try store.transcript(id, revision))
             case ("POST", _) where parts.count == 4 && parts[0] == "v1" && parts[1] == "recordings" && parts[3] == "listen":
-                controller.playback.file(parts[2]) { [self] result in
+                let id = try controller.store.find(parts[2]).id
+                controller.playback.file(id) { [self] result in
                     do {
-                        _ = try result.get()
-                        send(c, 200, PageLink(url: "/audio/" + (try access.link(to: parts[2]))))
+                        let sound = try result.get()
+                        send(c, 200, SoundLink(url: "/audio/" + (try access.link(to: id, for: key)), problems: sound.problems))
                     } catch { send(c, 409, APIError(error.localizedDescription)) }
                 }
             case ("POST", ["v1", "page"]):

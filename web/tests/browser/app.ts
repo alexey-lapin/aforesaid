@@ -41,7 +41,7 @@ export class FakeApp {
     { id: 'long', title: 'Teams call', app: 'teams', startedAt: '2026-03-02T09:00:00Z', endedAt: '2026-03-02T10:00:00Z', timeZone: 'Europe/Berlin', state: 'recorded', warnings: [], transcript: { state: 'done', revision: 1 } },
     { id: 'none', title: 'FaceTime call', app: 'facetime', startedAt: '2026-03-01T15:00:00Z', endedAt: '2026-03-01T15:05:00Z', timeZone: 'Europe/Berlin', state: 'recorded', warnings: [], transcript: { state: 'failed', problem: 'The speech models are missing.' } }
   ]
-  status: Status = { state: 'waiting', automatic: true, apps: [{ id: 'teams', name: 'Teams', automatic: true, inCall: false }], work: { models: 'ready', queued: [] }, problems: [] }
+  status: Status = { state: 'waiting', automatic: true, apps: [{ id: 'teams', name: 'Teams', automatic: true, inCall: false }], work: { models: 'ready', queued: [] }, problems: [], changes: 1 }
   transcript: Transcript = { recording: 'long', revision: 1, duration: 3600, partial: false, warnings: [], lines: talk() }
   asked: string[] = []
   /** Requests to anywhere but the app. There must never be any. */
@@ -84,9 +84,9 @@ export class FakeApp {
         return json(200, this.status)
       case 'GET status': return json(200, this.status)
       case 'GET recordings': return json(200, this.recordings)
-      case 'GET recordings/long/transcript': return json(200, this.transcript)
+      case 'GET recordings/long/transcripts/1': return json(200, this.transcript)
       case 'POST recordings/long/listen':
-      case 'POST recordings/none/listen': return this.soundReady.then(() => json(200, { url: '/audio/x' }))
+      case 'POST recordings/none/listen': return this.soundReady.then(() => json(200, { url: '/audio/x', problems: [] }))
       case 'POST start':
         this.status = { ...this.status, state: 'recording', recording: { ...this.recordings[0]!, id: 'now', title: 'Recording', state: 'recording', startedAt: new Date().toISOString(), endedAt: undefined, transcript: undefined } }
         return json(200, this.status)

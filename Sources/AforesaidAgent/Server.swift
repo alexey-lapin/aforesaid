@@ -12,7 +12,13 @@ final class Server {
     private let listener: NWListener
     private(set) var port: UInt16 = 0
     private var open = 0
-    @MainActor private final class Request { var isComplete = false }
+    /// Players may take all places but these, so that a recording can always be stopped.
+    private var streams = 0
+    private static let places = 32, forStreams = 24
+    @MainActor final class Request {
+        var isComplete = false
+        var isStream = false
+    }
 
     init(controller: Controller, files: WebFiles) throws {
         self.controller = controller
@@ -44,23 +50,27 @@ final class Server {
     }
 
     private func accept(_ c: NWConnection) {
-        guard open < 32 else { return c.cancel() }
+        guard open < Self.places else { return c.cancel() }
         open += 1
+        let request = Request()
         c.stateUpdateHandler = { @Sendable [weak self] state in
             switch state {
             case .cancelled, .failed:
                 c.stateUpdateHandler = nil
                 c.cancel()
-                MainActor.assumeIsolated { self?.open -= 1 }
+                MainActor.assumeIsolated {
+                    self?.open -= 1
+                    if request.isStream { self?.streams -= 1 }
+                }
             default: break
             }
         }
         c.start(queue: .main)
         // A client that never finishes its request is dropped. Answers may take longer: a check waits for the user.
-        let request = Request()
         DispatchQueue.main.asyncAfter(deadline: .now() + 10) { if !request.isComplete { c.cancel() } }
         // An answer nobody fetches must not take up a place forever. The longest one waits for the user to allow the microphone.
-        DispatchQueue.main.asyncAfter(deadline: .now() + 300) { [weak c] in c?.cancel() }
+        // A file being sent has its own limit, because someone may listen for hours.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 300) { [weak c] in if !request.isStream { c?.cancel() } }
         receive(c, Data(), request)
     }
 
@@ -84,9 +94,10 @@ final class Server {
             request.isComplete = true
             guard r.isLocal(port: port) else { return send(c, 403, APIError("Not allowed")) }
             if r.path.hasPrefix("/v1/") {
-                access.allows(r) ? answer(r, c) : send(c, 403, APIError("Not allowed"))
+                guard let key = access.key(of: r, at: PageAccess.now) else { return send(c, 403, APIError("Not allowed")) }
+                answer(r, c, key: key)
             } else {
-                answerPage(r, c)
+                answerPage(r, c, request)
             }
         }
     }
@@ -98,7 +109,8 @@ final class Server {
         send(c, answer, then: then)
     }
 
-    func send(_ c: NWConnection, _ answer: Answer, then: @escaping @MainActor @Sendable () -> Void = {}) {
+    /// A file needs its `request`, which then no longer ends after five minutes.
+    func send(_ c: NWConnection, _ answer: Answer, _ request: Request? = nil, then: @escaping @MainActor @Sendable () -> Void = {}) {
         switch answer.content {
         case .data(let body):
             c.send(
@@ -108,9 +120,12 @@ final class Server {
                     MainActor.assumeIsolated { then() }
                 })
         case .file(let url, let range):
+            guard let request, streams < Self.forStreams else { return send(c, 503, APIError("Too many players are open.")) }
             guard let sender = attempt(Log.server, "Opening a file", { try FileSender(url, range, type: answer.type, to: c) }) else {
                 return send(c, 404, APIError("The file cannot be read."))
             }
+            request.isStream = true
+            streams += 1
             sender.start()
         }
     }

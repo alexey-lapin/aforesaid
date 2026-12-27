@@ -46,6 +46,10 @@ describe('time', () => {
   it('uses the time zone of the call', () => {
     expect(timeOfDay('2026-01-01T23:30:00Z', 'Europe/Berlin', 65)).toBe('00:31:05')
   })
+  it('survives a time zone that does not exist', () => {
+    expect(timeOfDay('2026-01-01T23:30:00Z', 'Mars/Base')).toBe('23:30:00 UTC')
+    expect(day('2020-01-01T23:30:00Z', 'Mars/Base')).toContain('2020')
+  })
   it('names the day', () => {
     const now = new Date(2026, 5, 15, 12).getTime()
     const zone = Intl.DateTimeFormat().resolvedOptions().timeZone

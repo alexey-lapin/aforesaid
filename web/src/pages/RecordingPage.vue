@@ -21,7 +21,9 @@ const { data: transcript, error: transcriptError, isLoading } = useTranscript(()
 const all = computed(() => turns(transcript.value?.lines ?? []))
 
 const { data: sound, error: soundError } = useSound(() => id, finished)
-const player = usePlayer(useTemplateRef<HTMLAudioElement>('audio'), sound)
+// Nothing is left to listen to once the recording is deleted, also when that happened elsewhere.
+const soundUrl = computed(() => (finished.value ? sound.value?.url : undefined))
+const player = usePlayer(useTemplateRef<HTMLAudioElement>('audio'), soundUrl)
 
 const { mutate: transcribe } = useTranscribe()
 const { mutateAsync: remove } = useDelete()
@@ -40,7 +42,8 @@ const when = computed(() => {
 })
 const working = computed(() => status.value?.work.recording === id)
 const waiting = computed(() => status.value?.work.queued.includes(id) ?? false)
-const warnings = computed(() => [...(recording.value?.warnings ?? []), ...(transcript.value?.warnings ?? [])])
+const warnings = computed(() =>
+  [...(recording.value?.warnings ?? []), ...(transcript.value?.warnings ?? []), ...(sound.value?.problems ?? [])].filter((w, i, all) => all.indexOf(w) === i))
 </script>
 
 <template>

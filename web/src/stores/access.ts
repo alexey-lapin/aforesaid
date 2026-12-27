@@ -4,16 +4,24 @@ import { ApiError, request } from '../api/client'
 
 const KEPT = 'aforesaid-key'
 
+/** Some browser settings forbid storage. The page then works until it is reloaded. */
+function stored(action: (storage: Storage) => string | null | void): string | null {
+  try {
+    return action(sessionStorage) ?? null
+  } catch {
+    return null
+  }
+}
+
 /** The key of this browser tab. It is kept while the tab is open and is worth nothing once the app has ended. */
 export const useAccessStore = defineStore('access', () => {
-  const key = shallowRef(sessionStorage.getItem(KEPT))
+  const key = shallowRef(stored((s) => s.getItem(KEPT)))
   const problem = shallowRef<string>()
   const allowed = computed(() => key.value !== null)
 
   function set(value: string | null) {
     key.value = value
-    if (value === null) sessionStorage.removeItem(KEPT)
-    else sessionStorage.setItem(KEPT, value)
+    stored((s) => (value === null ? s.removeItem(KEPT) : s.setItem(KEPT, value)))
   }
 
   /** Exchanges the code from the address for a key, and takes the code out of the address and the history. */
@@ -29,9 +37,9 @@ export const useAccessStore = defineStore('access', () => {
     }
   }
 
-  async function ask<T>(method: string, path: string, body?: unknown): Promise<T> {
+  async function ask<T>(method: string, path: string, body?: unknown, signal?: AbortSignal): Promise<T> {
     try {
-      return await request<T>(method, `/v1/${path}`, body, key.value ?? undefined)
+      return await request<T>(method, `/v1/${path}`, body, key.value ?? undefined, signal)
     } catch (error) {
       if (error instanceof ApiError && error.status === 403) set(null)
       throw error

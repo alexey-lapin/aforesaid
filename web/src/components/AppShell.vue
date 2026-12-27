@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { useQueryCache } from '@pinia/colada'
 import { useDocumentVisibility, useIntervalFn } from '@vueuse/core'
-import { computed, watch } from 'vue'
+import { watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { keys, useStatus } from '../queries/recordings'
 import AutomaticSwitch from './AutomaticSwitch.vue'
@@ -20,12 +20,8 @@ watch(visible, (now) => {
   if (now === 'visible') void refetch()
 })
 
-/** Whatever changes the list also changes this, so the list is only fetched when there is something new. */
-const changes = computed(() => {
-  const s = status.value
-  return s && [s.state, s.recording?.id, s.work.recording, ...s.work.queued].join()
-})
-watch(changes, () => cache.invalidateQueries({ key: keys.recordings }))
+/** The list is only fetched when there is something new, also from the command line or another tab. */
+watch(() => status.value?.changes, () => cache.invalidateQueries({ key: keys.recordings }))
 </script>
 
 <template>

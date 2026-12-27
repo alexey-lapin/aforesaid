@@ -1,12 +1,13 @@
 import AVFoundation
 import AforesaidCore
 import Foundation
+import Network
 import Testing
 
 @testable import AforesaidAgent
 
 @Suite struct PageAccessTests {
-    private func request(_ key: String) -> HTTPRequest {
+    fileprivate func request(_ key: String) -> HTTPRequest {
         guard case .request(let r) = HTTPRequest.parse(Data("GET /v1/status HTTP/1.1\r\nAuthorization: Bearer \(key)\r\n\r\n".utf8)) else {
             preconditionFailure()
         }
@@ -16,13 +17,29 @@ import Testing
     @Test func aCodeWorksOnceAndNotForLong() throws {
         var access = try PageAccess()
         let code = try access.newCode(at: 100)
-        #expect(!access.allows(request(code)))
+        #expect(access.key(of: request(code), at: 100) == nil)
         let key = try access.key(for: code, at: 159)
-        #expect(access.allows(request(key)) && access.allows(request(access.secret)) && !access.allows(request("x")))
+        #expect(access.key(of: request(key), at: 159) == key && access.key(of: request("x"), at: 159) == nil)
+        #expect(access.key(of: request(access.secret), at: 159) == access.secret)
         #expect(throws: APIError.self) { try access.key(for: code, at: 159) }
         let late = try access.newCode(at: 200)
         #expect(throws: APIError.self) { try access.key(for: late, at: 261) }
         #expect(throws: APIError.self) { try access.key(for: "", at: 200) }
+    }
+}
+
+extension PageAccessTests {
+    @Test func anUnusedKeyEndsAndItsLinksWithIt() throws {
+        var access = try PageAccess()
+        let key = try access.key(for: access.newCode(at: 0), at: 0)
+        let link = try access.link(to: "a", for: key), other = try access.link(to: "a", for: access.secret), day = 24 * 3600.0
+        #expect(access.recording(of: link, at: PageAccess.keyLife - 1) == "a")  // listening keeps it alive
+        #expect(access.key(of: request(key), at: PageAccess.keyLife + 1) == key)
+        #expect(access.recording(of: link, at: 2 * day) == nil)
+        #expect(access.key(of: request(key), at: 2 * day) == nil)
+        #expect(access.recording(of: other, at: 2 * day) == "a")
+        access.forget("a")
+        #expect(access.recording(of: other, at: 2 * day) == nil)
     }
 }
 
@@ -88,6 +105,19 @@ import Testing
         }
     }
 
+    @Test func linksInThePageFolderLeadNowhere() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("aforesaid-web-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: root) }
+        for name in ["web", "far"] {
+            try FileManager.default.createDirectory(at: root.appendingPathComponent(name), withIntermediateDirectories: true)
+        }
+        try Data("{}".utf8).write(to: root.appendingPathComponent("far/a.json"))
+        try FileManager.default.createSymbolicLink(
+            at: root.appendingPathComponent("web/b.json"), withDestinationURL: root.appendingPathComponent("far/a.json"))
+        let files = WebFiles(root.appendingPathComponent("web"))
+        for path in ["/a.json", "/b.json"] { #expect(try files.answer(path).code == 404) }
+    }
+
     @Test func aBuildWithoutThePageSaysSo() async throws {
         let s = try await site(page: false)
         defer { s.server.stop() }
@@ -98,6 +128,8 @@ import Testing
         let s = try await site()
         defer { s.server.stop() }
         let id = try s.desk.record(), secret = s.server.access.secret
+        #expect(try await s.ask("POST", "/v1/recordings/latest/listen", key: secret).0.statusCode == 200)
+        #expect(try await s.ask("GET", "/v1/recordings/\(id)/transcripts/1", key: secret).0.statusCode == 409)
         #expect(try await s.ask("POST", "/v1/recordings/\(id)/listen").0.statusCode == 403)
         #expect(try await s.ask("GET", "/audio/\(id)").0.statusCode == 404)
         let (_, data) = try await s.ask("POST", "/v1/recordings/\(id)/listen", key: secret)
@@ -107,9 +139,70 @@ import Testing
         #expect(part.statusCode == 206 && bytes == Data("ou".utf8))
         #expect(part.value(forHTTPHeaderField: "Content-Range") == "bytes 1-2/5")
         #expect(try await s.ask("GET", url, ["Range": "bytes=9-"]).0.statusCode == 416)
-        s.desk.controller.delete(id) { _ in }
-        try await s.desk.wait("the recording is gone") { (try? s.desk.store.find(id)) == nil }
-        #expect(try await s.ask("GET", url).0.statusCode == 409)
+        let before = s.desk.controller.status.changes
+        #expect(try await s.ask("DELETE", "/v1/recordings/\(id)", key: secret).0.statusCode == 200)
+        #expect(s.desk.controller.status.changes > before)
+        #expect(try await s.ask("GET", url).0.statusCode == 404)
+    }
+}
+
+/// Ends of a connection that reads nothing until it is told to.
+@Suite struct FileSenderTests {
+    @MainActor private func connect(_ url: URL, patience: Double) async throws -> (client: NWConnection, listener: NWListener) {
+        let parameters = NWParameters.tcp
+        parameters.requiredLocalEndpoint = .hostPort(host: "127.0.0.1", port: .any)
+        let listener = try NWListener(using: parameters)
+        listener.newConnectionHandler = { @Sendable c in
+            c.start(queue: .main)
+            attempt(Log.server, "Test") { try FileSender(url, .all, type: "audio/mp4", to: c, patience: patience).start() }
+        }
+        listener.start(queue: .main)
+        while (listener.port?.rawValue ?? 0) == 0 { try await Task.sleep(for: .milliseconds(5)) }
+        let client = NWConnection(host: "127.0.0.1", port: listener.port!, using: .tcp)
+        client.start(queue: .main)
+        return (client, listener)
+    }
+    /// Reads to the end and says how much came.
+    private func drain(_ c: NWConnection) async -> Int {
+        var total = 0
+        while true {
+            let (count, over): (Int, Bool) = await withCheckedContinuation { done in
+                c.receive(minimumIncompleteLength: 1, maximumLength: 1 << 20) { @Sendable data, _, ended, error in
+                    done.resume(returning: (data?.count ?? 0, ended || error != nil))
+                }
+            }
+            total += count
+            if over { return total }
+        }
+    }
+    private func large() throws -> URL {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("aforesaid-large-\(UUID().uuidString)")
+        try Data(count: 60_000_000).write(to: url)
+        return url
+    }
+
+    @Test func aFileArrivesWhole() async throws {
+        let url = try large()
+        defer { try? FileManager.default.removeItem(at: url) }
+        let (client, listener) = try await connect(url, patience: 5)
+        defer { listener.cancel() }
+        #expect(await drain(client) > 60_000_000)
+    }
+    @Test func aReaderWhoStopsLosesItsPlace() async throws {
+        let url = try large()
+        defer { try? FileManager.default.removeItem(at: url) }
+        let (client, listener) = try await connect(url, patience: 0.3)
+        defer { listener.cancel() }
+        try await Task.sleep(for: .seconds(1))
+        #expect(await drain(client) < 60_000_000)
+    }
+    @Test func aDeletedRecordingIsNotSentToItsEnd() async throws {
+        let url = try large()
+        let (client, listener) = try await connect(url, patience: 5)
+        defer { listener.cancel() }
+        try await Task.sleep(for: .milliseconds(300))
+        try FileManager.default.removeItem(at: url)
+        #expect(await drain(client) < 60_000_000)
     }
 }
 
@@ -144,6 +237,7 @@ import Testing
         try Data(log.joined(separator: "\n").utf8).write(to: folder.appendingPathComponent("timing.jsonl"))
         let output = folder.appendingPathComponent("out.m4a")
         try mix(folder, to: output)
+        #expect(soundProblems(folder).isEmpty)
 
         let file = try AVAudioFile(forReading: output)
         #expect(abs(Double(file.length) / file.processingFormat.sampleRate - 7) < 0.05)
@@ -156,5 +250,7 @@ import Testing
             #expect(loud(from - 0.9, from - 0.05) < 0.02)
             #expect(loud(to + 0.05, to + 0.9) < 0.02)
         }
+        try FileManager.default.removeItem(at: folder.appendingPathComponent("remote-1.caf"))
+        #expect(soundProblems(folder) == ["remote-1.caf cannot be read."])
     }
 }

@@ -11,9 +11,11 @@ transcript, delete. **Not yet:** live text, search, people, settings, status, ex
 1. The menu or the command asks the app for a code. It is in the address after `#`, which browsers never send, works once and for a minute.
 2. The page exchanges it at `/page/key` for a key of its own and takes it out of the address before the router starts, which would remember it.
 3. Every request to `/v1/` carries the key in a header. Not in a cookie: cookies also go to other servers on this Mac.
-4. The key lives in `sessionStorage`, so it survives a reload. It is worthless once the tab is closed or the app has ended.
+4. The key lives in `sessionStorage`, so it survives a reload. The app forgets it after half a day without use, or
+   when it ends. Closing the tab only removes the page's copy. A key may do everything the command may.
 
 A player cannot send a header, so `POST v1/recordings/ID/listen` returns an address that is itself the secret.
+It ends with the key it was given to, or when the recording is deleted.
 Requests with a foreign `Host` or `Origin` get nothing at all, not even the page. The content security policy in `Answer.swift` allows only
 the app's own files.
 
@@ -33,7 +35,7 @@ again when needed. The server sends parts of a file (`Range`), because without t
 | `lib/` | Plain functions, and the player |
 | `components/`, `pages/` | Vue components with `<script setup>`, Nuxt UI, and its colour names instead of fixed colours |
 
-The status is fetched every two seconds while the page is visible, and the list only when the status says that something changed. One open
+The status is fetched every two seconds while the page is visible, and the list only when `changes` in it is another number. One open
 connection replaces this when live text needs it.
 
 `npm run dev` in `web/` shows changes at once and talks to the running app. Take the address from `aforesaid web --print` and

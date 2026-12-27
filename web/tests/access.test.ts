@@ -31,6 +31,21 @@ describe('access', () => {
     await access.enter()
     expect([access.allowed, access.problem]).toEqual([false, 'Too old'])
   })
+  it('works without storage until the page is reloaded', async () => {
+    const blocked = () => { throw new DOMException('blocked') }
+    vi.stubGlobal('sessionStorage', { getItem: blocked, setItem: blocked, removeItem: blocked })
+    history.replaceState(null, '', '/#code=abc')
+    fetch.mockResolvedValueOnce(answer(200, { key: 'k' }))
+    const access = useAccessStore()
+    await access.enter()
+    expect(access.allowed).toBe(true)
+    vi.unstubAllGlobals()
+  })
+  it('does not take an answer that broke off for success', async () => {
+    sessionStorage.setItem('aforesaid-key', 'k')
+    fetch.mockResolvedValueOnce(new Response('{"a":', { status: 200 }))
+    await expect(useAccessStore().ask('DELETE', 'recordings/x')).rejects.toThrow('did not arrive')
+  })
   it('forgets a key that no longer works, but not when the app is away', async () => {
     sessionStorage.setItem('aforesaid-key', 'k')
     const access = useAccessStore()

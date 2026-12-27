@@ -14,12 +14,12 @@ const path = (id: string) => `recordings/${encodeURIComponent(id)}`
 
 export function useStatus() {
   const access = useAccessStore()
-  return useQuery({ key: keys.status, query: () => access.ask<Status>('GET', 'status'), staleTime: 1000 })
+  return useQuery({ key: keys.status, query: ({ signal }) => access.ask<Status>('GET', 'status', undefined, signal), staleTime: 1000 })
 }
 
 export function useRecordings() {
   const access = useAccessStore()
-  return useQuery({ key: keys.recordings, query: () => access.ask<Recording[]>('GET', 'recordings') })
+  return useQuery({ key: keys.recordings, query: ({ signal }) => access.ask<Recording[]>('GET', 'recordings', undefined, signal) })
 }
 
 /** Finished transcripts never change, so each one is fetched once. */
@@ -27,7 +27,7 @@ export function useTranscript(id: MaybeRefOrGetter<string>, revision: MaybeRefOr
   const access = useAccessStore()
   return useQuery({
     key: () => [...keys.transcript(toValue(id)), toValue(revision) ?? 0],
-    query: () => access.ask<Transcript>('GET', `${path(toValue(id))}/transcript`),
+    query: ({ signal }) => access.ask<Transcript>('GET', `${path(toValue(id))}/transcripts/${toValue(revision)}`, undefined, signal),
     enabled: () => toValue(revision) !== undefined,
     staleTime: Infinity
   })
@@ -38,7 +38,7 @@ export function useSound(id: MaybeRefOrGetter<string>, ready: MaybeRefOrGetter<b
   const access = useAccessStore()
   return useQuery({
     key: () => keys.sound(toValue(id)),
-    query: async () => (await access.ask<{ url: string }>('POST', `${path(toValue(id))}/listen`)).url,
+    query: ({ signal }) => access.ask<{ url: string; problems: string[] }>('POST', `${path(toValue(id))}/listen`, undefined, signal),
     enabled: () => toValue(ready),
     staleTime: Infinity
   })

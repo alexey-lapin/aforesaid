@@ -16,7 +16,8 @@ final class Jobs {
         var run: (any EngineRun)?
         var recording: String?  // nil while checking or downloading models
         var job: String
-        var output: URL
+        /// The unfinished transcript. A download has none.
+        var output: URL?
         var last = EngineMessage()
         var intent = Intent.finish
         /// Called once nothing touches the recording any more.
@@ -157,7 +158,7 @@ final class Jobs {
         guard running == nil, !quitting, let launchEngine else { return }
         if wantsDownload {
             wantsDownload = false
-            return launch(launchEngine, nil, EngineRequest(work: .download, models: store.models), UUID().uuidString, store.work)
+            return launch(launchEngine, nil, EngineRequest(work: .download, models: store.models), UUID().uuidString, nil)
         }
         guard mayRun(), !queue.isEmpty, store.hasModels else { return }
         let id = queue.removeFirst(), job = UUID().uuidString, output = store.work.appendingPathComponent(job + ".json")
@@ -182,7 +183,7 @@ final class Jobs {
         }
     }
 
-    private func launch(_ start: EngineLaunch, _ recording: String?, _ request: EngineRequest, _ job: String, _ output: URL) {
+    private func launch(_ start: EngineLaunch, _ recording: String?, _ request: EngineRequest, _ job: String, _ output: URL?) {
         running = Running(recording: recording, job: job, output: output, lastSign: clock())
         Log.transcripts.info("Engine starts: \(request.work.rawValue, privacy: .public)")
         do { running!.run = try start(request) { [weak self] in self?.heard($0, job) } } catch {
@@ -230,7 +231,8 @@ final class Jobs {
         if let problem { return failed(id, problem) }
         // Reading and writing the result can take a moment, and a call may begin meanwhile.
         running!.publishing = true
-        background.async { [store, output = r.output, job = r.job] in
+        guard let output = r.output else { return }
+        background.async { [store, job = r.job] in
             let result = Result { try store.publish(output, recording: id, job: job) }
             if case .success(let t) = result {
                 attempt(Log.transcripts, "Writing the copy for reading") { try store.writeCopy(t, of: store.find(id)) }
@@ -272,7 +274,7 @@ final class Jobs {
     private func end() {
         guard let r = running else { return }
         running = nil
-        try? FileManager.default.removeItem(at: r.output)  // normally moved away already
+        if let output = r.output { try? FileManager.default.removeItem(at: output) }  // normally moved away already
         r.waiters.forEach { $0() }
         run()
         onChange()

@@ -87,6 +87,23 @@ test('turns automatic recording off', async ({ page, app }) => {
   expect(app.asked).toEqual(['POST automatic'])
 })
 
+test('notices what was deleted elsewhere, and stops playing it', async ({ page, app }) => {
+  await page.getByRole('link', { name: /Teams call/ }).click()
+  await page.getByRole('button', { name: 'They went up a little.' }).first().click()
+  await expect(page.getByRole('button', { name: 'Pause playback' })).toBeVisible()
+  app.recordings = app.recordings.filter((r) => r.id !== 'long')
+  app.status = { ...app.status, changes: 2 }
+  await expect(page.getByText('This recording does not exist any more.')).toBeVisible()
+  await expect(page.getByRole('link', { name: /Teams call/ })).toBeHidden()
+  expect(await page.locator('audio').evaluate((a: HTMLAudioElement) => a.paused)).toBe(true)
+})
+
+test('plays a sentence with the keyboard', async ({ page }) => {
+  await page.getByRole('link', { name: /Teams call/ }).click()
+  await page.getByRole('button', { name: 'They went up a little.' }).first().press('Space')
+  await expect(page.getByRole('button', { name: 'Pause playback' })).toBeVisible()
+})
+
 test('asks before it deletes', async ({ page, app }) => {
   await page.getByRole('link', { name: /FaceTime call/ }).click()
   await page.getByRole('button', { name: 'More' }).click()

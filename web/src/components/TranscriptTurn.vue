@@ -29,7 +29,8 @@ function play(start: number) {
       <template v-for="line in turn.lines" :key="line.id">
         <span
           role="button" tabindex="0" :aria-current="line.id === current ? 'true' : undefined" class="line" :class="{ current: line.id === current }"
-          @click="play(line.start)" @keydown.enter="emit('play', line.start)"
+          @click="play(line.start)" @keydown.enter="emit('play', line.start)" @keydown.space.prevent
+          @keyup.space="emit('play', line.start)"
         >{{ line.text }}</span>{{ ' ' }}
       </template>
     </p>
