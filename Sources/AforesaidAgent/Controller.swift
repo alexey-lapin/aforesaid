@@ -48,6 +48,11 @@ final class Controller {
         live = Live(store: store, engine: mac.engine, clock: mac.clock) { [weak self] in self?.jobs.status.models == .ready }
         jobs.onChange = { [weak self] in self?.onChange() }
         jobs.notify = { [weak self] in self?.notify($0, $1, nil) }
+        for m in try store.list() where store.hasUnfinishedDeletion(m.id) {
+            if attempt(Log.sound, "Settling an interrupted deletion", { try store.settleDeletion(m.id) }) == nil {
+                problems.append("Some sound of \(m.id) could not be put back. It is in a hidden folder in the recording's folder.")
+            }
+        }
         let interrupted = try store.recover(transcribe: settings.transcribe)
         try jobs.recover()
         if FileManager.default.fileExists(atPath: store.work.path) {
@@ -327,7 +332,9 @@ final class Controller {
         new.keeping = (try? store.loadSettings().keeping) ?? .forGood
         try work(&new)
         try store.write(new, to: store.settingsFile)
+        let isOtherPeriod = settings.keeping != new.keeping
         settings = new
+        if isOtherPeriod { store.changed() }
         policy.setApps(new.apps)
         onChange()
     }
@@ -338,13 +345,12 @@ final class Controller {
     var preferences: Preferences { .init(settings, openAtLogin: mac.opensAtLogin()) }
     func setPreferences(_ request: PreferencesRequest) throws {
         var new = settings
-        if request.keeping == nil { new.keeping = (try? store.loadSettings().keeping) ?? .forGood }
+        new.keeping = (try? store.loadSettings().keeping) ?? .forGood
         try new.apply(request)
         // First what macOS may refuse, so that a refused change changes nothing.
         if let on = request.openAtLogin, on != mac.opensAtLogin() { try mac.setOpensAtLogin(on) }
         if request.keeping != nil { try oldSound.restart() }
         try change { $0 = new }
-        if request.keeping != nil { store.changed() }
         if !new.live { live.end() } else if let recording { live.begin(recording.id) }
     }
     func downloadModels() throws {
@@ -368,7 +374,7 @@ final class Controller {
         if change.keepOriginals != nil || change.keepMerged != nil { try oldSound.restart(id) }
         try store.save(m)
         if isNow { recording = m }
-        if change.title != nil { jobs.refreshCopy(id) }
+        if change.title != nil, m.transcript?.revision != nil { jobs.refreshCopy(id) }
         onChange()
         return m
     }
@@ -393,13 +399,6 @@ final class Controller {
     }
 
     var latestTranscript: String? { ((try? store.list()) ?? []).first { $0.transcript?.revision != nil }?.id }
-
-    /// The copy for reading, made again from the checked transcript in case it is missing or old.
-    func readableTranscript(_ id: String) throws -> URL {
-        let m = try store.find(id)
-        guard let revision = store.transcripts(id).last else { throw APIError("\(id) has no transcript.") }
-        return try store.writeCopy(try store.transcript(id, revision), of: m)
-    }
 
     var isBusy: Bool { recorder != nil || !closing.isEmpty }
 

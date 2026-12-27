@@ -31,7 +31,6 @@ export function planText(plan: SoundPlan, timeZone: string): string {
     case 'needsTranscript': return 'Stays until there is a complete transcript'
     case 'until': return `Stays until ${date} at least`
     case 'due': return 'Old enough to go. Deleting it takes at least a day, and not before everything was checked'
-    case 'deleting': return 'Being deleted'
     case 'deleted': return `Deleted on ${date}`
   }
 }

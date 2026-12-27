@@ -196,7 +196,8 @@ final class MenuBar: NSObject, NSMenuDelegate {
     }
     @objc private func download() { attempt { try controller.downloadModels() } }
     @objc private func openTranscript(_ sender: NSMenuItem) {
-        attempt { if let id = sender.representedObject as? String { NSWorkspace.shared.open(try controller.readableTranscript(id)) } }
+        guard let id = sender.representedObject as? String else { return }
+        controller.jobs.refreshCopy(id) { [self] copy in attempt { NSWorkspace.shared.open(try copy.get()) } }
     }
     @objc private func openPage() { attempt { NSWorkspace.shared.open(try page()) } }
     @objc private func openFolder() { NSWorkspace.shared.open(controller.store.recordings) }

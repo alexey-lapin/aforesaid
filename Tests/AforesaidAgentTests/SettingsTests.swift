@@ -33,6 +33,13 @@ import Testing
     private func files(_ d: Desk, _ id: String) throws -> [String] {
         try FileManager.default.contentsOfDirectory(atPath: d.store.folder(id).path).sorted()
     }
+    private func contents(_ folder: URL) throws -> [String: Data] {
+        try Dictionary(
+            uniqueKeysWithValues: FileManager.default.contentsOfDirectory(atPath: folder.path).filter {
+                $0.contains("0") || $0.contains("merged")
+            }
+            .map { ($0, try Data(contentsOf: folder.appendingPathComponent($0))) })
+    }
     private func hasSound(_ d: Desk, _ id: String) throws -> Bool { try files(d, id).contains("mic-01.caf") }
     /// Hours in which the Mac is awake and the app runs.
     private func hours(_ d: Desk, _ count: Int) async throws {
@@ -55,7 +62,7 @@ import Testing
         try await hours(d, 1)
         #expect(try files(d, id) == ["merged.m4a"] + text)
         let m = try d.store.find(id)
-        #expect(m.originalsDeletedAt != nil && m.audioDeletedAt == nil && m.deletingAudio == nil)
+        #expect(m.originalsDeletedAt != nil && m.audioDeletedAt == nil)
         #expect(throws: APIError.self) { try d.controller.jobs.add(id) }
         var answer: Result<Playback.Sound, any Error>?
         d.controller.playback.file(id, ahead: true) { answer = $0 }
@@ -167,22 +174,59 @@ import Testing
         #expect(try !files(d, id).contains("merged.m4a"))
     }
 
-    @Test func anInterruptedDeletionIsUndoneFinishedOrStopped() async throws {
-        for (missing, keep) in [(false, false), (true, false), (true, true)] {
-            let d = try Desk(), id = try await transcribed(d)
-            d.date += 8 * day
-            var m = try d.store.find(id)
-            m.originalsDeletedAt = d.date
-            m.deletingAudio = true  // as if the app had ended in the middle
-            try d.store.save(m)
-            if missing { try FileManager.default.removeItem(at: d.store.folder(id).appendingPathComponent("remote-01.caf")) }
-            #expect(try d.store.files(id, .init(originals: 7, merged: 30), at: d.date).originals.state == .deleting)
-            _ = try d.controller.change(id, .init(keepOriginals: keep))
-            try await hours(d, 1)
-            m = try d.store.find(id)
-            #expect(m.deletingAudio == nil && (m.originalsGone != nil) == missing)
-            #expect(try hasSound(d, id) == (!missing || keep) && files(d, id).contains("merged.m4a"))
+    /// As if the app had ended after each step of a deletion. Also when the settings were lost with it, nothing may be missing afterwards.
+    @Test(arguments: [SoundKind.originals, .all], [0, 1, 2, 3]) func anUnfinishedDeletionIsUndoneAtTheStart(_ kind: SoundKind, _ moved: Int)
+        async throws
+    {
+        let d = try Desk(), id = try await transcribed(d), folder = d.store.folder(id), before = try contents(folder)
+        let bin = folder.appendingPathComponent(".deleting-\(kind.rawValue)")
+        try FileManager.default.createDirectory(at: bin, withIntermediateDirectories: true)
+        for name in ["mic-01.caf", "remote-01.caf", "merged.m4a"].prefix(kind == .all ? moved : min(moved, 2)) {
+            try FileManager.default.moveItem(at: folder.appendingPathComponent(name), to: bin.appendingPathComponent(name))
         }
+        try FileManager.default.removeItem(at: d.store.settingsFile)
+        try d.restart()
+        #expect(try contents(folder) == before && !d.store.hasUnfinishedDeletion(id))
+        #expect(try d.store.find(id).originalsGone == nil && d.controller.preferences.keeping == .forGood)
+    }
+
+    @Test func aFinishedDeletionIsCleanedUpAtTheStart() async throws {
+        let d = try Desk(), id = try await transcribed(d), folder = d.store.folder(id)
+        let bin = folder.appendingPathComponent(".deleting-originals")
+        try FileManager.default.createDirectory(at: bin, withIntermediateDirectories: true)
+        try FileManager.default.moveItem(at: folder.appendingPathComponent("mic-01.caf"), to: bin.appendingPathComponent("mic-01.caf"))
+        var m = try d.store.find(id)
+        m.originalsDeletedAt = d.date
+        try d.store.save(m)
+        try d.restart()
+        #expect(try !hasSound(d, id) && !d.store.hasUnfinishedDeletion(id) && files(d, id).contains("merged.m4a"))
+    }
+
+    @Test func aNewFileWithTheSameNameStaysToo() async throws {
+        let d = try Desk(), id = try await transcribed(d), folder = d.store.folder(id), bin = folder.appendingPathComponent(".deleting-all")
+        let original = try Data(contentsOf: folder.appendingPathComponent("mic-01.caf"))
+        try FileManager.default.createDirectory(at: bin, withIntermediateDirectories: true)
+        try FileManager.default.moveItem(at: folder.appendingPathComponent("mic-01.caf"), to: bin.appendingPathComponent("mic-01.caf"))
+        try Data("new".utf8).write(to: folder.appendingPathComponent("mic-01.caf"))
+        try d.store.settleDeletion(id)
+        #expect(try Data(contentsOf: folder.appendingPathComponent("saved-mic-01.caf")) == original)
+        #expect(try Data(contentsOf: folder.appendingPathComponent("mic-01.caf")) == Data("new".utf8))
+    }
+
+    /// The date is already past both periods. Before the deletion, or before the last look, something else lies there.
+    @Test(arguments: [22, 24]) func otherFilesNeedTheirOwnLooks(_ looks: Int) async throws {
+        let d = try Desk(), id = try await transcribed(d), merged = d.store.folder(id).appendingPathComponent("merged.m4a")
+        d.date += 31 * day
+        try await hours(d, min(looks, 23))
+        if looks == 24 {
+            d.time += 3600
+            d.pass(1)  // only the look
+        }
+        try Data("another".utf8).write(to: merged)
+        try await hours(d, 23)
+        #expect(try hasSound(d, id) && Data(contentsOf: merged) == Data("another".utf8))
+        try await hours(d, 1)
+        #expect(try !hasSound(d, id))
     }
 
     /// Someone copied the originals back from a backup.
@@ -199,11 +243,17 @@ import Testing
     }
 
     @Test func aFailedDeletionChangesNothing() async throws {
-        let d = try Desk(), id = try await transcribed(d), before = try files(d, id), m = try d.store.find(id)
-        try FileManager.default.removeItem(at: d.store.work)
-        try Data("in the way".utf8).write(to: d.store.work)
-        #expect(throws: (any Error).self) { try d.store.deleteSound(id, .all, at: d.date) }
-        #expect(try files(d, id) == before && d.store.find(id) == m)
+        let d = try Desk(), id = try await transcribed(d), folder = d.store.folder(id), before = try contents(folder),
+            m = try d.store.find(id)
+        let expected = try d.store.fingerprint(m, .all)
+        // macOS refuses to move a locked file, so this fails in the middle.
+        for name in ["mic-01.caf", "remote-01.caf", "merged.m4a"] {
+            let file = folder.appendingPathComponent(name)
+            #expect(chflags(file.path, UInt32(UF_IMMUTABLE)) == 0)
+            #expect(throws: (any Error).self) { try d.store.deleteSound(id, .all, expected, at: d.date) }
+            #expect(chflags(file.path, 0) == 0)
+            #expect(try contents(folder) == before && d.store.find(id) == m, "\(name)")
+        }
     }
 
     @Test func anotherSettingDoesNotBringBackALostPeriod() async throws {

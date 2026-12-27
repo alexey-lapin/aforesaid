@@ -79,7 +79,7 @@ final class Playback {
             queue.async { [store, compare] in
                 // Taken before the comparison, so that a change meanwhile shows.
                 let files = attempt(Log.sound, "Comparing merged sound") {
-                    let files = try store.fingerprint(m.id)
+                    let files = try store.fingerprint(m, .all)
                     try compare(sound.url, store.folder(m.id))
                     return files
                 }

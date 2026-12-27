@@ -48,63 +48,116 @@ func mix(_ folder: URL, to output: URL) throws {
     }
 }
 
-/// Before the originals are deleted. Separates the two sides again and compares each with its original, second by second.
-func compareMerged(_ file: URL, with folder: URL) throws {
-    let timeline = try timeline(folder), rate = Int(TrackReader.rate)
+/// A tenth of a second of one voice: as recorded, and as separated again from the merged file. Energies are averages per sample.
+struct ComparedSound {
+    var side: Int
+    var from: Double
+    var original: Float
+    var other: Float
+    /// How much of the original is in the merged file: 1 is all, 0 is nothing.
+    var share: Float
+    var difference: Float
+}
+
+/// Separates the two sides of the merged file again and sets each beside its original. What the file lacks at its end counts as silence.
+func compare(_ file: URL, with folder: URL, _ look: (ComparedSound) throws -> Void) throws {
+    let timeline = try timeline(folder), rate = Int(TrackReader.rate), window = rate / 10
     try timeline.checkThatEverythingHasAPlace(folder)
     let sound = try AVAudioFile(forReading: file), format = sound.processingFormat
     guard format.channelCount == 2, format.sampleRate == TrackReader.rate else {
         throw StorageError("The merged sound has another format.")
     }
     let total = Int(timeline.end * TrackReader.rate)
-    guard abs(Int(sound.length) - total) < rate / 10 else { throw StorageError("The merged sound has another length.") }
+    guard abs(Int(sound.length) - total) < window else { throw StorageError("The merged sound has another length.") }
     let readers = ["mic", "remote"].map { TrackReader(timeline.stretches($0), folder) }
-    var originals = [[Float]](repeating: [Float](repeating: 0, count: rate), count: 2)
+    var originals = [[Float]](repeating: [Float](repeating: 0, count: rate), count: 2), merged = originals
     for from in stride(from: 0, to: total, by: rate) {
         try autoreleasepool {
-            let count = min(rate, total - from), b = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(count))!
-            while Int(b.frameLength) < count, sound.framePosition < sound.length {
-                let part = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(count) - b.frameLength)!
-                try sound.read(into: part)
-                guard part.frameLength > 0 else { break }
-                for c in 0...1 {
-                    (b.floatChannelData![c] + Int(b.frameLength)).update(from: part.floatChannelData![c], count: Int(part.frameLength))
-                }
-                b.frameLength += part.frameLength
-            }
-            let got = Int(b.frameLength)
-            guard count - got < rate / 10 else { throw StorageError("The merged sound ends too early.") }
+            let count = min(rate, total - from)
             for side in 0...1 {
+                merged[side].withUnsafeMutableBufferPointer { $0.update(repeating: 0) }
                 try originals[side].withUnsafeMutableBufferPointer {
                     $0.update(repeating: 0)
                     try readers[side].add(to: .init(rebasing: $0[..<count]), from: from)
                 }
             }
-            let energy = originals.map { $0[..<got].reduce(0) { $0 + $1 * $1 } }
-            for side in 0...1 {
-                let mine = b.floatChannelData![side], other = b.floatChannelData![1 - side]
-                var difference: Float = 0
-                for i in 0..<got {
-                    let again = (mine[i] - otherSide * other[i]) / (1 - otherSide)
-                    difference += (originals[side][i] - again) * (originals[side][i] - again)
+            var got = 0
+            while got < count, sound.framePosition < sound.length {
+                let part = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(count - got))!
+                try sound.read(into: part)
+                guard part.frameLength > 0 else { break }
+                for side in 0...1 {
+                    merged[side].withUnsafeMutableBufferPointer {
+                        ($0.baseAddress! + got).update(from: part.floatChannelData![side], count: Int(part.frameLength))
+                    }
                 }
-                // The format keeps loud sound well. What is far quieter than the other voice, or than anyone can hear, it does not keep exactly.
-                let allowed = energy[side] * 0.25 + energy[1 - side] * 0.01 + Float(got) * inaudible * inaudible
-                guard difference <= allowed else { throw StorageError("The merged sound differs from the originals.") }
+                got += Int(part.frameLength)
+            }
+            for first in stride(from: 0, to: count, by: window) {
+                let range = first..<min(first + window, count)
+                for side in 0...1 { try look(compared(side, range, originals, merged, from)) }
             }
         }
     }
 }
-/// About 50 decibels below the loudest possible sound.
-private let inaudible: Float = 0.003
+
+private func compared(_ side: Int, _ range: Range<Int>, _ originals: [[Float]], _ merged: [[Float]], _ from: Int) -> ComparedSound {
+    var energy: Float = 0, other: Float = 0, product: Float = 0, difference: Float = 0
+    for i in range {
+        let voice = originals[side][i], again = (merged[side][i] - otherSide * merged[1 - side][i]) / (1 - otherSide)
+        energy += voice * voice
+        other += originals[1 - side][i] * originals[1 - side][i]
+        product += voice * again
+        difference += (voice - again) * (voice - again)
+    }
+    let count = Float(range.count)
+    return ComparedSound(
+        side: side, from: Double(from + range.lowerBound) / TrackReader.rate, original: energy / count, other: other / count,
+        share: energy > 0 ? product / energy : 1, difference: difference / count)
+}
+
+/// Before the originals are deleted. Throws unless both voices are in the merged file all the time.
+///
+/// The limits come from 18,000 pieces of speech from meetings, with the second voice up to 40 dB quieter. The format never kept less than 0.67
+/// of a piece above 0.01 (-40 dB), and never less than 0.87 of twenty quieter ones together. Single quiet pieces it does leave out. So a voice
+/// below 0.01 that is missing for less than two seconds is not noticed, and nothing below 0.0032 (-50 dB) is.
+func compareMerged(_ file: URL, with folder: URL) throws {
+    let loud: Float = 0.01 * 0.01, quiet: Float = 0.0032 * 0.0032, differs = StorageError("The merged sound differs from the originals.")
+    struct Pieces {
+        var count = 0
+        var energy: Float = 0
+        var kept: Float = 0
+        var isMostlyKept: Bool { kept >= energy / 2 }
+    }
+    var pieces = [Pieces(), Pieces()], groups = [0, 0]
+    try compare(file, with: folder) { s in
+        // Sound that does not belong there counts too.
+        guard s.difference <= s.original / 4 + s.other / 200 + loud / 2 else { throw differs }
+        if s.original >= loud {
+            guard s.share >= 0.5 else { throw differs }
+        } else if s.original >= quiet {
+            pieces[s.side].count += 1
+            pieces[s.side].energy += s.original
+            pieces[s.side].kept += s.share * s.original
+            guard pieces[s.side].count == 20 else { return }
+            guard pieces[s.side].isMostlyKept else { throw differs }
+            pieces[s.side] = Pieces()
+            groups[s.side] += 1
+        }
+    }
+    // A few pieces at the end say little, unless they are all there is.
+    for side in 0...1 where groups[side] == 0 && !pieces[side].isMostlyKept { throw differs }
+}
 
 extension Timeline {
     /// Recorded sound without a place in time is in no merged file, so then the originals are all there is.
     fileprivate func checkThatEverythingHasAPlace(_ folder: URL) throws {
         guard problems.isEmpty, !spans.isEmpty else { throw StorageError("The originals are not complete.") }
-        for (name, all) in Dictionary(grouping: spans, by: \.file) {
+        for name in try FileManager.default.contentsOfDirectory(atPath: folder.path)
+        where name.hasSuffix(".caf") && (name.hasPrefix("mic-") || name.hasPrefix("remote-")) {
             let file = try AVAudioFile(forReading: folder.appendingPathComponent(name))
-            guard Int(file.length) - all.reduce(0, { $0 + $1.frames.count }) < Int(file.fileFormat.sampleRate) else {
+            let placed = spans.filter { $0.file == name }.reduce(0) { $0 + $1.frames.count }
+            guard Double(Int(file.length) - placed) < file.fileFormat.sampleRate / 10 else {
                 throw StorageError("Part of \(name) is not in the merged sound.")
             }
         }

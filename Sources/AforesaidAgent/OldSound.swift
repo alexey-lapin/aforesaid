@@ -12,8 +12,8 @@ final class OldSound {
     private struct Candidate {
         var id: String
         var kind: SoundKind
-        /// The files that were compared with each other. Only the originals need this.
-        var compared: SoundFingerprint?
+        /// All sound files as they were at the looks, or for the originals when they were compared. Nil if that is still to be done.
+        var files: SoundFingerprint?
     }
     private let store: Store
     private let mac: Mac
@@ -35,6 +35,8 @@ final class OldSound {
         struct Count: Codable, Equatable {
             var kind: SoundKind
             var looks: Int
+            /// What would go. Other files start the count again.
+            var files: SoundFingerprint
         }
         var keeping: Keeping
         var recordings: [String: Count]
@@ -73,13 +75,11 @@ final class OldSound {
         let m = try store.find(c.id), now = mac.date()
         // Everything is asked again, because the date, the choice and the files can have changed since the look.
         guard isChosen(keeping), !playback.isInUse(c.id), store.dueSound(m, keeping, at: now) == c.kind,
-            let counts = counts(), counts.keeping == keeping, counts.recordings[c.id] == .init(kind: c.kind, looks: Self.looks)
+            let counts = counts(), counts.keeping == keeping,
+            counts.recordings[c.id] == .init(kind: c.kind, looks: Self.looks, files: try store.fingerprint(m, c.kind))
         else { return }
-        if c.kind == .originals {
-            guard let compared = c.compared else { return compare(m) }
-            guard try store.fingerprint(c.id) == compared else { return }
-        }
-        try store.deleteSound(c.id, c.kind, at: now)
+        guard let files = c.files else { return compare(m) }
+        try store.deleteSound(c.id, c.kind, files, at: now)
     }
 
     private func compare(_ m: Recording) {
@@ -87,7 +87,7 @@ final class OldSound {
         playback.compareWithOriginals(m) { [self, round] files in
             isComparing = false
             guard let files, round == self.round else { return }
-            ready.append(.init(id: m.id, kind: .originals, compared: files))
+            ready.append(.init(id: m.id, kind: .originals, files: files))
         }
     }
 
@@ -98,24 +98,25 @@ final class OldSound {
 
     private func look(_ keeping: Keeping) throws {
         let now = mac.date()
-        var all = try store.list()
-        for m in all where m.deletingAudio == true {
-            attempt(Log.sound, "Finishing an interrupted deletion") {
-                try store.settleDeletion(m.id, isChosen(keeping) ? keeping : .forGood, at: now)
-            }
+        let all = try store.list()
+        for m in all where store.hasUnfinishedDeletion(m.id) {
+            attempt(Log.sound, "Settling an interrupted deletion") { try store.settleDeletion(m.id) }
         }
         guard isChosen(keeping) else { return try restart() }
-        all = try store.list()
         // If the counts are lost or belong to another period, they start again.
         let file = counts(), before = file?.keeping == keeping ? file!.recordings : [:]
         var found: [String: Counts.Count] = [:]
         for m in all {
-            guard let kind = store.dueSound(m, keeping, at: now) else { continue }
-            let last = before[m.id].flatMap { $0.kind == kind ? $0.looks : nil } ?? 0
-            found[m.id] = .init(kind: kind, looks: min(last + 1, Self.looks))
+            guard !store.hasUnfinishedDeletion(m.id), let kind = store.dueSound(m, keeping, at: now),
+                let files = attempt(Log.sound, "Looking at sound files", { try store.fingerprint(m, kind) })
+            else { continue }
+            let last = before[m.id].flatMap { $0.kind == kind && $0.files == files ? $0.looks : nil } ?? 0
+            found[m.id] = .init(kind: kind, looks: min(last + 1, Self.looks), files: files)
         }
         let new = Counts(keeping: keeping, recordings: found)
         if new != file { try store.write(new, to: store.dueFile) }
-        ready = found.filter { $0.value.looks >= Self.looks }.map { Candidate(id: $0.key, kind: $0.value.kind) }
+        ready = found.filter { $0.value.looks >= Self.looks }.map {
+            Candidate(id: $0.key, kind: $0.value.kind, files: $0.value.kind == .all ? $0.value.files : nil)
+        }
     }
 }

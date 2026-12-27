@@ -32,7 +32,7 @@ export interface RecordingFiles {
 }
 /** What happens to one kind of sound. The app decides, see SoundPlan in Sources/AforesaidCore. */
 export interface SoundPlan {
-  state: 'recording' | 'kept' | 'withOriginals' | 'needsTranscript' | 'until' | 'due' | 'deleting' | 'deleted'
+  state: 'recording' | 'kept' | 'withOriginals' | 'needsTranscript' | 'until' | 'due' | 'deleted'
   at?: string
 }
 

@@ -62,7 +62,6 @@ final class Jobs {
                 // The finished file may already be in place, with only the note about it missing.
                 if let t = try? store.transcripts(m.id).last.map({ try store.transcript(m.id, $0) }), t.job == m.transcript?.job {
                     m.transcript = .init(state: .done, revision: t.revision)
-                    attempt(Log.transcripts, "Writing the copy for reading") { try store.writeCopy(t, of: m) }
                 } else {
                     m.transcript?.state = .queued
                     queue.append(m.id)
@@ -72,6 +71,7 @@ final class Jobs {
                 queue.append(m.id)
             }
         }
+        for m in try store.list() where m.transcript?.state == .done && store.hasOldCopy(m) { refreshCopy(m.id) }
         // Also holds what is left of recordings whose deletion was interrupted.
         if FileManager.default.fileExists(atPath: store.work.path) {
             attempt(Log.transcripts, "Emptying the work folder") { try FileManager.default.removeItem(at: store.work) }
@@ -239,9 +239,15 @@ final class Jobs {
         }
     }
 
-    /// After a new transcript or another title. One at a time and always from what is saved, so that the last one is right.
-    func refreshCopy(_ id: String) {
-        background.async { [store] in attempt(Log.transcripts, "Writing the copy for reading") { try store.refreshCopy(id) } }
+    /// The only way `transcript.md` is written: one at a time and always from what is saved, so that the last one is right.
+    func refreshCopy(_ id: String, _ done: @escaping @MainActor @Sendable (Result<URL, any Error>) -> Void = { _ in }) {
+        background.async { [store] in
+            let copy = Result { try store.refreshCopy(id) }
+            if case .failure(let e) = copy {
+                Log.transcripts.error("Writing the copy for reading failed: \(Log.kind(e), privacy: .public)")
+            }
+            DispatchQueue.main.async { done(copy) }
+        }
     }
 
     private func published(_ result: Result<Transcript, any Error>, _ id: String) {

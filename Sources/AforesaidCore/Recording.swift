@@ -58,12 +58,10 @@ public struct Recording: Codable, Equatable, Sendable {
     /// The user wants this sound to stay, however old it is.
     public var keepOriginals: Bool?
     public var keepMerged: Bool?
-    /// Set before the two original tracks are deleted. The merged file stays.
+    /// Set right before the two original tracks are deleted. The merged file stays.
     public var originalsDeletedAt: Date?
-    /// Set before the last sound is deleted. The transcript stays.
+    /// Set right before the last sound is deleted. The transcript stays.
     public var audioDeletedAt: Date?
-    /// True until the files are gone.
-    public var deletingAudio: Bool?
 
     /// Recordings from before there were two periods lost all sound at once.
     public var originalsGone: Date? { originalsDeletedAt ?? audioDeletedAt }

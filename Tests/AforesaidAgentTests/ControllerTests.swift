@@ -210,10 +210,21 @@ import Testing
         let id = try d.record(), folder = d.store.folder(id).path
         try d.engines[0].succeed()
         try await d.wait("published") { d.state(id) == .done }
-        #expect(FileManager.default.fileExists(atPath: folder + "/transcript.md"))
+        try await d.wait("written at first") { FileManager.default.fileExists(atPath: folder + "/transcript.md") }
         #expect(chmod(folder, 0o500) == 0)
-        #expect(throws: (any Error).self) { try d.controller.readableTranscript(id) }
+        var copy: Result<URL, any Error>?
+        d.controller.jobs.refreshCopy(id) { copy = $0 }
+        try await d.wait("refused") { copy != nil }
+        #expect(throws: (any Error).self) { try copy?.get() }
         #expect(chmod(folder, 0o700) == 0)
-        #expect(try d.controller.readableTranscript(id).lastPathComponent == "transcript.md")
+        copy = nil
+        d.controller.jobs.refreshCopy(id) { copy = $0 }
+        try await d.wait("written") { copy != nil }
+        #expect(try copy?.get().lastPathComponent == "transcript.md")
+
+        // The app ended before the copy was written.
+        try FileManager.default.removeItem(atPath: folder + "/transcript.md")
+        try d.restart()
+        try await d.wait("made again") { FileManager.default.fileExists(atPath: folder + "/transcript.md") }
     }
 }

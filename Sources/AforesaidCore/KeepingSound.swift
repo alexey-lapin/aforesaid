@@ -13,7 +13,7 @@ public struct Keeping: Codable, Equatable, Sendable {
     public var isValid: Bool { Self.range.contains(originals) && Self.range.contains(merged) }
 }
 
-public enum SoundKind: String, Codable, Sendable {
+public enum SoundKind: String, Codable, CaseIterable, Sendable {
     /// The two tracks as they were recorded.
     case originals
     /// Also the merged file, so nothing is left to listen to.
@@ -49,7 +49,6 @@ public struct SoundPlan: Codable, Equatable, Sendable {
         case until
         /// Old enough. It goes once that was found often enough and the merged file was compared with the originals.
         case due
-        case deleting
         case deleted
     }
     public var state: State
@@ -61,9 +60,8 @@ public struct SoundPlan: Codable, Equatable, Sendable {
 }
 
 /// Which files there were at one moment. Another one means that something was replaced, changed, added or removed.
-public struct SoundFingerprint: Equatable, Sendable {
-    struct File: Equatable, Sendable {
-        var device: Int32
+public struct SoundFingerprint: Codable, Equatable, Sendable {
+    struct File: Codable, Equatable, Sendable {
         var number: UInt64
         var bytes: Int64
         var seconds: Int
@@ -92,15 +90,14 @@ extension Store {
     public static let oldMergedFile = "playback.m4a"
 
     /// The files the recorder wrote, by its own log, and the merged file. Anything else in the folder belongs to the user.
-    /// The old merged file goes with the originals, because by then the new one was compared with them.
-    /// Without `originals` because they were deleted before: then they were put back by the user.
-    private func sound(_ id: String, _ kind: SoundKind, originals withOriginals: Bool = true) throws -> [URL] {
-        let originals = withOriginals ? try originalNames(id) : []
-        return try FileManager.default.contentsOfDirectory(at: folder(id), includingPropertiesForKeys: [.isRegularFileKey]).filter {
-            let name = $0.lastPathComponent
-            guard originals.contains(name) || name == Self.oldMergedFile || kind == .all && name == Self.mergedFile else { return false }
+    /// The old merged file goes with the originals, because by then the new one was compared with them. Once they are gone, a file with one
+    /// of these names was put back by the user.
+    private func sound(_ m: Recording, _ kind: SoundKind) throws -> [String] {
+        let originals = m.originalsGone == nil ? try originalNames(m.id).union([Self.oldMergedFile]) : []
+        return try FileManager.default.contentsOfDirectory(at: folder(m.id), includingPropertiesForKeys: [.isRegularFileKey]).filter {
+            guard originals.contains($0.lastPathComponent) || kind == .all && $0.lastPathComponent == Self.mergedFile else { return false }
             return try $0.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile == true
-        }
+        }.map(\.lastPathComponent)
     }
 
     private func originalNames(_ id: String) throws -> Set<String> {
@@ -136,78 +133,89 @@ extension Store {
         return hasGoodTranscript(m) ? kind : nil
     }
 
-    public func fingerprint(_ id: String) throws -> SoundFingerprint {
-        var files: [String: SoundFingerprint.File] = [:]
-        for name in try sound(id, .all).map(\.lastPathComponent) + ["timing.jsonl"] {
-            var s = stat()
-            guard lstat(folder(id).appendingPathComponent(name).path, &s) == 0 else { throw StorageError("\(name) cannot be read.") }
-            files[name] = .init(
-                device: s.st_dev, number: s.st_ino, bytes: s.st_size, seconds: s.st_mtimespec.tv_sec, nanoseconds: s.st_mtimespec.tv_nsec)
-        }
-        return SoundFingerprint(files: files)
+    /// The files that would go, and the log that says what is in them.
+    public func fingerprint(_ m: Recording, _ kind: SoundKind) throws -> SoundFingerprint {
+        try fingerprint(Dictionary(uniqueKeysWithValues: (sound(m, kind) + ["timing.jsonl"]).map { ($0, folder(m.id)) }))
     }
 
-    /// All files or none. They are moved away in one go, so that hardly anything can come in between. If that fails, they are moved back.
-    /// Before `originals`, the caller makes sure that the merged file can stand in for them.
-    public func deleteSound(_ id: String, _ kind: SoundKind, at now: Date) throws {
-        let before = try find(id)
-        guard hasGoodTranscript(before) else {
-            throw StorageError("The sound of \(id) is kept, because its transcript is not good enough.")
-        }
-        let files = try sound(before.id, kind, originals: before.originalsGone == nil),
-            bin = work.appendingPathComponent("deleted-" + UUID().uuidString)
-        try FileManager.default.createDirectory(at: bin, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
-        var m = before
-        if kind == .all { m.audioDeletedAt = now }
-        if m.originalsDeletedAt == nil { m.originalsDeletedAt = now }
-        m.deletingAudio = true
-        try save(m)
-        var moved: [URL] = []
+    private func fingerprint(_ places: [String: URL]) throws -> SoundFingerprint {
+        SoundFingerprint(
+            files: try Dictionary(
+                uniqueKeysWithValues: places.map { name, folder in
+                    var s = stat()
+                    guard lstat(folder.appendingPathComponent(name).path, &s) == 0 else { throw StorageError("\(name) cannot be read.") }
+                    return (
+                        name, .init(number: s.st_ino, bytes: s.st_size, seconds: s.st_mtimespec.tv_sec, nanoseconds: s.st_mtimespec.tv_nsec)
+                    )
+                }))
+    }
+
+    /// Where the files wait until the deletion is certain. Inside the recording, so that it is always clear where they belong.
+    private func bin(_ id: String, _ kind: SoundKind) -> URL { folder(id).appendingPathComponent(".deleting-\(kind.rawValue)") }
+
+    public func hasUnfinishedDeletion(_ id: String) -> Bool {
+        SoundKind.allCases.contains { FileManager.default.fileExists(atPath: bin(id, $0).path) }
+    }
+
+    /// All files or none. First they are moved aside, then `recording.json` says that they are gone, and only then are they deleted.
+    /// `expected` are all sound files as they were when this was decided. Before `originals`, the caller makes sure that the merged file can
+    /// stand in for them.
+    public func deleteSound(_ id: String, _ kind: SoundKind, _ expected: SoundFingerprint, at now: Date) throws {
+        var m = try find(id)
+        guard hasGoodTranscript(m) else { throw StorageError("The sound of \(id) is kept, because its transcript is not good enough.") }
+        guard try fingerprint(m, .all) == expected else { throw StorageError("The sound of \(id) has changed.") }
+        let going = try sound(m, kind), bin = bin(m.id, kind)
+        try FileManager.default.createDirectory(at: bin, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
         do {
-            for file in files {
-                try FileManager.default.moveItem(at: file, to: bin.appendingPathComponent(file.lastPathComponent))
-                moved.append(file)
+            for name in going {
+                try FileManager.default.moveItem(at: folder(m.id).appendingPathComponent(name), to: bin.appendingPathComponent(name))
             }
+            let places = Dictionary(uniqueKeysWithValues: expected.files.keys.map { ($0, going.contains($0) ? bin : folder(m.id)) })
+            guard try fingerprint(places) == expected else { throw StorageError("The sound of \(id) has changed.") }
+            if kind == .all { m.audioDeletedAt = now }
+            if m.originalsDeletedAt == nil { m.originalsDeletedAt = now }
+            try save(m)
         } catch {
-            for file in moved { try FileManager.default.moveItem(at: bin.appendingPathComponent(file.lastPathComponent), to: file) }
-            try save(before)
+            try settleDeletion(m.id)
             throw error
         }
-        m.deletingAudio = nil
-        try save(m)
         try FileManager.default.removeItem(at: bin)
     }
 
-    /// After a crash in the middle of `deleteSound`. If nothing is missing yet, it is as if the deletion had never begun. Otherwise the rest
-    /// goes too, unless the user wants to keep it by now.
-    public func settleDeletion(_ id: String, _ keeping: Keeping, at now: Date) throws {
-        var m = try find(id)
-        guard m.deletingAudio == true else { return }
-        let kind: SoundKind = m.audioDeletedAt != nil ? .all : .originals,
-            hadOriginals = m.originalsDeletedAt == m.audioDeletedAt || kind == .originals
-        let here = try sound(m.id, kind, originals: hadOriginals), names = Set(here.map(\.lastPathComponent))
-        var before = m
-        before.deletingAudio = nil
-        before.audioDeletedAt = nil
-        if hadOriginals { before.originalsDeletedAt = nil }
-        let expected = (hadOriginals ? try originalNames(m.id) : []).union(kind == .all ? [Self.mergedFile] : [])
-        if expected.isSubset(of: names) { return try save(before) }
-        if let due = dueSound(before, keeping, at: now), due == kind || due == .all {
-            for file in here { try FileManager.default.removeItem(at: file) }
+    /// After a crash or an error in `deleteSound`. Unless `recording.json` already says that the files are gone, all of them are put back.
+    public func settleDeletion(_ id: String) throws {
+        let m = try find(id)
+        for kind in SoundKind.allCases {
+            let bin = bin(m.id, kind)
+            guard FileManager.default.fileExists(atPath: bin.path) else { continue }
+            if (kind == .all ? m.audioDeletedAt : m.originalsDeletedAt) == nil {
+                for file in try FileManager.default.contentsOfDirectory(at: bin, includingPropertiesForKeys: nil) {
+                    let home = folder(m.id).appendingPathComponent(file.lastPathComponent)
+                    // If there is a new file with this name, both stay.
+                    let isTaken = FileManager.default.fileExists(atPath: home.path)
+                    try FileManager.default.moveItem(
+                        at: file, to: isTaken ? folder(m.id).appendingPathComponent("saved-" + file.lastPathComponent) : home)
+                }
+            }
+            try FileManager.default.removeItem(at: bin)
         }
-        m.deletingAudio = nil
-        // What the user wants to keep can still be heard.
-        if kind == .all, FileManager.default.fileExists(atPath: folder(m.id).appendingPathComponent(Self.mergedFile).path) {
-            m.audioDeletedAt = nil
-        }
-        try save(m)
     }
 
     /// The transcript for reading. It can always be made again, and only shows the newest finished transcript under the current title.
-    public func refreshCopy(_ id: String) throws {
+    @discardableResult
+    public func refreshCopy(_ id: String) throws -> URL {
         let m = try find(id)
-        guard let revision = m.transcript?.revision else { return }
-        try writeCopy(transcript(m.id, revision), of: m)
+        guard let revision = m.transcript?.revision else { throw StorageError("\(id) has no transcript.") }
+        return try writeCopy(transcript(m.id, revision), of: m)
+    }
+
+    /// Missing, or from before the last change of the recording.
+    public func hasOldCopy(_ m: Recording) -> Bool {
+        func changed(_ name: String) -> Date? {
+            (try? FileManager.default.attributesOfItem(atPath: folder(m.id).appendingPathComponent(name).path))?[.modificationDate] as? Date
+        }
+        guard m.transcript?.revision != nil, let recording = changed("recording.json") else { return false }
+        return changed("transcript.md").map { $0 < recording } ?? true
     }
 
     /// Looks at every file and reads the transcript, so not on the main thread of the app.
@@ -233,7 +241,7 @@ extension Store {
 
     private func plan(_ m: Recording, _ kind: SoundKind, _ keeping: Keeping, _ now: Date) -> SoundPlan {
         if let gone = kind == .all ? m.audioDeletedAt : m.originalsGone {
-            return .init(m.deletingAudio == true ? .deleting : .deleted, gone)
+            return .init(.deleted, gone)
         }
         if m.state == .recording { return .init(.recording) }
         let goes = m.soundGoes(keeping)

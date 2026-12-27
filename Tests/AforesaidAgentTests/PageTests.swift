@@ -258,16 +258,57 @@ extension PageAccessTests {
 
 @Suite struct MixerTests {
     /// Writes a tone, as the recorder would.
-    private func tone(_ url: URL, rate: Double, channels: AVAudioChannelCount, seconds: Double, level: Float) throws {
+    private func tone(
+        _ url: URL, rate: Double, channels: AVAudioChannelCount, seconds: Double, level: Float, hertz: Double = 440,
+        silent: Range<Double> = 0..<0
+    )
+        throws
+    {
         let format = AVAudioFormat(standardFormatWithSampleRate: rate, channels: channels)!
         let file = try AVAudioFile(forWriting: url, settings: format.settings)
         defer { file.close() }
         let count = Int(rate * seconds), b = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(count))!
         b.frameLength = AVAudioFrameCount(count)
         for c in 0..<Int(channels) {
-            for i in 0..<count { b.floatChannelData![c][i] = level * Float(sin(2 * .pi * 440 * Double(i) / rate)) }
+            for i in 0..<count where !silent.contains(Double(i) / rate) {
+                b.floatChannelData![c][i] = level * Float(sin(2 * .pi * hertz * Double(i) / rate))
+            }
         }
         try file.write(from: b)
+    }
+
+    /// You speak all the time, and the merged file was made without the others or without a part of them.
+    @Test(arguments: [0.5, 0.03, 0.005] as [Float]) func aVoiceMissingFromTheMergedSoundIsNoticed(_ level: Float) throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("aforesaid-compare-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: root) }
+        func merged(_ name: String, silent: Range<Double> = 0..<0) throws -> (folder: URL, file: URL) {
+            let folder = root.appendingPathComponent(name), file = root.appendingPathComponent(name + ".m4a")
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            try tone(folder.appendingPathComponent("mic-01.caf"), rate: 48000, channels: 1, seconds: 4, level: 0.3)
+            try tone(
+                folder.appendingPathComponent("remote-01.caf"), rate: 48000, channels: 1, seconds: 4, level: level, hertz: 730,
+                silent: silent)
+            let log = ["mic", "remote"].flatMap {
+                [#"{"type":"file","track":"\#($0)","file":"\#($0)-01.caf"}"#, #"{"type":"anchor","file":"\#($0)-01.caf","frame":0,"at":0}"#]
+            }
+            try Data((log + [#"{"type":"end","at":4}"#]).joined(separator: "\n").utf8).write(
+                to: folder.appendingPathComponent("timing.jsonl"))
+            try mix(folder, to: file)
+            return (folder, file)
+        }
+        let whole = try merged("whole")
+        try compareMerged(whole.file, with: whole.folder)
+        #expect(throws: (any Error).self) { try compareMerged(merged("without", silent: 0..<9).file, with: whole.folder) }
+        #expect(throws: (any Error).self) {
+            try compareMerged(merged("more", silent: 0..<9).file, with: merged("other", silent: 1..<2).folder)
+        }
+        if level > 0.02 {  // quieter sound is judged a second at a time
+            #expect(throws: (any Error).self) { try compareMerged(merged("gap", silent: 2.1..<2.35).file, with: whole.folder) }
+            #expect(throws: (any Error).self) { try compareMerged(merged("tail", silent: 3.9..<9).file, with: whole.folder) }
+        }
+        // A file nobody knows the place of.
+        try tone(whole.folder.appendingPathComponent("remote-02.caf"), rate: 48000, channels: 1, seconds: 0.5, level: 0.5)
+        #expect(throws: (any Error).self) { try compareMerged(whole.file, with: whole.folder) }
     }
 
     /// Set AFORESAID_COMPARE to the folder of a recording to try it with real sound. Only reads it.
