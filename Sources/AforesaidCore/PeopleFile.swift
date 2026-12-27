@@ -48,9 +48,9 @@ extension Store {
     /// Whoever has the same ID or the same name is the same person. The name here stays, and so do all recordings.
     public func importPeople(_ file: PeopleFile, at now: Date) throws -> PeopleImport {
         try file.check()
-        var result = PeopleImport(added: 0, known: 0)
+        var result = PeopleImport(added: 0, known: 0), all = people()
         for entry in file.people {
-            let id = UUID(uuidString: entry.id)!.uuidString.lowercased(), name = try Person.checked(entry.name), all = people()
+            let id = UUID(uuidString: entry.id)!.uuidString.lowercased(), name = try Person.checked(entry.name)
             var person: Person
             if let known = all[id] {
                 person = known
@@ -70,6 +70,8 @@ extension Store {
             }
             person.voices = Person.newest(entry.voices + (person.voices ?? []))
             try save(person)
+            all[id] = person
+            for (key, known) in all where known.id == person.id { all[key] = person }
         }
         return result
     }

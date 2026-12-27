@@ -179,6 +179,13 @@ import Testing
         #expect(try d.controller.importPeople(.init(people: [.init(id: other, name: "Tomas", voices: [])])).known == 1)
         #expect(try d.store.peopleList().map(\.name) == ["Tom"])
 
+        // Twice in one file, under two IDs.
+        let twice = [voice, .init(model: "test", vector: [0, 0.8, 0.2])].map {
+            PeopleFile.Entry(id: UUID().uuidString, name: "Bob", voices: [$0])
+        }
+        #expect(try d.controller.importPeople(.init(people: twice)) == .init(added: 1, known: 1))
+        #expect(d.store.people().values.first { $0.name == "Bob" }?.voices?.count == 2)
+
         // A merge keeps the voices.
         _ = try d.controller.importPeople(.init(people: [.init(id: UUID().uuidString, name: "Ann", voices: [])]))
         let ann = try #require(d.store.peopleList().first { $0.name == "Ann" })
