@@ -9,14 +9,15 @@ struct Config: AsyncParsableCommand {
         discussion: "Only what you name is changed. Which calls are recorded is set with `aforesaid auto` and `aforesaid apps`.")
     @Option(help: "Make a transcript after every recording.") var transcribe: Switch?
     @Option(help: "Show notifications.") var notifications: Switch?
-    @Option(help: "Days to keep the sound of transcribed recordings, or `forever`. Transcripts always stay.") var keepAudio: String?
+    @Option(help: "Days to keep the sound of transcribed recordings, 1 to 3650, or `forever`. Transcripts always stay.") var keepAudio:
+        String?
     @Option(help: "Open Aforesaid when you log in.") var login: Switch?
     @OptionGroup var output: Output
 
     private var days: Int? { keepAudio.flatMap { $0 == "forever" ? 0 : Int($0) } }
     func validate() throws {
-        guard keepAudio == nil || days != nil && (days! > 0 || keepAudio == "forever") else {
-            throw ValidationError("--keep-audio needs a number of days, or forever.")
+        guard keepAudio == nil || keepAudio == "forever" || (days.map { (1...3650).contains($0) } ?? false) else {
+            throw ValidationError("--keep-audio needs 1 to 3650 days, or forever.")
         }
     }
     func run() async throws {

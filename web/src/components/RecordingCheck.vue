@@ -7,7 +7,8 @@ const { data: checks, error, isLoading, mutate: check } = useCheck()
 
 <template>
   <PageSection title="Does recording work?" description="Tries the microphone, the sound of other apps, the disk and call detection. macOS may ask for a permission.">
-    <p v-if="error" class="py-3 text-sm text-error">{{ error.message }}</p>
+    <p class="sr-only" role="status">{{ isLoading ? 'Checking' : checks ? 'The check is done' : '' }}</p>
+    <p v-if="error" role="alert" class="py-3 text-sm text-error">{{ error.message }}</p>
     <ul v-if="checks" class="divide-y divide-default">
       <li v-for="item in checks" :key="item.name" class="flex gap-3 py-3">
         <UIcon :name="item.ok ? 'i-lucide-check' : 'i-lucide-triangle-alert'" class="mt-0.5 size-5 shrink-0" :class="item.ok ? 'text-success' : 'text-error'" />

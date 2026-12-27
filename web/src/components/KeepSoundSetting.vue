@@ -14,10 +14,15 @@ const items = computed(() =>
 )
 /** Waits for a confirmation, because it would delete something. */
 const wanted = shallowRef<number>()
-const losing = computed(() => (wanted.value === undefined ? 0 : losingSound(recordings.value ?? [], wanted.value)))
+const losing = computed(() => {
+  if (!recordings.value || wanted.value === undefined) return ''
+  const count = losingSound(recordings.value, wanted.value)
+  return count === 0 ? 'No recording is that old now. ' : `Now that is the sound of ${count === 1 ? '1 recording' : `${count} recordings`}. `
+})
 
 function choose(value: number) {
-  if (losingSound(recordings.value ?? [], value) > losingSound(recordings.value ?? [], days)) wanted.value = value
+  const shorter = value !== 0 && (days === 0 || value < days)
+  if (shorter) wanted.value = value
   else emit('change', value)
 }
 function confirm() {
@@ -27,17 +32,17 @@ function confirm() {
 </script>
 
 <template>
-  <SettingRow title="Keep the sound" description="Then only the transcript stays. Sound without a transcript is never deleted.">
+  <SettingRow title="Keep the sound" description="Then only the transcript stays. Sound without a complete transcript is never deleted.">
     <USelect :model-value="days" :items="items" aria-label="Keep the sound" class="w-32" @update:model-value="choose" />
   </SettingRow>
   <UModal
-    :open="wanted !== undefined" title="Delete old sound?"
-    :description="`The sound of ${losing === 1 ? '1 recording' : `${losing} recordings`} is older than that and is deleted for good within the hour. The transcripts stay.`"
+    :open="wanted !== undefined" :title="`Keep the sound for only ${keepingLabel(wanted ?? 0)}?`"
+    :description="`Older sound is then deleted for good, after about a day in which you can still change this. ${losing}Transcripts stay.`"
     @update:open="wanted = undefined"
   >
     <template #footer>
-      <UButton label="Keep it" color="neutral" variant="outline" @click="wanted = undefined" />
-      <UButton label="Delete old sound" color="error" @click="confirm" />
+      <UButton label="Leave as it is" color="neutral" variant="outline" @click="wanted = undefined" />
+      <UButton :label="`Keep only ${keepingLabel(wanted ?? 0)}`" color="error" @click="confirm" />
     </template>
   </UModal>
 </template>

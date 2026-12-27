@@ -23,8 +23,7 @@ final class Controller {
     private var unsaved: [Recording] = []
     /// Set while the Mac goes to sleep and sleeps, so that nothing starts again just before it does.
     private var asleepSince: Double?
-    /// When old sound was last looked for.
-    private var soundLooked = -Double.infinity
+    private let oldSound: OldSound
     private(set) var jobs: Jobs!
     let playback: Playback
     var onChange: () -> Void = {}
@@ -34,10 +33,13 @@ final class Controller {
     init(store: Store, mac: Mac = .real) throws {
         self.store = store
         self.mac = mac
-        playback = Playback(store: store, mix: mac.mix)
+        playback = Playback(store: store, clock: mac.clock, mix: mac.mix)
         checks = Checks(mac: mac, folder: store.root)
+        oldSound = OldSound(store: store, mac: mac, inUse: playback.isInUse)
         try store.prepare()
         settings = try store.loadSettings()
+        // From now on, a missing file means that the user's choices were lost.
+        if !FileManager.default.fileExists(atPath: store.settingsFile.path) { try store.write(settings, to: store.settingsFile) }
         policy = CallPolicy(apps: settings.apps)
         jobs = Jobs(store: store, engine: mac.engine, clock: mac.clock) { [weak self] in self.map { !$0.isBusy && !$0.quitting } ?? false }
         jobs.onChange = { [weak self] in self?.onChange() }
@@ -104,20 +106,9 @@ final class Controller {
             examine(recorder.snapshot, id)
         } else {
             jobs.run()
-            deleteOldSound()
+            if !isBusy { oldSound.tick(days: settings.keepAudioDays) }
         }
         onChange()
-    }
-
-    /// Once an hour, and not during a call. One that fails is tried again an hour later.
-    private func deleteOldSound() {
-        guard !isBusy, clock - soundLooked >= 3600 else { return }
-        soundLooked = clock
-        let now = mac.date()
-        for m in attempt(Log.sound, "Looking for old sound", { try store.list() }) ?? []
-        where store.soundIsDue(m, days: settings.keepAudioDays, at: now) && !playback.isMaking(m.id) {
-            attempt(Log.sound, "Deleting old sound") { try store.deleteSound(m.id, at: now) }
-        }
     }
 
     /// Tells the user about anything wrong with the running recording, once each.
@@ -243,7 +234,7 @@ final class Controller {
                     try store.save(m)
                     jobs.queued(m)
                     // So that it is ready when someone wants to listen. Not while the next call is being recorded.
-                    if recording == nil { playback.file(m.id) { _ in } }
+                    if recording == nil { playback.file(m.id, ahead: true) { _ in } }
                     notify(
                         last.failure == nil ? "Recording saved" : "Recording saved, but not complete",
                         "\(m.title), \(Int((m.seconds ?? 0) / 60)) min." + (m.heardMic ? "" : " You were not heard.")
@@ -335,8 +326,11 @@ final class Controller {
     func setApp(_ request: AppRequest) throws { try change { try $0.apply(request) } }
     var preferences: Preferences { .init(settings, openAtLogin: mac.opensAtLogin()) }
     func setPreferences(_ request: PreferencesRequest) throws {
-        try change { try $0.apply(request) }
+        var new = settings
+        try new.apply(request)
+        // First what macOS may refuse, so that a refused change changes nothing.
         if let on = request.openAtLogin, on != mac.opensAtLogin() { try mac.setOpensAtLogin(on) }
+        try change { $0 = new }
     }
     func removeApp(_ id: String) throws {
         if kind == .call(app: id) { throw APIError("A call of this app is being recorded.") }
@@ -383,5 +377,5 @@ final class Controller {
     func reportServerFailure(_ text: String) { report("The aforesaid command does not work until you restart Aforesaid: \(text)") }
 
     /// Tests recording for real: permissions, a silent test sound, disk and call detection.
-    func check(_ done: @escaping ([Check]) -> Void) { checks.run(settings.apps, inCall: policy.inCall, done) }
+    func check(_ done: @escaping ([Check]) -> Void) { checks.run({ [self] in (settings.apps, policy.inCall) }, done) }
 }

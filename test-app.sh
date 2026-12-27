@@ -1,15 +1,23 @@
 # Shared by the test scripts, which source it. The built app gets a folder of its own, so real recordings are never touched,
-# and must be gone at the end.
-export AFORESAID_HOME="$(mktemp -d)"
+# and must be gone at the end. An empty AFORESAID_HOME would mean the real app, so nothing happens without a folder.
+[[ -n "$PWD" && -x "$PWD/build/aforesaid" ]] || { echo "Build the app first: ./build.sh"; exit 1; }
 a="$PWD/build/aforesaid"  # absolute, because the script may end in another folder
+home="$(mktemp -d)" && [[ -n "$home" && -d "$home" ]] && touch "$home/made-by-test" || { echo "No temporary folder."; exit 1; }
+export AFORESAID_HOME="$home"
+copies() { # processes of the app that use our folder
+  local p
+  for p in $(pgrep AforesaidAgent); do ps -Eww -o command= -p "$p" | grep -qF "AFORESAID_HOME=$home" && echo "$p"; done
+}
 finish() {
-  local code=$? left="" p
-  "$a" quit >/dev/null 2>&1; sleep 1
-  for p in $(pgrep AforesaidAgent); do
-    ps -Eww -o command= -p "$p" | grep -qF "AFORESAID_HOME=$AFORESAID_HOME" && left="$left $p"
-  done
-  [[ -z "$left" ]] || { echo "FAIL  the test app is still running, process$left"; code=1; }
-  rm -rf "$AFORESAID_HOME"
+  local code=$? i
+  [[ -f "$home/made-by-test" ]] || exit 1
+  AFORESAID_HOME="$home" "$a" quit >/dev/null 2>&1
+  for i in $(seq 25); do [[ -z "$(copies)" ]] && break; sleep 0.2; done
+  if [[ -n "$(copies)" ]]; then
+    # Its folder is needed to quit it.
+    echo "FAIL  the test app is still running, process $(copies | xargs). Quit it with: AFORESAID_HOME=$home $a quit"; exit 1
+  fi
+  rm -rf "$home"
   exit $code
 }
 trap finish EXIT

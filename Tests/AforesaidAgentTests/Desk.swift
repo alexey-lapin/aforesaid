@@ -12,6 +12,7 @@ final class Desk {
     var time = 1000.0
     var date = Date()
     var opensAtLogin = false
+    var loginFails = false
     private let mixGate = DispatchSemaphore(value: 1)
     /// Apps that are in a call.
     var calls: Set<String> = []
@@ -69,7 +70,10 @@ final class Desk {
                     try Data("sound".utf8).write(to: output)
                 },
                 opensAtLogin: { [unowned self] in opensAtLogin },
-                setOpensAtLogin: { [unowned self] in opensAtLogin = $0 },
+                setOpensAtLogin: { [unowned self] in
+                    if loginFails { throw APIError("Refused") }
+                    opensAtLogin = $0
+                },
                 engine: { [unowned self] request, event in
                     engines.append(FakeEngine(request, event))
                     return engines.last!
@@ -153,10 +157,12 @@ final class FakeEngine: EngineRun {
     }
 
     /// Writes a good result and ends.
-    func succeed() throws {
+    func succeed(words: Bool = true, partial: Bool = false) throws {
+        let line = try JSON.decoder.decode(
+            Transcript.Line.self, from: Data(#"{"id":1,"track":"mic","speaker":"you","start":0,"end":1,"text":"Hello."}"#.utf8))
         let t = Transcript(
             recording: request.recording!, revision: request.revision!, job: request.job!, models: "test", createdAt: Date(),
-            duration: 1, partial: false, warnings: [], lines: [])
+            duration: 1, partial: partial, warnings: [], lines: words ? [line] : [])
         try JSON.encoder.encode(t).write(to: request.output!)
         say(.init(done: true))
         end(0)

@@ -2,15 +2,14 @@
 # Opens the page of the built app in a real browser and plays a recording. Takes seconds, records nothing, needs no permission.
 # Uses its own folder, so real recordings are never touched. Build first: ./build.sh
 set -uo pipefail
-cd "$(dirname "$0")"
-source ./test-app.sh
+cd "$(dirname "$0")" && source ./test-app.sh || exit 1
 python3 -I - "$AFORESAID_HOME" <<'P'
 import datetime, json, math, os, shutil, struct, subprocess, sys, wave
 now = datetime.datetime.now(datetime.timezone.utc)
 at = lambda seconds, days=0: (now - datetime.timedelta(days=days, hours=1, seconds=-seconds)).strftime("%Y-%m-%dT%H:%M:%SZ")
 home = sys.argv[1]; id = "2026-01-02_100000_test"; f = f"{home}/recordings/{id}"
 os.makedirs(f"{f}/transcripts")
-json.dump({"automatic": False}, open(f"{home}/settings.json", "w"))
+json.dump({"automatic": False, "keepAudioDays": 30}, open(f"{home}/settings.json", "w"))
 with open(f"{f}/timing.jsonl", "w") as log:
     for track, tone in (("mic", 330), ("remote", 440)):
         with wave.open(f"{home}/t.wav", "wb") as w:
@@ -26,7 +25,7 @@ with open(f"{f}/recording.json", "w") as file: json.dump({"version": 1, "id": id
 line = lambda i, track, who, start, text: {"id": i, "track": track, "speaker": who, "start": start, "end": start + 5, "language": "en", "text": text}
 with open(f"{f}/transcripts/1.json", "w") as file: json.dump({"version": 1, "recording": id, "revision": 1, "job": "test", "models": "test", "createdAt": at(60), "duration": 20,
   "partial": False, "warnings": [], "lines": [line(1, "mic", "you", 2, "The first sentence."), line(2, "remote", "s1", 12, "The second sentence.")]}, file)
-# The same recording 31 days ago: the app must delete its sound, and nothing else.
+# The same recording 31 days ago: starting the app must not delete its sound at once.
 old = f"{home}/recordings/old"; shutil.copytree(f, old)
 for name in ("recording.json", "transcripts/1.json"):
     with open(f"{old}/{name}") as file: data = json.load(file)
@@ -36,6 +35,6 @@ P
 $a launch >/dev/null || exit 1
 page="$($a web --print)" || exit 1
 sleep 1
-[[ "$(cd "$AFORESAID_HOME/recordings" && echo */*.caf old/transcripts/*)" == "2026-01-02_100000_test/mic-01.caf 2026-01-02_100000_test/remote-01.caf old/transcripts/1.json" ]] \
-  || { echo "FAIL  not exactly the old sound was deleted"; exit 1; }
+[[ "$(cd "$AFORESAID_HOME/recordings" && echo */*.caf old/transcripts/*)" == "2026-01-02_100000_test/mic-01.caf 2026-01-02_100000_test/remote-01.caf old/mic-01.caf old/remote-01.caf old/transcripts/1.json" ]] \
+  || { echo "FAIL  sound was deleted right after starting"; exit 1; }
 cd web && AFORESAID_PAGE="$page" npx playwright test --project real --reporter=line && echo PASS

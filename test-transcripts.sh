@@ -2,8 +2,7 @@
 # Checks the transcript queue in the built app with a made-up recording. Needs no permissions.
 # Usage: test-transcripts.sh MODELS_DIR [FOLDER_WITH_THE_COMMAND]   (needs bench/data, see engine/check.py)
 set -uo pipefail
-cd "$(dirname "$0")"
-source ./test-app.sh
+cd "$(dirname "$0")" && source ./test-app.sh || exit 1
 models="$(cd "$1" && pwd)"; a="$(cd "${2:-build}" && pwd)/aforesaid"
 failed=0
 expect() { if [[ "$3" == *"$2"* ]]; then echo "ok    $1"; else echo "FAIL  $1: wanted '$2', got '$3'"; failed=1; fi; }
@@ -12,7 +11,7 @@ until_is() { for _ in $(seq 150); do [[ "$(state "$1")" == "$2"* ]] && return; s
 info() { python3 -I -c 'import json,sys; print(json.load(open(sys.argv[1]))[sys.argv[2]])' "$AFORESAID_HOME/agent.json" "$1"; }
 agent() { info pid; }
 engine() { pgrep -P "${1:-$(agent)}" aforesaid; }
-mkdir -p "$AFORESAID_HOME/recordings"; echo '{"automatic":false}' > "$AFORESAID_HOME/settings.json"  # never record a real call here
+mkdir -p "$AFORESAID_HOME/recordings"; echo '{"automatic":false,"keepAudioDays":0}' > "$AFORESAID_HOME/settings.json"  # never record a real call here
 
 recording() { # id
   mkdir "$AFORESAID_HOME/recordings/$1"; cp -c "$AFORESAID_HOME/fixture/"* "$AFORESAID_HOME/recordings/$1/"

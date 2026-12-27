@@ -14,7 +14,7 @@ What was decided and why, so we do not argue it again without new facts. Dates a
 | Our own server goes on (2026-12-26) | It needed only files, ranges and keys on top | Hummingbird, until ours is too much work |
 | One mixed AAC file per recording for listening (2026-12-26) | Every browser plays it, and one player cannot run apart | Two players in step; converting in the browser |
 | Server-sent events for live text, built together with it (2026-12-26) | News only goes from the app to the page, and it is an ordinary answer that stays open | WebSockets: a second protocol in our server, and browsers cannot send the key in a header |
-| Sound is deleted after 30 days only if its transcript can be read (2026-12-26) | Otherwise it is all there is | Deleting by age alone |
+| Sound is deleted after 30 days, only with a complete transcript, and only after 24 hourly looks agree (2026-12-26) | It cannot be undone. One wrong date or lost setting could otherwise delete everything | Deleting by age alone, or at the first look |
 | A code that works once, then a key in a header (2026-12-26) | See [web.md](web.md#access) | Cookies, which other local servers receive; a fixed secret in the address |
 | Hidden app bundle | A plain binary can record silence because of how macOS assigns permission | Plain binary, LaunchAgent |
 | Record only the call app | Privacy, and no music or notifications in the transcript | All system audio, even as a fallback |

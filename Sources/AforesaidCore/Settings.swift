@@ -14,6 +14,7 @@ public struct Settings: Codable, Equatable, Sendable {
     public var notifications = true
     /// Days until the sound of a transcribed recording is deleted. 0 keeps it for good.
     public var keepAudioDays = 30
+    public static let keepAudioRange = 0...3650
 
     public init() {}
 
@@ -70,7 +71,10 @@ public struct Settings: Codable, Equatable, Sendable {
 
     public mutating func apply(_ request: PreferencesRequest) throws {
         if let days = request.keepAudioDays {
-            guard (0...3650).contains(days) else { throw StorageError("Sound can be kept for 1 to 3650 days, or 0 for good.") }
+            guard request.keepAudioDaysBefore == nil || request.keepAudioDaysBefore == keepAudioDays else {
+                throw StorageError("This was changed elsewhere in the meantime. Nothing was changed now.")
+            }
+            guard Self.keepAudioRange.contains(days) else { throw StorageError("Sound can be kept for 1 to 3650 days, or 0 for good.") }
             keepAudioDays = days
         }
         transcribe = request.transcribe ?? transcribe

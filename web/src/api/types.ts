@@ -54,6 +54,8 @@ export interface Preferences {
   keepAudioDays: number
   openAtLogin: boolean
 }
+/** `keepAudioDaysBefore` is what the user saw. The app refuses the change if that is out of date. */
+export type PreferencesChange = Partial<Preferences> & { keepAudioDaysBefore?: number }
 
 export interface Program {
   id: string

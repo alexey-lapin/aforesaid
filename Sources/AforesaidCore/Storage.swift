@@ -105,6 +105,8 @@ public struct Store: Sendable {
     public let root: URL
     public var recordings: URL { root.appendingPathComponent("recordings", isDirectory: true) }
     public var settingsFile: URL { root.appendingPathComponent("settings.json") }
+    /// How often each recording was found due, see `OldSound`.
+    public var dueFile: URL { root.appendingPathComponent("old-sound.json") }
     public var agentFile: URL { root.appendingPathComponent("agent.json") }
     public var lockFile: URL { root.appendingPathComponent("agent.lock") }
 
@@ -144,8 +146,21 @@ public struct Store: Sendable {
 
     /// A damaged settings file is an error, not a silent return to "record everything".
     public func loadSettings() throws -> Settings {
-        guard FileManager.default.fileExists(atPath: settingsFile.path) else { return Settings() }
-        do { return try JSON.decoder.decode(Settings.self, from: Data(contentsOf: settingsFile)) } catch {
+        // With recordings but without a choice, the choice was lost. Then their sound is kept until the user chooses again.
+        let isNew = ((try? FileManager.default.contentsOfDirectory(atPath: recordings.path)) ?? []).allSatisfy { $0.hasPrefix(".") }
+        var settings = Settings()
+        guard FileManager.default.fileExists(atPath: settingsFile.path) else {
+            if !isNew { settings.keepAudioDays = 0 }
+            return settings
+        }
+        do {
+            struct Choice: Decodable { var keepAudioDays: Int? }
+            let data = try Data(contentsOf: settingsFile)
+            settings = try JSON.decoder.decode(Settings.self, from: data)
+            let choice = try JSON.decoder.decode(Choice.self, from: data).keepAudioDays
+            if choice.map({ !Settings.keepAudioRange.contains($0) }) ?? !isNew { settings.keepAudioDays = 0 }
+            return settings
+        } catch {
             throw StorageError("\(settingsFile.path) cannot be read. Fix or remove it.")
         }
     }
@@ -251,23 +266,40 @@ public struct Store: Sendable {
 
     // MARK: Sound
 
+    /// The files the app made itself. Anything else in the folder belongs to the user.
     private func soundFiles(_ id: String) throws -> [URL] {
-        try FileManager.default.contentsOfDirectory(at: folder(id), includingPropertiesForKeys: nil)
-            .filter { ["caf", "m4a"].contains($0.pathExtension) }
+        try FileManager.default.contentsOfDirectory(at: folder(id), includingPropertiesForKeys: [.isRegularFileKey]).filter {
+            guard $0.lastPathComponent == "playback.m4a" || $0.lastPathComponent.wholeMatch(of: /(mic|remote)-[0-9]{2,}\.caf/) != nil
+            else { return false }
+            return try $0.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile == true
+        }
     }
 
-    /// Whether the sound may go. Never without a transcript that can be read, because then it is all there is.
-    public func soundIsDue(_ m: Recording, days: Int, at now: Date) -> Bool {
-        if m.audioDeletedAt != nil { return (try? soundFiles(m.id))?.isEmpty == false }  // it was interrupted
-        guard days > 0, m.state != .recording, m.state != .discarding, m.transcript?.state == .done,
-            now.timeIntervalSince(m.endedAt ?? m.startedAt) >= Double(days) * 86400, let revision = transcripts(m.id).last
+    /// The sound may only go if this very transcript can be read, is complete and has words. Otherwise the sound is all there is.
+    private func hasGoodTranscript(_ m: Recording) -> Bool {
+        guard m.state == .recorded || m.state == .interrupted, m.transcript?.state == .done, let revision = m.transcript?.revision,
+            let t = try? transcript(m.id, revision)
         else { return false }
-        return (try? transcript(m.id, revision)) != nil
+        return !t.partial && !t.lines.isEmpty
+    }
+
+    /// Whether the sound is old enough to go. One look is not enough to delete it, see `OldSound`.
+    public func soundIsDue(_ m: Recording, days: Int, at now: Date) -> Bool {
+        guard days > 0, m.audioDeletedAt == nil, let end = m.endedAt, end >= m.startedAt,
+            now.timeIntervalSince(end) >= Double(days) * 86400
+        else { return false }
+        return hasGoodTranscript(m)
+    }
+
+    /// Whether a deletion was noted but not finished.
+    public func soundRemains(_ m: Recording) -> Bool {
+        m.audioDeletedAt != nil && (try? soundFiles(m.id))?.isEmpty == false && hasGoodTranscript(m)
     }
 
     /// Notes it first, so that the rest is finished later if this is interrupted.
     public func deleteSound(_ id: String, at now: Date) throws {
         var m = try find(id)
+        guard hasGoodTranscript(m) else { throw StorageError("The sound of \(id) is kept, because its transcript is not good enough.") }
         if m.audioDeletedAt == nil {
             m.audioDeletedAt = now
             try save(m)

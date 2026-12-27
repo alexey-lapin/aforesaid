@@ -36,8 +36,8 @@ const rows = computed(() =>
     </div>
     <p v-if="work.problem" class="py-3 text-sm text-error">{{ work.problem }}</p>
     <SettingRow v-for="row in rows" :key="row.id" :title="row.title" :description="row.text">
-      <UButton v-if="row.failed" label="Try again" color="neutral" variant="outline" @click="transcribe(row.id)" />
-      <UButton v-else label="Cancel" color="neutral" variant="ghost" @click="cancel(row.id)" />
+      <UButton v-if="row.failed" label="Try again" :aria-label="`Try again: ${row.title}`" color="neutral" variant="outline" @click="transcribe(row.id)" />
+      <UButton v-else label="Cancel" :aria-label="`Cancel: ${row.title}`" color="neutral" variant="ghost" @click="cancel(row.id)" />
     </SettingRow>
     <p v-if="!rows.length && work.models === 'ready'" class="py-3 text-muted">Nothing is waiting, and nothing has failed.</p>
   </PageSection>

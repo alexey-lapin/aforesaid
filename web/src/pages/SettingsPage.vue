@@ -23,7 +23,7 @@ const { mutate: set } = useSetPreferences()
             <SettingRow title="Make a transcript" description="On this Mac. Nothing is sent anywhere.">
               <USwitch :model-value="preferences.transcribe" aria-label="Make a transcript" @update:model-value="set({ transcribe: $event })" />
             </SettingRow>
-            <KeepSoundSetting :days="preferences.keepAudioDays" @change="set({ keepAudioDays: $event })" />
+            <KeepSoundSetting :days="preferences.keepAudioDays" @change="set({ keepAudioDays: $event, keepAudioDaysBefore: preferences.keepAudioDays })" />
           </PageSection>
           <PageSection title="This Mac">
             <SettingRow title="Show notifications" description="When a recording starts, is saved, or has a problem.">

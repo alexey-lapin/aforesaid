@@ -19,7 +19,7 @@ test('changes only the setting that was touched', async ({ page, app }) => {
   await page.screenshot({ path: 'test-results/settings.png' })
 })
 
-test('asks before old sound is deleted, but not when nothing is lost', async ({ page, app }) => {
+test('asks before sound is kept for a shorter time, also without the list, and says what the user saw', async ({ page, app }) => {
   await page.getByRole('link', { name: 'Settings' }).click()
   const keep = page.getByRole('combobox', { name: 'Keep the sound' })
   const choose = async (name: string) => {
@@ -29,12 +29,17 @@ test('asks before old sound is deleted, but not when nothing is lost', async ({ 
   await choose('For good')
   await expect(keep).toHaveText('For good')
   await choose('7 days')
-  await expect(page.getByRole('dialog')).toContainText('The sound of 1 recording')
-  await page.getByRole('button', { name: 'Keep it' }).click()
+  await expect(page.getByRole('dialog')).toContainText('the sound of 1 recording')
+  await page.getByRole('button', { name: 'Leave as it is' }).click()
   expect(app.preferences.keepAudioDays).toBe(0)
+
+  app.recordings = []
+  app.status = { ...app.status, changes: 2 }
+  await expect(page.getByRole('link', { name: /Teams call/ })).toBeHidden()
   await choose('7 days')
-  await page.getByRole('button', { name: 'Delete old sound' }).click()
+  await page.getByRole('button', { name: 'Keep only 7 days' }).click()
   await expect(keep).toHaveText('7 days')
+  expect(app.sent).toEqual({ keepAudioDays: 7, keepAudioDaysBefore: 0 })
 })
 
 test('adds a call app that is not in the list yet', async ({ page, app }) => {
@@ -52,7 +57,7 @@ test('shows what failed, tries it again, and checks recording only when asked', 
   await page.getByRole('link', { name: 'Status' }).click()
   await expect(page.getByText('The speech models are missing.')).toBeVisible()
   expect(app.asked).toEqual([])
-  await page.getByRole('button', { name: 'Try again' }).click()
+  await page.getByRole('button', { name: /Try again: FaceTime call/ }).click()
   await expect(page.getByText('Waiting', { exact: true })).toBeVisible()
   await page.getByRole('button', { name: 'Check now' }).click()
   await expect(page.getByText('1 GB free.')).toBeVisible()

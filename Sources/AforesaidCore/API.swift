@@ -146,6 +146,8 @@ public struct PreferencesRequest: Codable, Sendable {
     public var transcribe: Bool?
     public var notifications: Bool?
     public var keepAudioDays: Int?
+    /// What the user saw when choosing. If it is no longer so, the change is refused.
+    public var keepAudioDaysBefore: Int?
     public var openAtLogin: Bool?
     public init(transcribe: Bool? = nil, notifications: Bool? = nil, keepAudioDays: Int? = nil, openAtLogin: Bool? = nil) {
         self.transcribe = transcribe

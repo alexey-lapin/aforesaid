@@ -1,16 +1,17 @@
 import { useMutation, useQuery } from '@pinia/colada'
-import type { Check, Preferences, Program } from '../api/types'
+import type { Check, Preferences, PreferencesChange, Program } from '../api/types'
 import { useAccessStore } from '../stores/access'
 import { useChange } from './change'
 import { keys } from './keys'
 
 export function usePreferences() {
   const access = useAccessStore()
-  return useQuery({ key: keys.preferences, query: ({ signal }) => access.ask<Preferences>('GET', 'settings', undefined, signal) })
+  // Always asked again when the page is opened, because the command can change them too.
+  return useQuery({ key: keys.preferences, staleTime: 0, query: ({ signal }) => access.ask<Preferences>('GET', 'settings', undefined, signal) })
 }
 /** Sends only what was changed, so that two open pages do not undo each other. */
 export const useSetPreferences = () =>
-  useChange<Partial<Preferences>>((access, changes) => access.ask('POST', 'settings', changes), keys.preferences)
+  useChange<PreferencesChange>((access, changes) => access.ask('POST', 'settings', changes), keys.preferences)
 
 export function usePrograms() {
   const access = useAccessStore()

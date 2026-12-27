@@ -6,8 +6,8 @@ import PageSection from './PageSection.vue'
 import SettingRow from './SettingRow.vue'
 
 const { apps, automatic } = defineProps<{ apps: Status['apps']; automatic: boolean }>()
-const { data: programs, isPending } = usePrograms()
-const { mutate: setApp } = useSetApp()
+const { data: programs, isPending, error, refetch } = usePrograms()
+const { mutate: setApp, mutateAsync: addApp } = useSetApp()
 const { mutate: remove } = useRemoveApp()
 
 /** Built in: Teams has its own signal, and these IDs are known to the app already. */
@@ -15,10 +15,14 @@ const known = computed(() => new Set(['com.microsoft.teams2', 'com.apple.avconfe
 const choices = computed(() => (programs.value ?? []).filter((p) => !known.value.has(p.id)).map((p) => ({ label: p.name, value: p.id })))
 const chosen = shallowRef<{ label: string; value: string }>()
 
-function add() {
+async function add() {
   if (!chosen.value) return
-  setApp({ id: chosen.value.value, name: chosen.value.label, automatic: true })
-  chosen.value = undefined
+  try {
+    await addApp({ id: chosen.value.value, name: chosen.value.label, automatic: true })
+    chosen.value = undefined
+  } catch {
+    // The reason is already on the screen, and the choice stays for another try.
+  }
 }
 </script>
 
@@ -33,7 +37,8 @@ function add() {
     </SettingRow>
     <div class="space-y-2 py-3">
       <UFormField label="Add an app" help="A call is noticed when the app uses the microphone and plays sound at the same time. Browsers are a poor choice: a video after a call would keep the recording going.">
-        <div class="flex gap-2">
+        <p v-if="error" class="text-error">{{ error.message }} <UButton label="Try again" variant="link" @click="refetch()" /></p>
+        <div v-else class="flex gap-2">
           <USelectMenu v-model="chosen" :items="choices" :loading="isPending" placeholder="Choose an app" aria-label="Add an app" class="w-72" />
           <UButton label="Add" color="neutral" variant="outline" :disabled="!chosen" @click="add" />
         </div>

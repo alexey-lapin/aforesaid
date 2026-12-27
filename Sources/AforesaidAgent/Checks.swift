@@ -14,11 +14,13 @@ final class Checks {
         self.folder = folder
     }
 
-    func run(_ apps: [CallApp], inCall: @escaping (String) -> Bool, _ done: @escaping ([Check]) -> Void) {
+    /// `state` is asked at the end, because the user may take a while to answer macOS.
+    func run(_ state: @escaping () -> (apps: [CallApp], inCall: (String) -> Bool), _ done: @escaping ([Check]) -> Void) {
         waiting.append(done)
         guard waiting.count == 1 else { return }
         mac.testSound { [self] granted, sound in
             let free = mac.freeSpace(folder) ?? 0
+            let (apps, inCall) = state()
             let seen = mac.calls(apps) { inCall($0) }
             let unknown = apps.filter { (seen[$0.id] ?? nil) == nil }.map(\.name)
             let calls = apps.filter { (seen[$0.id] ?? nil)?.isEmpty == false }.map(\.name)

@@ -15,21 +15,28 @@ final class Playback {
     /// One at a time and with low priority, so that a call being recorded does not notice.
     private let queue = DispatchQueue(label: "aforesaid.playback", qos: .utility)
 
-    init(store: Store, mix: @escaping @Sendable (URL, URL) throws -> Void) {
+    init(store: Store, clock: @escaping () -> Double, mix: @escaping @Sendable (URL, URL) throws -> Void) {
         self.store = store
+        self.clock = clock
         self.mix = mix
     }
 
-    func isMaking(_ id: String) -> Bool { waiting[id] != nil }
+    private let clock: () -> Double
+    /// When each recording was last asked for.
+    private var used: [String: Double] = [:]
+    /// Someone may still be listening, also when the browser has the whole file already.
+    func isInUse(_ id: String) -> Bool { waiting[id] != nil || used[id].map { clock() - $0 < 12 * 3600 } ?? false }
     private func url(_ id: String) -> URL { store.folder(id).appendingPathComponent("playback.m4a") }
 
     /// The file of a finished recording. The first time can take a few seconds per hour of sound.
-    func file(_ id: String, _ done: @escaping (Result<Sound, any Error>) -> Void) {
+    /// `ahead` makes it before anyone asked.
+    func file(_ id: String, ahead: Bool = false, _ done: @escaping (Result<Sound, any Error>) -> Void) {
         do {
             let m = try store.find(id)
             guard m.state != .recording else { throw APIError("\(id) is still being recorded.") }
             guard m.audioDeletedAt == nil else { throw APIError("The sound of \(id) was deleted.") }
         } catch { return done(.failure(error)) }
+        if !ahead { used[id] = clock() }
         let final = url(id)
         waiting[id, default: []].append(done)
         guard waiting[id]!.count == 1 else { return }
