@@ -73,10 +73,12 @@ extension Server {
                 let change = try JSON.decoder.decode(PreferencesRequest.self, from: r.body)
                 // Whoever can set it can run programs. A flaw in the page must not be enough for that, so the app itself asks the user.
                 if let command = change.summary?.command, !command.isEmpty, key != access.secret {
+                    let before = controller.settings.summary.command ?? ""
+                    try controller.settings.summary.check(seen: change.summary?.commandBefore)
                     return try controller.approval.ask(command) { [self] result in
                         do {
                             try result.get()
-                            try controller.setPreferences(.init(summary: .init(command: command)))
+                            try controller.setPreferences(.init(summary: .init(command: command, commandBefore: before)))
                             send(c, 200, controller.preferences)
                         } catch { send(c, 409, APIError(error.localizedDescription)) }
                     }
@@ -160,9 +162,11 @@ extension Server {
         case ("GET", ["summary"]): send(c, 200, try controller.store.summary(try controller.store.find(id).id))
         case ("POST", ["summary"]):
             let id = try controller.store.find(id).id
-            if !r.body.isEmpty, let text = try JSON.decoder.decode(SummaryRequest.self, from: r.body).text {
+            let request = r.body.isEmpty ? SummaryRequest() : try JSON.decoder.decode(SummaryRequest.self, from: r.body)
+            if let text = request.text {
                 try controller.summaries.keep(text, for: id)
             } else {
+                try controller.settings.summary.check(seen: request.command)
                 try controller.summaries.add(id)
             }
             send(c, 200, try controller.store.summary(id))

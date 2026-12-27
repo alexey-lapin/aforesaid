@@ -44,7 +44,7 @@ const chosen = computed(() => preferences.value?.summary.command)
         <template v-else>
           <!-- Said right where the button is, because the text can leave this computer. -->
           <p>Your command gets the text of this transcript and may send it to its provider: <code class="font-mono text-xs break-all">{{ chosen }}</code></p>
-          <UButton :label="content.length ? 'Write it again' : 'Write a summary'" :loading="asking" :variant="content.length ? 'outline' : 'solid'" :color="content.length ? 'neutral' : 'primary'" @click="summarize(id)" />
+          <UButton :label="content.length ? 'Write it again' : 'Write a summary'" :loading="asking" :variant="content.length ? 'outline' : 'solid'" :color="content.length ? 'neutral' : 'primary'" @click="summarize({ id, command: chosen })" />
         </template>
       </footer>
     </div>

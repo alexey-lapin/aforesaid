@@ -25,13 +25,14 @@ test('a command is set with an example, once the app was told to allow it', asyn
   await command.press('Enter')
   await expect(page.getByRole('switch', { name: 'After every transcript' })).not.toBeChecked()
   await expect(page.getByRole('button', { name: 'Save' })).toBeHidden()
-  expect(app.sent).toEqual({ summary: { command: 'one --no-tools' } })
+  expect(app.sent).toEqual({ summary: { command: 'one --no-tools', commandBefore: '' } })
 
   await page.getByRole('link', { name: /Teams call/ }).click()
   await page.getByRole('tab', { name: 'Summary' }).click()
   await expect(page.getByText('Your command gets the text of this transcript and may send it to its provider: one --no-tools')).toBeVisible()
   await page.getByRole('button', { name: 'Write a summary' }).click()
   await expect(page.getByText('A summary is being written.')).toBeVisible()
+  expect(app.sent).toEqual({ command: 'one --no-tools' })
 
   app.summary = { state: 'done', revision: 1, madeBy: 'one', text: 'All **good** [0:00:20].\n\n## Next steps\n- <b>Tom</b> checks it' }
   app.status = { ...app.status, changes: 2 }
@@ -56,10 +57,18 @@ test('a failed summary keeps the old one, and the instructions can be changed', 
   await instructions.fill('In Russian.')
   await page.getByRole('button', { name: 'Cancel' }).click()
   await expect(instructions).toHaveValue('Begin with a short summary.')
+  await instructions.fill('Half a tho')
+  await page.getByRole('link', { name: 'Status' }).click()
+  await page.getByRole('link', { name: 'Settings' }).click()
+  await expect(instructions).toHaveValue('Half a tho') // not lost
+  await instructions.fill('Begin with a short summary.')
+  await expect(page.getByRole('button', { name: 'Save' })).toBeHidden()
   await instructions.fill('In Russian.')
   await page.getByRole('button', { name: 'Save' }).click()
   await expect.poll(() => app.sent).toEqual({ summary: { instructions: 'In Russian.' } })
   await page.getByRole('button', { name: 'Use the standard text' }).click()
-  await expect.poll(() => app.sent).toEqual({ summary: { instructions: '' } })
+  await expect(instructions).toHaveValue('Begin with a short summary.')
+  await page.getByRole('button', { name: 'Save' }).click()
+  await expect.poll(() => app.sent).toEqual({ summary: { instructions: 'Begin with a short summary.' } })
   await page.getByRole('region', { name: 'Summaries' }).screenshot({ path: 'test-results/summaries.png' })
 })

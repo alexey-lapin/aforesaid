@@ -15,7 +15,9 @@ export function useSummary(id: MaybeRefOrGetter<string>) {
     query: ({ signal }) => access.ask<Summary | null>('GET', path(toValue(id)), undefined, signal)
   })
 }
-export const useSummarize = () => useChange<string>((access, id) => access.ask('POST', path(id)), keys.summaries)
+export const useSummarize = () => 
+  /** `command` is the one that the user saw. */
+  useChange<{ id: string; command: string }>((access, { id, command }) => access.ask('POST', path(id), { command }), keys.summaries, keys.preferences)
 export const useCancelSummary = () => useChange<string>((access, id) => access.ask('POST', `${path(id)}/cancel`), keys.summaries)
 
 export function useSummaryGuide() {

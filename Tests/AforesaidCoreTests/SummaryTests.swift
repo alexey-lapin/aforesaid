@@ -23,11 +23,26 @@ import Testing
         #expect(try JSON.decoder.decode(SummarySettings.self, from: JSON.encoder.encode(s)) == s)
         try s.apply(.init(command: ""))
         #expect(s.command == nil)
+
+        // The same to the eye and to Swift, but not to a program.
+        try s.apply(.init(command: "caf\u{E9}", automatic: true))
+        try s.apply(.init(command: "cafe\u{301}"))
+        #expect(!s.automatic)
+    }
+
+    @Test func aDecisionAboutAnotherCommandDoesNotCount() throws {
+        var s = SummarySettings()
+        try s.apply(.init(command: "b", commandBefore: ""))
+        #expect(throws: (any Error).self) { try s.apply(.init(automatic: true, commandBefore: "a")) }
+        #expect(throws: (any Error).self) { try s.apply(.init(automatic: true, commandBefore: "")) }
+        #expect(!s.automatic)
+        try s.apply(.init(automatic: true, commandBefore: "b"))
+        #expect(s.automatic)
     }
 
     @Test func olderSettingsKeepTheirMeaning() throws {
         let claude = try read(#"{"automatic":true,"tool":"claude","command":"old","wishes":"In Russian."}"#)
-        #expect(claude.command == SummaryExample.all[0].command && claude.automatic)
+        #expect(claude.command == SummaryExample.all[0].command && !claude.automatic)
         #expect(claude.instructions == Summary.standardInstructions + "\n\nIn Russian.")
         #expect(try read(#"{"automatic":true,"tool":"command","command":"mine"}"#).command == "mine")
         // It was there but not in use.
@@ -61,7 +76,7 @@ import Testing
 
     @Test func aCommandToApproveHidesNothing() {
         #expect(SummaryChange(command: "llm -m 'мой файл'").isReadable)
-        for hidden in ["a\nb", "a\u{202E}b", "a\u{200B}b", "a\tb", "a\u{00A0}b", "a\u{3164}b"] {
+        for hidden in ["a\nb", "a\u{202E}b", "a\u{200B}b", "a\tb", "a\u{00A0}b", "a\u{3164}b", "a\u{2800}b", "a\u{2002}b"] {
             #expect(!SummaryChange(command: hidden).isReadable)
         }
     }

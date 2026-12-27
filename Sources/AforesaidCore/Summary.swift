@@ -44,7 +44,11 @@ public struct SummarySettings: Codable, Equatable, Sendable {
         if !c.contains(.version) {
             let tool = try old.decodeIfPresent(String.self, forKey: .tool)
             // Without a choice, a command that was set once is not in use and must not come back.
-            if tool != "command" { command = SummaryExample.all.first { $0.id == tool }?.command }
+            if tool != "command" {
+                command = SummaryExample.all.first { $0.id == tool }?.command
+                // The shell may find another copy of the program than before, so sending everything is asked for again.
+                automatic = false
+            }
         }
         if command == nil { automatic = false }
     }
@@ -54,8 +58,14 @@ public struct SummarySettings: Codable, Equatable, Sendable {
     private enum OldKeys: String, CodingKey { case tool, wishes }
 
     /// Who would get a text now. Only a digest, because a command can hold a password.
-    public var receiver: String? {
+    public var receiver: String? { Self.receiver(command) }
+    private static func receiver(_ command: String?) -> String? {
         command.map { "command " + SHA256.hash(data: Data($0.utf8)).map { String(format: "%02x", $0) }.joined() }
+    }
+    /// What somebody decided while looking at another command does not count for this one. Empty is none.
+    public func check(seen: String?) throws {
+        guard let seen, Self.receiver(seen.isEmpty ? nil : seen) != receiver else { return }
+        throw StorageError("The command for summaries was changed meanwhile. Look at the new one, then try again.")
     }
     /// The name of the program, for "written by". Anything unusual is not shown, because it could be a password.
     public var program: String {
@@ -65,10 +75,11 @@ public struct SummarySettings: Codable, Equatable, Sendable {
     }
 
     public mutating func apply(_ change: SummaryChange) throws {
+        try check(seen: change.commandBefore)
         if let text = change.command {
             let new = try Self.clean(text, "command")
-            // Sending everything to somebody else is a decision of its own.
-            if new != command { automatic = false }
+            // Sending everything to somebody else is a decision of its own. Texts that look the same can differ in their bytes.
+            if Self.receiver(new) != receiver { automatic = false }
             command = new
         }
         if let text = change.instructions {
@@ -92,17 +103,21 @@ public struct SummaryChange: Codable, Equatable, Sendable {
     public var command: String?
     public var automatic: Bool?
     public var instructions: String?
-    public init(command: String? = nil, automatic: Bool? = nil, instructions: String? = nil) {
+    /// The one that the user saw when deciding. Empty is none.
+    public var commandBefore: String?
+    public init(command: String? = nil, automatic: Bool? = nil, instructions: String? = nil, commandBefore: String? = nil) {
+        self.commandBefore = commandBefore
         self.command = command
         self.automatic = automatic
         self.instructions = instructions
     }
 
-    /// Whether a person who reads the command sees all that it does. Some characters are invisible or change the order of others.
+    /// Whether a person who reads the command sees all that it does. Other characters can be invisible, look like a space or change the order.
     public var isReadable: Bool {
-        !(command ?? "").unicodeScalars.contains {
-            [.control, .format, .lineSeparator, .paragraphSeparator, .privateUse, .unassigned].contains($0.properties.generalCategory)
-                || ($0.properties.isWhitespace && $0 != " ") || $0.properties.isDefaultIgnorableCodePoint
+        (command ?? "").unicodeScalars.allSatisfy {
+            let p = $0.properties
+            if $0.isASCII { return (0x20...0x7E).contains($0.value) }
+            return (p.isAlphabetic || p.generalCategory == .nonspacingMark) && !p.isDefaultIgnorableCodePoint
         }
     }
 }
@@ -110,7 +125,12 @@ public struct SummaryChange: Codable, Equatable, Sendable {
 /// With a text, the summary was written elsewhere and is only kept here.
 public struct SummaryRequest: Codable, Sendable {
     public var text: String?
-    public init(text: String? = nil) { self.text = text }
+    /// The command that the user saw beside the button.
+    public var command: String?
+    public init(text: String? = nil, command: String? = nil) {
+        self.text = text
+        self.command = command
+    }
 }
 
 /// A command to begin with. Only text to copy: nothing else in the app knows these programs. Their tools are switched off as far as each of

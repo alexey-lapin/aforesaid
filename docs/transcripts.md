@@ -143,6 +143,7 @@ name: Claude Code, Codex and OpenCode are only examples to copy (`SummaryExample
 - A command from the page is only kept after the app has shown it in a window of its own and the user allowed it (`Approval`). Otherwise a
   flaw in the page, or an extension that reads it, could run any program. Commands with line breaks or invisible characters are refused
   there. The terminal sets a command without a question. A new command is never automatic at first.
+- The page sends along which command it showed. If another one is set by then, the app refuses instead of sending the text there.
 - With "after every transcript" it waits until no call is being recorded, and never replaces a summary that is there.
 - A summary keeps the names it was written with, also after a person is renamed or forgotten.
 - Tried on 27 December 2026 with a made-up talk in which somebody told the assistant to run a command: Claude Code 2.1.358 (4 s) and

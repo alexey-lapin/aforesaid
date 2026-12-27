@@ -1,18 +1,22 @@
 <script setup lang="ts">
-import { computed, shallowRef } from 'vue'
+import { computed, shallowRef, watchEffect } from 'vue'
+import { useDraftsStore } from '../stores/drafts'
 
 /** A longer text that only counts once it is saved. `save` says whether that worked; otherwise the draft stays. */
-const { text, save, oneLine } = defineProps<{ id: string; label: string; help?: string; text: string; save: (text: string) => Promise<boolean>; oneLine?: boolean; placeholder?: string }>()
+const { id, text, save, oneLine } = defineProps<{ id: string; label: string; help?: string; text: string; save: (text: string) => Promise<boolean>; oneLine?: boolean; placeholder?: string }>()
 
-/** Nothing while the reader has not touched it, so that a change made elsewhere shows. */
-const draft = shallowRef<string>()
+const drafts = useDraftsStore()
+/** Nothing while it is the same as the saved text, so that a change made elsewhere shows. */
+const draft = computed({ get: () => drafts.texts[id], set: (value) => { drafts.texts[id] = value } })
 const saving = shallowRef(false)
-const isChanged = computed(() => draft.value !== undefined && draft.value.trim() !== text)
+const isChanged = computed(() => draft.value !== undefined)
+watchEffect(() => { if (draft.value === text) draft.value = undefined })
 
 async function keep() {
-  if (draft.value === undefined || saving.value) return
+  const wanted = draft.value
+  if (wanted === undefined || saving.value) return
   saving.value = true
-  if (await save(draft.value.trim())) draft.value = undefined
+  if (await save(wanted.trim()) && draft.value === wanted) draft.value = undefined
   saving.value = false
 }
 function enter(event: KeyboardEvent) {
@@ -20,14 +24,13 @@ function enter(event: KeyboardEvent) {
   event.preventDefault()
   if (isChanged.value) void keep()
 }
-defineExpose({ fill: (value: string) => { draft.value = value } })
 </script>
 
 <template>
   <div class="space-y-2 py-3">
     <div class="flex items-center gap-2">
       <label :for="id" class="flex-1 text-sm font-medium text-highlighted">{{ label }}</label>
-      <slot name="action" />
+      <slot name="action" :saving="saving" :fill="(value: string) => { draft = value }" />
     </div>
     <p v-if="help" :id="`${id}-help`" class="text-sm text-muted">{{ help }}</p>
     <UTextarea

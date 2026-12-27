@@ -99,6 +99,8 @@ export interface SummarySettings {
   /** Instead of the standard ones. */
   instructions?: string
 }
+/** `commandBefore` is what the user saw. The app refuses the change if that is out of date. */
+export type SummaryChange = Partial<SummarySettings> & { commandBefore?: string }
 export interface SummaryGuide {
   /** The standard ones. */
   instructions: string
@@ -197,7 +199,7 @@ export interface Preferences {
   openAtLogin: boolean
 }
 /** `keepingBefore` is what the user saw. The app refuses the change if that is out of date. */
-export type PreferencesChange = Partial<Omit<Preferences, 'summary'>> & { keepingBefore?: Keeping; summary?: Partial<SummarySettings> }
+export type PreferencesChange = Partial<Omit<Preferences, 'summary'>> & { keepingBefore?: Keeping; summary?: SummaryChange }
 
 export interface Program {
   id: string

@@ -146,6 +146,18 @@ extension PageAccessTests {
         #expect(try await send(#"{"command":""}"#, key) == 200 && command() == nil)
         #expect(try await send(#"{"command":"typed"}"#, s.server.access.secret) == 200 && command() == "typed")
         #expect(s.desk.questions.count == 2)
+
+        // The question was about replacing another command than the one there is now.
+        async let late = send(#"{"command":"late"}"#, key)
+        try await s.desk.wait("the question") { s.desk.questions.count == 3 }
+        #expect(try await send(#"{"command":"newer"}"#, s.server.access.secret) == 200)
+        s.desk.questions[2].answer(true)
+        #expect(try await late == 409 && command() == "newer")
+
+        // Nor does a page that still shows the old one send anything to the new one.
+        let id = try s.desk.record()
+        let (_, refusal) = try await s.ask("POST", "/v1/recordings/\(id)/summary", key: key, body: #"{"command":"typed"}"#)
+        #expect(String(decoding: refusal, as: UTF8.self).contains("changed meanwhile"))
     }
 
     @Test func onlyThePagesOwnFilesAreServed() async throws {
