@@ -45,6 +45,9 @@ export class FakeApp {
   transcript: Transcript = { recording: 'long', revision: 1, duration: 3600, partial: false, warnings: [], lines: talk() }
   preferences: Preferences = { transcribe: true, live: true, notifications: true, keepAudioDays: 90, openAtLogin: false }
   live: LiveSegment[] = []
+  /** The last words still take a moment after the recording. */
+  finishing = false
+  followed = 0
   /** What came with the last request that had something in it. */
   sent: unknown
   asked: string[] = []
@@ -76,8 +79,10 @@ export class FakeApp {
         if (r.method() !== 'GET') this.asked.push(what)
         if (r.postData()) this.sent = r.postDataJSON()
         // An answer of this fake cannot stay open. Each one ends at once, so the page has to come back for more.
-        if (what === 'GET recordings/now/live/events')
-          return route.fulfill({ contentType: 'text/event-stream', body: `event: all\ndata: ${JSON.stringify({ segments: this.live })}\n\n` })
+        if (what === 'GET recordings/now/live/events') {
+          this.followed++
+          return route.fulfill({ contentType: 'text/event-stream', body: `event: all\ndata: ${JSON.stringify({ segments: this.live })}\n\nevent: end\ndata: {}\n\n` })
+        }
         return this.answer(what, json)
       }
       const file = url.pathname.startsWith('/assets/') || url.pathname === '/icon.svg' ? url.pathname : '/index.html'
@@ -125,11 +130,11 @@ export class FakeApp {
       case 'POST recordings/long/listen':
       case 'POST recordings/none/listen': return this.soundReady.then(() => json(200, { url: '/audio/x', problems: [] }))
       case 'POST start':
-        this.status = { ...this.status, state: 'recording', live: 'running', recording: { ...this.recordings[0]!, id: 'now', title: 'Recording', state: 'recording', startedAt: new Date().toISOString(), endedAt: undefined, transcript: undefined } }
+        this.status = { ...this.status, state: 'recording', live: 'running', liveRecording: 'now', recording: { ...this.recordings[0]!, id: 'now', title: 'Recording', state: 'recording', startedAt: new Date().toISOString(), endedAt: undefined, transcript: undefined } }
         this.recordings = [this.status.recording!, ...this.recordings]
         return json(200, this.status)
       case 'POST stop':
-        this.status = { ...this.status, state: 'waiting', live: 'off', recording: undefined }
+        this.status = { ...this.status, state: 'waiting', live: this.finishing ? 'running' : 'off', liveRecording: this.finishing ? 'now' : undefined, recording: undefined }
         this.recordings = this.recordings.map((r) => (r.state === 'recording' ? { ...r, state: 'recorded', endedAt: new Date().toISOString(), transcript: { state: 'queued' } } : r))
         return json(200, this.status)
       case 'DELETE recordings/none':

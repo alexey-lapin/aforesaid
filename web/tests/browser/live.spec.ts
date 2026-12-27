@@ -56,3 +56,29 @@ test('offers both texts once the transcript is there', async ({ page, app }) => 
   await page.getByRole('button', { name: 'Transcript', exact: true }).click()
   await expect(page.getByText('Good morning, can everybody hear me?').first()).toBeVisible()
 })
+
+test('waits for the last words after the recording', async ({ page, app }) => {
+  app.finishing = true
+  app.live = [segment(1, 'So we agree', 'speaking')]
+  await expect(page.getByText('So we agree')).toBeVisible()
+  await page.getByRole('button', { name: 'Stop' }).click()
+  await expect(page.getByRole('button', { name: 'Record', exact: true })).toBeVisible()
+  app.live = [segment(1, 'So we agree on Friday.', 'done', 's1')]
+  await expect(page.getByText('So we agree on Friday.')).toBeVisible()
+  app.status = { ...app.status, live: 'off', liveRecording: undefined, changes: 9 }
+  await expect(page.getByText('Written during the call.')).toBeVisible()
+  await expect(page.getByText('So we agree on Friday.')).toBeVisible()
+})
+
+test('comes back when live text is switched on again, and asks for nothing while it is off', async ({ page, app }) => {
+  app.live = [segment(1, 'Before.', 'done', 's1')]
+  await expect(page.getByText('Before.')).toBeVisible()
+  app.status = { ...app.status, live: 'off', liveRecording: undefined }
+  await page.waitForTimeout(2500)
+  const before = app.followed
+  await page.waitForTimeout(1500)
+  expect(app.followed).toBe(before)
+  app.live = [...app.live, segment(2, 'After.', 'done', 's1')]
+  app.status = { ...app.status, live: 'running', liveRecording: 'now' }
+  await expect(page.getByText('After.')).toBeVisible()
+})

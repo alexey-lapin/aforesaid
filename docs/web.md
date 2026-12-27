@@ -41,7 +41,8 @@ The status is fetched every two seconds while the page is visible, and the list 
 
 `GET /v1/recordings/ID/live/events` stays open and sends server-sent events, read with `fetch` so that the key stays in a header. `all`
 comes first and replaces everything. Then `segment` comes for each change and replaces the segment with the same `id`; one without lines
-is taken back. `end` means that the recording is over. A comment every 15 seconds keeps the connection alive.
+is taken back. `end` means that this run of live text is over; `liveRecording` in the status says
+whether to connect again, also while the last words are still being written after a recording. A comment every 15 seconds keeps the connection alive.
 
 There is nothing to catch up after a lost connection: the page connects again and gets `all`. It only follows while it can be seen,
 because browsers allow six connections to one address. The app lets eight pages follow, and drops one that reads too slowly.

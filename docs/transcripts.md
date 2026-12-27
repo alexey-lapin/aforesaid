@@ -25,11 +25,14 @@ While a recording runs, a second kind of engine run, `live`, follows its files a
    in time. The other order could put new sound before a silence.
 2. **Text.** `LiveTrack` decides. Each track is read again from the end of its last finished sentence, at most 20 s at once. A pause ends a
    sentence. Without a pause for 15 s it is divided at the longest silence between two words.
-3. **Speakers.** Nemotron 3 `fast` answers after a second, `fast128` only after ten. Its numbers are the model's own, so they stay the same
-   after an interruption, but they need not match the final transcript. Without this model everyone else is "Others".
-4. **Keep.** The app adds finished sentences to `live.jsonl` and passes every change on (see [web.md](web.md#live-text)). Live text never
+3. **Speakers.** Nemotron 3 `fast` answers after a second, `fast128` only after ten. Its numbers are the model's own. They need not match
+   the final transcript, and may change after an interruption. Without this model everyone else is "Others".
+4. **Keep.** The app adds a sentence to `live.jsonl` when its words are fixed, and again when its speaker is known; the later line with the same
+   `id` counts. It passes every change on (see [web.md](web.md#live-text)). Live text never
    counts as a transcript: it does not allow deleting the sound.
-5. **End.** It ends by itself after the last words and is stopped after ten seconds. Discarding, quitting or the next call stops it at once.
+5. **Late sound.** A silent track cannot be told from a late one, so silence is assumed and read again if sound arrives for it. Once the end
+   is noted, the closed files are read whole. `engine/growing.py` checks both.
+6. **End.** It ends by itself after the last words and is stopped after ten seconds. Discarding, quitting or the next call stops it at once.
    After a crash it goes on from the last finished sentence, three tries in all. The final transcript waits for it.
 
 Measured with `engine/live.py` on the same clips as the [first test](../bench/speech/results.md), words wrong out of 100:
@@ -95,6 +98,7 @@ against the copy we tested, because compiling it needs Apple's Metal toolchain. 
 ```
 python3 -I engine/check.py MODELS_DIR     text, times and speakers of a made-up meeting (needs bench/data)
 ./test-live.sh MODELS_DIR                 a fake call with real speech: engine, app, command and browser
+python3 -I engine/growing.py MODELS_DIR    live text on files that grow, with late sound; a minute
 python3 -I engine/live.py MODELS_DIR SET   live text on the test clips, scored with bench/speech/score.py
 ./test-transcripts.sh MODELS_DIR          the queue: restart, crash, cancel, delete, damaged model
 ```

@@ -22,14 +22,17 @@ const { data: transcript, error: transcriptError, isLoading } = useTranscript(()
 
 // During the call the text comes by itself. Afterwards it stays beside the transcript, which is better.
 const running = computed(() => recording.value?.state === 'recording')
-const { lines: spoken } = useLive(() => id, running)
-const { data: saved } = useSavedLive(() => id, finished)
+/** Goes on for a moment after the recording, until the last words are there. */
+const follows = computed(() => status.value?.liveRecording === id)
+const { lines: spoken } = useLive(() => id, follows)
+const isLive = computed(() => running.value || follows.value)
+const { data: saved } = useSavedLive(() => id, () => finished.value && !follows.value)
 const savedLines = computed(() => liveLines(saved.value?.segments ?? []))
 const wantsLive = shallowRef(false)
 watch(() => id, () => (wantsLive.value = false))
 const hasBoth = computed(() => transcript.value !== undefined && savedLines.value.length > 0)
-const showsLive = computed(() => finished.value && savedLines.value.length > 0 && (wantsLive.value || (!transcript.value && !isLoading.value)))
-const lines = computed(() => (running.value ? spoken.value : showsLive.value ? savedLines.value : (transcript.value?.lines ?? [])))
+const showsLive = computed(() => !isLive.value && savedLines.value.length > 0 && (wantsLive.value || (!transcript.value && !isLoading.value)))
+const lines = computed(() => (isLive.value ? spoken.value : showsLive.value ? savedLines.value : (transcript.value?.lines ?? [])))
 const all = computed(() => turns(lines.value))
 const waitingForText = computed(() => {
   switch (status.value?.live) {
@@ -87,7 +90,7 @@ const warnings = computed(() =>
           Making the transcript <UProgress :model-value="(status?.work.progress ?? 0) * 100" size="sm" class="flex-1" />
         </div>
 
-        <div v-if="hasBoth || showsLive" class="flex shrink-0 items-center gap-3 border-b border-default px-6 py-2 text-sm text-muted">
+        <div v-if="!isLive && (hasBoth || showsLive)" class="flex shrink-0 items-center gap-3 border-b border-default px-6 py-2 text-sm text-muted">
           <template v-if="hasBoth">
             <UButton label="Transcript" size="sm" color="neutral" :variant="showsLive ? 'ghost' : 'soft'" :aria-pressed="!showsLive" @click="wantsLive = false" />
             <UButton label="Live text" size="sm" color="neutral" :variant="showsLive ? 'soft' : 'ghost'" :aria-pressed="showsLive" @click="wantsLive = true" />
@@ -97,7 +100,7 @@ const warnings = computed(() =>
         <p v-if="running && all.length && status?.live === 'failed'" class="shrink-0 border-b border-default px-6 py-2 text-sm text-warning">{{ waitingForText }}</p>
 
         <TranscriptChat
-          v-if="all.length" :key="running ? 'live' : 'saved'" :live="running" :turns="all" :lines="lines" :time="player.time.value" :playing="player.playing.value"
+          v-if="all.length" :key="isLive ? 'live' : 'saved'" :live="isLive" :turns="all" :lines="lines" :time="player.time.value" :playing="player.playing.value"
           :started-at="recording.startedAt" :time-zone="recording.timeZone" :playable="hasSound" @play="player.playFrom"
         />
         <div v-else-if="isLoading" class="mx-auto w-full max-w-3xl space-y-4 p-6"><USkeleton v-for="n in 5" :key="n" class="h-16" /></div>

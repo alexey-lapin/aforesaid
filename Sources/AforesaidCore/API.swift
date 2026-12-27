@@ -71,6 +71,8 @@ public struct AgentStatus: Codable, Sendable {
     /// Another number means that some recording was changed, added or deleted.
     public var changes: Int
     public var live: LiveState
+    /// Whose live text is being made, also for a moment after the recording is over.
+    public var liveRecording: String?
     public enum LiveState: String, Codable, Sendable {
         /// Switched off, or nothing is being recorded.
         case off
@@ -84,7 +86,7 @@ public struct AgentStatus: Codable, Sendable {
     public init(
         state: State, automatic: Bool, suspendedUntil: Date?, apps: [App], recording: Recording?, mic: Sound?, remote: Sound?,
         micDevice: String?, work: Work, problems: [String],
-        changes: Int, live: LiveState
+        changes: Int, live: LiveState, liveRecording: String?
     ) {
         self.state = state
         self.automatic = automatic
@@ -98,6 +100,7 @@ public struct AgentStatus: Codable, Sendable {
         self.problems = problems
         self.changes = changes
         self.live = live
+        self.liveRecording = liveRecording
     }
 
     public var calls: [App] { apps.filter(\.inCall) }

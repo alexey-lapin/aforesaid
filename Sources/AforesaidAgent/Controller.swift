@@ -89,7 +89,7 @@ final class Controller {
             },
             recording: recording, mic: sound(s?.micPeak, s?.micReceiving), remote: sound(s?.remotePeak, s?.remoteReceiving),
             micDevice: s?.micDevice, work: jobs.status, problems: problems + (s?.warnings ?? []),
-            changes: store.changes, live: live.state)
+            changes: store.changes, live: live.state, liveRecording: live.recording)
     }
 
     private var clock: Double { mac.clock() }
@@ -197,13 +197,13 @@ final class Controller {
         }
         Log.calls.notice("Recording starts: \(app == nil ? "by hand" : "call", privacy: .public)")
         jobs.makeRoom()
-        if settings.live { live.begin(m.id) }
         recording = m
         kind = new
         told = []
         problems = []
         notify("Recording", m.title, m.id)
         onChange()
+        if settings.live { live.begin(m.id) }  // last, so that nothing waits for it
     }
 
     /// Lets go of the recorder at once, so the next recording can start, and completes the files in the background.
@@ -342,6 +342,10 @@ final class Controller {
         try change { $0 = new }
         if !new.live { live.end() } else if let recording { live.begin(recording.id) }
     }
+    func downloadModels() throws {
+        try jobs.download()
+        live.makeWay()
+    }
     func removeApp(_ id: String) throws {
         if kind == .call(app: id) { throw APIError("A call of this app is being recorded.") }
         try change { try $0.removeApp(id) }
@@ -354,6 +358,7 @@ final class Controller {
                 result.flatMap {
                     Result {
                         try checkDelete(id)
+                        live.forget(recording: id)
                         try store.delete(id)
                     }
                 })
@@ -380,7 +385,7 @@ final class Controller {
     func finishBeforeQuitting(_ done: @escaping () -> Void) {
         quitting = true
         jobs.quit()
-        live.end()
+        live.quit()
         if recorder != nil { finish("Aforesaid was closed") }
         if closing.isEmpty { done() } else { whenClosed.append(done) }
     }

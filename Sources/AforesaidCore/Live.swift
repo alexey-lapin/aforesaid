@@ -5,7 +5,7 @@ public struct LiveSegment: Codable, Equatable, Sendable {
     public enum State: String, Codable, Sendable {
         /// Still being said, so the words can change.
         case speaking
-        /// The words stay. Who said them is not known yet.
+        /// The words stay, and are saved. Who said them is not known yet.
         case naming
         /// Never changes again.
         case done
@@ -50,8 +50,8 @@ public struct LiveText: Codable, Equatable, Sendable {
         segments.insert(s, at: (segments.lastIndex { $0.lines[0].start <= start }).map { $0 + 1 } ?? 0)
     }
 
-    /// A crash leaves words that nobody will finish. They are read again.
-    public mutating func dropUnfinished() { segments.removeAll { $0.state != .done } }
+    /// An interruption leaves words that nobody will finish. They are read again.
+    public mutating func dropUnfinished() { segments.removeAll { $0.state == .speaking } }
 }
 
 /// Decides which part of one track to read next and which words stay. Knows nothing about models or files.
@@ -94,6 +94,9 @@ public struct LiveTrack: Sendable {
         self.from = from
         (gap, pause) = track == "mic" ? (0.7, 0.6) : (0.3, 0.45)
     }
+
+    /// Sound has arrived for a time that was already taken for silence.
+    public mutating func goBack(to time: Double) { from = min(from, time) }
 
     /// Where to read to, if sound is known up to `now`.
     public func until(_ now: Double) -> Double { min(now, from + Self.window) }

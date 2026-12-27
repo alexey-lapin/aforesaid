@@ -51,6 +51,16 @@ import Testing
         #expect(t.from > 5.35 && t.from < 6.2)
     }
 
+    @Test func soundThatArrivesLateIsReadAfterAll() {
+        var t = LiveTrack("remote")
+        _ = t.read([], until: 9, over: false)
+        #expect(t.from == 8)
+        t.goBack(to: 9.5)  // a real silence: the new sound begins later
+        #expect(t.from == 8)
+        t.goBack(to: 2)
+        #expect(t.from == 2)
+    }
+
     @Test func aWindowWithoutAnyGapStillMovesOn() {
         var t = LiveTrack("mic")
         let r = t.read([.init(end: 20, words: [TimedWord("aaa", 0, 20)])], until: 20, over: false)
@@ -76,7 +86,9 @@ import Testing
         #expect(t.segments.count == 2)
         t.add(segment("mic", 9, "x", .naming))
         t.dropUnfinished()
-        #expect(t.segments.allSatisfy { $0.state == .done })
+        t.add(segment("mic", 12, "y", .speaking))
+        t.dropUnfinished()
+        #expect(t.segments.map(\.state) == [.done, .done, .naming])  // fixed words stay, even without a speaker
         #expect(try JSON.decoder.decode(LiveText.self, from: JSON.line(t)) == t)
         var bad = t.segments[0]
         bad.lines[0].start = .infinity

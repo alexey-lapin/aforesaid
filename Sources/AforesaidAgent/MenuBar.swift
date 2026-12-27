@@ -194,7 +194,7 @@ final class MenuBar: NSObject, NSMenuDelegate {
             try controller.setApp(.init(id: id, automatic: true, name: url.deletingPathExtension().lastPathComponent))
         }
     }
-    @objc private func download() { attempt { try controller.jobs.download() } }
+    @objc private func download() { attempt { try controller.downloadModels() } }
     @objc private func openTranscript(_ sender: NSMenuItem) {
         attempt { if let id = sender.representedObject as? String { NSWorkspace.shared.open(try controller.readableTranscript(id)) } }
     }

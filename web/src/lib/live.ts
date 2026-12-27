@@ -29,18 +29,17 @@ export function useLive(id: MaybeRefOrGetter<string>, active: MaybeRefOrGetter<b
   let timer: ReturnType<typeof setTimeout> | undefined
 
   async function follow(recording: string, signal: AbortSignal) {
-    let over = false
     try {
       for await (const event of access.follow(`recordings/${encodeURIComponent(recording)}/live/events`, signal)) {
         if (signal.aborted) return
         if (event.name === 'all') segments.value = (JSON.parse(event.data) as LiveText).segments
         else if (event.name === 'segment') segments.value = place(segments.value, JSON.parse(event.data) as LiveSegment)
-        else if (event.name === 'end') over = true
       }
     } catch {
       // Not there yet, or the connection was lost. Either way it is tried again, and then everything comes again.
     }
-    if (!signal.aborted && !over) timer = setTimeout(() => void follow(recording, signal), AGAIN)
+    // Also after the end: live text can be switched off and on again. Once it is really over, `active` says so.
+    if (!signal.aborted) timer = setTimeout(() => void follow(recording, signal), AGAIN)
   }
   function end() {
     stop.abort()

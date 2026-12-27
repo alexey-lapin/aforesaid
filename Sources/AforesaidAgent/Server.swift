@@ -19,6 +19,7 @@ final class Server {
         var isComplete = false
         var isStream = false
         var isClosed = false
+        var onClose: @MainActor () -> Void = {}
     }
 
     init(controller: Controller, files: WebFiles) throws {
@@ -62,6 +63,7 @@ final class Server {
                 MainActor.assumeIsolated {
                     self?.open -= 1
                     request.isClosed = true
+                    request.onClose()
                     if request.isStream { self?.streams -= 1 }
                 }
             default: break

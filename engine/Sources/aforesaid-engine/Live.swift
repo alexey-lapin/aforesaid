@@ -9,24 +9,34 @@ import GigaAM
 struct LiveSpeakers {
     private let diarizer: Nemotron3Diarizer
     /// Which time each part of the session belongs to. Long silence is left out.
-    private var places: [(sample: Int, time: Double)] = []
+    private var places: [(sample: Int, time: Double, count: Int)] = []
     private var sent = 0
     private var probabilities: [Float] = []
     /// Everything before this has been passed on.
     private var heard = 0.0
+    /// Read at once at most, so that text does not wait after an interruption.
+    private static let most = 60.0
+    private(set) var keepsUp = true
 
     init(_ diarizer: Nemotron3Diarizer) { self.diarizer = diarizer }
 
     /// Passes on new sound. `now` can be later than the end of the track when the others are silent.
     mutating func listen(_ timeline: Timeline, _ folder: URL, until now: Double, over: Bool) throws {
-        let end = min(timeline.end(of: "remote"), now)
+        let known = min(timeline.end(of: "remote"), now), end = min(known, heard + Self.most)
+        keepsUp = end >= known
         for piece in Piece.split(timeline.part("remote", from: heard, to: end).map { $0.spans } ?? [], hole: 1) {
             if piece.start > heard + 1 || places.isEmpty { try rest() }
             if places.last.map({ abs($0.time + Double(sent - $0.sample) / 16000 - piece.start) > 0.02 }) ?? true {
-                places.append((sent, piece.start))
+                places.append((sent, piece.start, 0))
             }
-            try pass(render(piece, from: folder))
+            let samples = try render(piece, from: folder)
+            places[places.count - 1].count += samples.count
+            try pass(samples)
             heard = piece.end
+        }
+        guard keepsUp else {
+            heard = max(heard, end)  // everything before a later sound is known, also that there was none
+            return
         }
         // The last words are only answered once something follows them.
         if over || now - heard > 1 { try rest() }
@@ -54,11 +64,10 @@ struct LiveSpeakers {
     func turns(_ from: Double, _ to: Double) -> [SpeakerTurn]? {
         let frames = probabilities.count / 8
         // A moment that was left out has no answer of its own. It is known as soon as something after it is.
-        guard let last = places.last(where: { $0.time <= to }) ?? places.first else { return rested && heard >= to ? [] : nil }
-        guard last.sample / 160 + Int((min(to, heard) - last.time) * 100) <= frames, heard >= to || rested else { return nil }
-        return places.enumerated().flatMap { n, place -> [SpeakerTurn] in
-            let next = n + 1 < places.count ? places[n + 1].sample : sent
-            let length = Double(next - place.sample) / 16000
+        guard let last = places.last(where: { $0.time <= to }) ?? places.first else { return rested && keepsUp ? [] : nil }
+        guard last.sample / 160 + Int((min(to, heard) - last.time) * 100) <= frames, heard >= to || rested && keepsUp else { return nil }
+        return places.flatMap { place -> [SpeakerTurn] in
+            let length = Double(place.count) / 16000  // without the silence that was only added for the model
             let a = max(from - 1 - place.time, 0), b = min(to + 1 - place.time, length)
             guard b > a else { return [] }
             let first = min(place.sample / 160 + Int(a * 100), frames), end = min(place.sample / 160 + Int(b * 100), frames)
@@ -80,7 +89,9 @@ private func readGrowingTimeline(_ folder: URL) async throws -> Timeline {
     }
     try await Task.sleep(for: .milliseconds(50))
     let log = try Data(contentsOf: folder.appendingPathComponent("timing.jsonl"))
-    return Timeline(log: log.prefix(through: log.lastIndex(of: 0x0A) ?? log.startIndex)) { lengths[$0] }
+    let timeline = Timeline(log: log.prefix(through: log.lastIndex(of: 0x0A) ?? log.startIndex)) { lengths[$0] }
+    // The files are closed before the end is noted, so now they can be read whole. The lengths above may lack the last words.
+    return timeline.isFinished ? try readTimeline(folder) : timeline
 }
 
 /// Follows a recording that is still running, by reading its files as they grow. Ends when the recording has ended.
@@ -91,6 +102,8 @@ func live(_ r: EngineRequest) async throws {
     var speakers = (try? await models.loadSpeakers(live: true)).map(LiveSpeakers.init)
     var tracks = ["mic": LiveTrack("mic", from: r.from?["mic"] ?? 0), "remote": LiveTrack("remote", from: r.from?["remote"] ?? 0)]
     var said: [String: LiveSegment] = [:], unnamed: [LiveTrack.Part] = [], theirs: [TimedWord] = []
+    // How far the sound of each track has come. An interruption goes on where the words end.
+    var arrived = ["mic": tracks["mic"]!.from, "remote": tracks["remote"]!.from]
     var end = 0.0, grew = ContinuousClock.now, replayed = 0.0
     func show(_ track: String, _ part: LiveTrack.Part, _ state: LiveSegment.State, _ turns: [SpeakerTurn] = []) {
         let lines = LineBuilder.live(part.words, track: track, turns: turns, remote: theirs)
@@ -125,6 +138,12 @@ func live(_ r: EngineRequest) async throws {
         for name in ["remote", "mic"] {
             // One track can be silent because nothing arrives. The other one then says what time it is.
             let known = still ? now : max(min(timeline.end(of: name), now), now - 1)
+            // Sound that arrives late was taken for silence. It is read after all.
+            let physical = min(timeline.end(of: name), now)
+            if physical > arrived[name]!, let part = timeline.part(name, from: arrived[name]!, to: physical) {
+                tracks[name]!.goBack(to: part.spans[0].start)
+            }
+            arrived[name] = max(arrived[name]!, physical)
             let from = tracks[name]!.from, until = tracks[name]!.until(known)
             guard until - from > 0.3 || still && until > from else { continue }
             var stretches: [LiveTrack.Stretch] = []
@@ -135,7 +154,11 @@ func live(_ r: EngineRequest) async throws {
                     samples: samples, sampleRate: 16000,
                     segmentation: .voiceActivity(minimumPauseDuration: .milliseconds(Int(tracks[name]!.gap * 1000))))
                 stretches = t.segments.map { s in
-                    .init(end: min(from + s.end, until), words: s.words.map { TimedWord($0.text, from + $0.start, from + $0.end) })
+                    .init(
+                        end: min(from + s.end, until),
+                        words: s.words.map { TimedWord($0.text, from + $0.start, from + $0.end) }
+                            // Words cannot come from a hole in the recording.
+                            .filter { timeline.covers(name, $0.start, $0.end) })
                 }
             }
             let result = tracks[name]!.read(stretches, until: until, over: still && until >= known)
@@ -151,6 +174,7 @@ func live(_ r: EngineRequest) async throws {
             }
             if let part = result.speaking { show(name, part, .speaking) }
         }
+        if speakers?.keepsUp == false { behind = true }
         while let part = unnamed.first {
             guard let speakers else {
                 show("remote", part, .done)
@@ -158,7 +182,10 @@ func live(_ r: EngineRequest) async throws {
                 continue
             }
             let words = part.words
-            guard let turns = words.isEmpty ? [] : speakers.turns(words[0].start, words.last!.end) ?? (finished ? [] : nil) else { break }
+            guard
+                let turns = words.isEmpty
+                    ? [] : speakers.turns(words[0].start, words.last!.end) ?? (finished && speakers.keepsUp ? [] : nil)
+            else { break }
             show("remote", part, .done, turns)
             unnamed.removeFirst()
         }

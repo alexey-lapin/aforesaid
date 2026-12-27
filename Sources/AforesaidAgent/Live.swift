@@ -26,6 +26,8 @@ final class Live {
         var startAt = 0.0
         /// When the recording was complete. The program then has a moment to finish the last sentence.
         var over: Double?
+        /// The program has said everything, perhaps before we heard that the recording is over.
+        var finished = false
     }
     private let store: Store
     private let launch: EngineLaunch?
@@ -33,6 +35,10 @@ final class Live {
     /// False while the models are being downloaded, because that can take long and nothing else may use them.
     private let mayStart: () -> Bool
     private var session: Session?
+    /// The one before. Its last sentences may not be on the disk yet.
+    private var last: (recording: String, text: LiveText)?
+    /// One for all files, so that nothing is mixed up when live text is switched off and on again.
+    private let writing = DispatchQueue(label: "aforesaid.live", qos: .utility)
     private var watchers: [UUID: (Event) -> Void] = [:]
     private var lastBeat = 0.0
 
@@ -51,10 +57,16 @@ final class Live {
     var state: AgentStatus.LiveState {
         guard let s = session, launch != nil else { return .off }
         if s.failures >= Self.tries { return .failed }
-        if s.run != nil { return s.heard ? .running : .starting }
+        if s.run != nil || s.finished { return s.heard ? .running : .starting }
         return store.hasModels ? .starting : .missing
     }
-    func text(of id: String) -> LiveText { session?.recording == id ? session!.text : store.liveText(id) }
+    /// The recording it is about, also for a moment after its end.
+    var recording: String? { session?.recording }
+    func text(of id: String) -> LiveText {
+        if let s = session, s.recording == id { return s.text }
+        if let last, last.recording == id { return last.text }
+        return store.liveText(id)
+    }
 
     // MARK: The recording
 
@@ -62,9 +74,11 @@ final class Live {
         if session?.recording == id { return }
         end()
         guard launch != nil else { return }
-        guard let file = attempt(Log.transcripts, "Opening the file for live text", { try LiveFile(store.liveFile(id)) }) else { return }
+        guard let file = attempt(Log.transcripts, "Opening the file for live text", { try LiveFile(store.liveFile(id), writing) }) else {
+            return
+        }
         // There is some already if live text was switched off and on again.
-        session = Session(recording: id, text: store.liveText(id), file: file)
+        session = Session(recording: id, text: text(of: id), file: file)
         start()
     }
 
@@ -79,8 +93,34 @@ final class Live {
         guard let s = session else { return }
         session = nil
         s.run?.kill()
+        last = (s.recording, s.text)
+        last!.text.dropUnfinished()
         tell(.end)
         watchers = [:]
+    }
+
+    /// Nothing of it may be shown any more, also not what is still on its way.
+    func forget(recording id: String) {
+        if session?.recording == id { end() }
+        if last?.recording == id { last = nil }
+    }
+
+    func quit() {
+        end()
+        // The last sentences are small, but a broken disk must not keep the app open.
+        let saved = DispatchSemaphore(value: 0)
+        writing.async { saved.signal() }
+        if saved.wait(timeout: .now() + 2) == .timedOut { Log.transcripts.error("Live text was not saved completely") }
+    }
+
+    /// The models are about to be downloaded or repaired. It goes on by itself afterwards.
+    func makeWay() {
+        guard let run = session?.run else { return }
+        session!.job = UUID()  // its end is no crash
+        session!.run = nil
+        run.kill()
+        session!.text.dropUnfinished()
+        tell(.all(session!.text))
     }
 
     /// Once a second.
@@ -103,7 +143,9 @@ final class Live {
     // MARK: The program
 
     private func start() {
-        guard let launch, let s = session, s.run == nil, s.failures < Self.tries, clock() >= s.startAt, store.hasModels, mayStart() else {
+        guard let launch, let s = session, s.run == nil, !s.finished, s.failures < Self.tries, clock() >= s.startAt, store.hasModels,
+            mayStart()
+        else {
             return
         }
         let job = UUID()
@@ -122,13 +164,16 @@ final class Live {
         case .message(let m):
             session!.lastSign = clock()
             session!.heard = true
+            if m.done == true { session!.finished = true }
             guard let part = m.live, part.isSound else { return }
             session!.text.add(part)
-            if part.state == .done, !part.lines.isEmpty { session!.file.add(part) }
+            // Saved again once the speaker is known. The later one counts.
+            if part.state != .speaking, !part.lines.isEmpty { session!.file.add(part) }
             tell(.segment(part))
         case .ended(let code):
             session!.run = nil
             if session!.over != nil { return end() }
+            if session!.finished { return }
             Log.transcripts.error("Live text stopped with code \(code)")
             failed()
         }
@@ -158,12 +203,19 @@ final class Live {
 /// is lost, and the transcript is made from the sound anyway.
 final class LiveFile: Sendable {
     private let handle: FileHandle
-    private let queue = DispatchQueue(label: "aforesaid.live", qos: .utility)
+    private let queue: DispatchQueue
 
-    init(_ url: URL) throws {
-        let file = open(url.path, O_WRONLY | O_APPEND | O_CREAT | O_CLOEXEC, 0o600)
+    init(_ url: URL, _ queue: DispatchQueue) throws {
+        self.queue = queue
+        let file = open(url.path, O_RDWR | O_APPEND | O_CREAT | O_CLOEXEC | O_NOFOLLOW, 0o600)
         guard file >= 0 else { throw StorageError("\(url.lastPathComponent) could not be opened: \(String(cString: strerror(errno)))") }
         handle = FileHandle(fileDescriptor: file, closeOnDealloc: true)
+        // A crash can leave half a line, which must not spoil the next one.
+        let size = try handle.seekToEnd()
+        if size > 0 {
+            try handle.seek(toOffset: size - 1)
+            if try handle.read(upToCount: 1) != Data("\n".utf8) { try handle.write(contentsOf: Data("\n".utf8)) }
+        }
     }
 
     func add(_ part: LiveSegment) {

@@ -44,7 +44,10 @@ expect("words come while they are spoken", statistics.median(speaking) < 2)
 expect("it ends with the recording", seen[-1][1]["event"] == "end")
 time.sleep(1)
 saved = [json.loads(l) for l in open(folder + "live.jsonl")]
-expect("everything finished is saved", [d["id"] for _, d in parts if d["state"] == "done"] == [s["id"] for s in saved if s["track"] == "remote"])
+# A sentence is saved when its words are fixed and again when its speaker is known. The later one counts.
+last = {s["id"]: s for s in saved if s["track"] == "remote"}
+shown = {d["id"]: d for _, d in parts if d["state"] == "done"}
+expect("everything finished is saved, with its speakers", shown and {i: s["lines"] for i, s in last.items()} == {i: d["lines"] for i, d in shown.items()})
 sys.exit(failed)
 P
 failed=$?

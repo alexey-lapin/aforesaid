@@ -131,7 +131,7 @@ extension Server {
                     }
                 }
             case ("POST", ["v1", "models", "download"]):
-                try controller.jobs.download()
+                try controller.downloadModels()
                 send(c, 200, controller.status)
             default: send(c, 404, APIError("There is no \(r.method) \(r.path)"))
             }
@@ -158,6 +158,7 @@ extension Server {
             case .end: stream?.end()
             }
         }
+        if accepted { request.onClose = { [weak live] in live?.forget(watcher) } }
         if !accepted { send(c, 409, APIError("There is no live text to follow, or too many pages follow it.")) }
     }
 

@@ -59,6 +59,8 @@ export interface Status {
   /** Another number means that some recording was changed, added or deleted. */
   changes: number
   live: 'off' | 'missing' | 'starting' | 'running' | 'failed'
+  /** Whose live text is being made, also for a moment after the recording is over. */
+  liveRecording?: string
 }
 
 export interface Preferences {
