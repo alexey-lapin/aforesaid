@@ -51,10 +51,10 @@ Everything is in `~/Library/Application Support/Aforesaid`, or in `AFORESAID_HOM
 Sound is deleted 30 days after the recording, or as set with `aforesaid config --keep-audio`. This cannot be undone, so `OldSound` is careful:
 
 - It must find the sound due at 24 hourly looks in a row, while the Mac is awake and nothing is being recorded. A wrong date or a mistaken
-  setting can be put right in that time.
+  setting can be put right in that time. Every new choice of the period starts the count again.
 - Only with a transcript that can be read, is complete and has words. Not within 12 hours of someone listening.
-- Only files the recorder made. `audioDeletedAt` is noted first, so that an interrupted deletion is finished later.
-- If `settings.json` is lost or has no valid period although there are recordings, all sound is kept until you choose again.
+- Only files named in `timing.jsonl`, and `playback.m4a`. Sound you put back later stays. `audioDeletedAt` is noted first, so that an interrupted deletion is finished later.
+- If `settings.json` is lost or has no valid period although there are recordings, also while the app runs, all sound is kept until you choose again.
 
 ## Code
 

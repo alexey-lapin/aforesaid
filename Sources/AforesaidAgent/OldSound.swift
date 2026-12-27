@@ -20,6 +20,17 @@ final class OldSound {
         looked = mac.clock()  // starting the app again and again must not count as hours
     }
 
+    private struct Counts: Codable, Equatable {
+        var days: Int
+        var looks: [String: Int]
+    }
+
+    /// The user chose a period. Whatever it was before, the time for changing one's mind begins again.
+    func restart() throws {
+        ready = []
+        if FileManager.default.fileExists(atPath: store.dueFile.path) { try FileManager.default.removeItem(at: store.dueFile) }
+    }
+
     /// Once a second while nothing is being recorded. Deletes one recording's sound at a time, so that a call never waits long.
     func tick(days: Int) {
         if mac.clock() - looked >= Self.pause {
@@ -28,19 +39,24 @@ final class OldSound {
         } else if let id = ready.popLast() {
             attempt(Log.sound, "Deleting old sound") {
                 let m = try store.find(id), now = mac.date()
-                guard !inUse(id), store.soundIsDue(m, days: days, at: now) || store.soundRemains(m) else { return }
+                guard isChosen(days), !inUse(id), store.soundIsDue(m, days: days, at: now) || store.isDeletingSound(m) else { return }
                 try store.deleteSound(id, at: now)
             }
         }
     }
 
+    /// The file is asked too, in case it was lost or changed while the app runs.
+    private func isChosen(_ days: Int) -> Bool { days > 0 && (try? store.loadSettings().keepAudioDays) == days }
+
     private func look(_ days: Int) throws {
-        // If the counts are lost, they start again.
-        let before = (try? JSON.decoder.decode([String: Int].self, from: Data(contentsOf: store.dueFile))) ?? [:]
-        let now = mac.date(), all = try store.list()
-        var counts: [String: Int] = [:]
-        for m in all where store.soundIsDue(m, days: days, at: now) { counts[m.id] = min((before[m.id] ?? 0) + 1, Self.looks) }
-        if counts != before { try store.write(counts, to: store.dueFile) }
-        ready = counts.filter { $0.value >= Self.looks }.map(\.key) + all.filter(store.soundRemains).map(\.id)
+        guard isChosen(days) else { return try restart() }
+        // If the counts are lost or belong to another period, they start again.
+        let file = try? JSON.decoder.decode(Counts.self, from: Data(contentsOf: store.dueFile))
+        let before = file?.days == days ? file!.looks : [:], now = mac.date(), all = try store.list()
+        var looks: [String: Int] = [:]
+        for m in all where store.soundIsDue(m, days: days, at: now) { looks[m.id] = min((before[m.id] ?? 0) + 1, Self.looks) }
+        let counts = Counts(days: days, looks: looks)
+        if counts != file { try store.write(counts, to: store.dueFile) }
+        ready = looks.filter { $0.value >= Self.looks }.map(\.key) + all.filter(store.isDeletingSound).map(\.id)
     }
 }

@@ -330,6 +330,7 @@ final class Controller {
         try new.apply(request)
         // First what macOS may refuse, so that a refused change changes nothing.
         if let on = request.openAtLogin, on != mac.opensAtLogin() { try mac.setOpensAtLogin(on) }
+        if request.keepAudioDays != nil { try oldSound.restart() }
         try change { $0 = new }
     }
     func removeApp(_ id: String) throws {

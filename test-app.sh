@@ -4,18 +4,21 @@
 a="$PWD/build/aforesaid"  # absolute, because the script may end in another folder
 home="$(mktemp -d)" && [[ -n "$home" && -d "$home" ]] && touch "$home/made-by-test" || { echo "No temporary folder."; exit 1; }
 export AFORESAID_HOME="$home"
-copies() { # processes of the app that use our folder
-  local p
-  for p in $(pgrep AforesaidAgent); do ps -Eww -o command= -p "$p" | grep -qF "AFORESAID_HOME=$home" && echo "$p"; done
+copies() { # processes of the app that use our folder. Fails if that cannot be found out.
+  local all p code
+  all="$(pgrep AforesaidAgent)"; code=$?
+  [[ $code -le 1 ]] || return 2  # 1 means there are none
+  for p in $all; do ps -Eww -o command= -p "$p" | grep -qF "AFORESAID_HOME=$home" && echo "$p"; done
+  return 0
 }
 finish() {
-  local code=$? i
+  local code=$? i left
   [[ -f "$home/made-by-test" ]] || exit 1
   AFORESAID_HOME="$home" "$a" quit >/dev/null 2>&1
-  for i in $(seq 25); do [[ -z "$(copies)" ]] && break; sleep 0.2; done
-  if [[ -n "$(copies)" ]]; then
+  for i in $(seq 25); do left="$(copies)" || left="unknown"; [[ -z "$left" ]] && break; sleep 0.2; done
+  if [[ -n "$left" ]]; then
     # Its folder is needed to quit it.
-    echo "FAIL  the test app is still running, process $(copies | xargs). Quit it with: AFORESAID_HOME=$home $a quit"; exit 1
+    echo "FAIL  the test app may still be running, process $(echo $left). Quit it with: AFORESAID_HOME=$home $a quit"; exit 1
   fi
   rm -rf "$home"
   exit $code

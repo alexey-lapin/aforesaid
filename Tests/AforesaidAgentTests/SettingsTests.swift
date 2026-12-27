@@ -10,9 +10,11 @@ import Testing
     /// A finished recording with sound and a transcript.
     private func transcribed(_ d: Desk, words: Bool = true, partial: Bool = false) async throws -> String {
         let id = try d.record()
-        for name in ["mic-01.caf", "remote-01.caf", "playback.m4a", "timing.jsonl"] {
+        for name in ["mic-01.caf", "remote-01.caf", "playback.m4a"] {
             try Data("x".utf8).write(to: d.store.folder(id).appendingPathComponent(name))
         }
+        let log = ["mic", "remote"].map { #"{"type":"file","track":"\#($0)","file":"\#($0)-01.caf"}"# }.joined(separator: "\n")
+        try Data(log.utf8).write(to: d.store.folder(id).appendingPathComponent("timing.jsonl"))
         try d.engines.last!.succeed(words: words, partial: partial)
         try await d.wait("published") { d.state(id) == .done }
         return id
@@ -110,11 +112,40 @@ import Testing
         let d = try Desk(), id = try await transcribed(d), folder = d.store.folder(id)
         try FileManager.default.createDirectory(at: folder.appendingPathComponent("other.m4a"), withIntermediateDirectories: true)
         try Data("x".utf8).write(to: folder.appendingPathComponent("other.m4a/notes.txt"))
-        try Data("x".utf8).write(to: folder.appendingPathComponent("my export.caf"))
+        for name in ["my export.caf", "mic-99.caf"] { try Data("x".utf8).write(to: folder.appendingPathComponent(name)) }
         try FileManager.default.createDirectory(at: folder.appendingPathComponent("mic-02.caf"), withIntermediateDirectories: true)
         d.date += 31 * day
         hours(d, 25)
-        #expect(try files(d, id).filter { $0.contains(".caf") || $0.contains(".m4a") } == ["mic-02.caf", "my export.caf", "other.m4a"])
+        #expect(
+            try files(d, id).filter { $0.contains(".caf") || $0.contains(".m4a") } == [
+                "mic-02.caf", "mic-99.caf", "my export.caf", "other.m4a"
+            ])
+        // Sound the user puts back from a backup is theirs.
+        try Data("x".utf8).write(to: folder.appendingPathComponent("mic-01.caf"))
+        hours(d, 30)
+        #expect(try hasSound(d, id))
+    }
+
+    @Test func everyChoiceStartsTheTimeAgain() async throws {
+        let d = try Desk(), id = try await transcribed(d)
+        d.date += 31 * day
+        hours(d, 23)
+        try d.controller.setPreferences(.init(keepAudioDays: 0))
+        try d.controller.setPreferences(.init(keepAudioDays: 30))
+        hours(d, 23)
+        #expect(try hasSound(d, id))
+        try d.controller.setPreferences(.init(notifications: false))  // has nothing to do with it
+        hours(d, 1)
+        #expect(try !hasSound(d, id))
+    }
+
+    @Test func settingsLostWhileRunningKeepTheSound() async throws {
+        let d = try Desk(), id = try await transcribed(d)
+        d.date += 31 * day
+        hours(d, 23)
+        try FileManager.default.removeItem(at: d.store.settingsFile)
+        hours(d, 30)
+        #expect(try hasSound(d, id))
     }
 
     @Test func soundInUseWaits() async throws {
@@ -134,7 +165,8 @@ import Testing
         let d = try Desk(), id = try await transcribed(d), damaged = try await transcribed(d)
         for id in [id, damaged] {
             var m = try d.store.find(id)
-            m.audioDeletedAt = d.date  // as if the app had ended right after noting it
+            m.audioDeletedAt = d.date
+            m.deletingAudio = true  // as if the app had ended right after noting it
             try d.store.save(m)
         }
         try FileManager.default.removeItem(at: d.store.folder(damaged).appendingPathComponent("transcripts/1.json"))

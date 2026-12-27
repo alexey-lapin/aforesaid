@@ -58,6 +58,8 @@ public struct Recording: Codable, Equatable, Sendable {
     public var transcript: Processing?
     /// Set before the sound is deleted. The transcript stays.
     public var audioDeletedAt: Date?
+    /// True until all of its files are gone.
+    public var deletingAudio: Bool?
 
     public var seconds: Double? { endedAt.map { $0.timeIntervalSince(startedAt) } }
 }
@@ -266,11 +268,17 @@ public struct Store: Sendable {
 
     // MARK: Sound
 
-    /// The files the app made itself. Anything else in the folder belongs to the user.
+    /// The files the recorder wrote, by its own log, and the copy for listening. Anything else in the folder belongs to the user.
     private func soundFiles(_ id: String) throws -> [URL] {
-        try FileManager.default.contentsOfDirectory(at: folder(id), includingPropertiesForKeys: [.isRegularFileKey]).filter {
-            guard $0.lastPathComponent == "playback.m4a" || $0.lastPathComponent.wholeMatch(of: /(mic|remote)-[0-9]{2,}\.caf/) != nil
-            else { return false }
+        struct Entry: Decodable {
+            var type: String
+            var file: String?
+        }
+        let log = try Data(contentsOf: folder(id).appendingPathComponent("timing.jsonl"))
+        let names = log.split(separator: 0x0A).compactMap { try? JSON.decoder.decode(Entry.self, from: $0) }
+            .filter { $0.type == "file" }.compactMap(\.file).filter { $0.wholeMatch(of: /(mic|remote)-[0-9]{2,}\.caf/) != nil }
+        return try FileManager.default.contentsOfDirectory(at: folder(id), includingPropertiesForKeys: [.isRegularFileKey]).filter {
+            guard $0.lastPathComponent == "playback.m4a" || names.contains($0.lastPathComponent) else { return false }
             return try $0.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile == true
         }
     }
@@ -291,20 +299,22 @@ public struct Store: Sendable {
         return hasGoodTranscript(m)
     }
 
-    /// Whether a deletion was noted but not finished.
-    public func soundRemains(_ m: Recording) -> Bool {
-        m.audioDeletedAt != nil && (try? soundFiles(m.id))?.isEmpty == false && hasGoodTranscript(m)
-    }
+    /// Whether a deletion was begun but not finished. Sound that the user put back later is not that.
+    public func isDeletingSound(_ m: Recording) -> Bool { m.deletingAudio == true && hasGoodTranscript(m) }
 
     /// Notes it first, so that the rest is finished later if this is interrupted.
     public func deleteSound(_ id: String, at now: Date) throws {
         var m = try find(id)
         guard hasGoodTranscript(m) else { throw StorageError("The sound of \(id) is kept, because its transcript is not good enough.") }
+        let files = try soundFiles(m.id)
         if m.audioDeletedAt == nil {
             m.audioDeletedAt = now
+            m.deletingAudio = true
             try save(m)
         }
-        for file in try soundFiles(m.id) { try FileManager.default.removeItem(at: file) }
+        for file in files { try FileManager.default.removeItem(at: file) }
+        m.deletingAudio = nil
+        try save(m)
     }
 
     // MARK: Transcripts
