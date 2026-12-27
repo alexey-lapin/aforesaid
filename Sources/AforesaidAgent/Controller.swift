@@ -17,8 +17,8 @@ final class Controller {
     private let checks: Checks
     /// Recordings that have ended but whose files are not complete yet.
     private var closing: Set<String> = []
-    /// Deleted recordings whose text is still being removed from the search.
-    private var purging: Set<String> = []
+    /// Recordings that are being deleted, also from the search, and how often that was asked for.
+    private var deleting: [String: Int] = [:]
     private var whenClosed: [() -> Void] = []
     private var quitting = false
     /// Recordings whose final note could not be written yet, for example because the disk is full.
@@ -427,6 +427,12 @@ final class Controller {
 
     func delete(_ id: String, _ done: @escaping (Result<Void, Error>) -> Void) {
         do { try checkDelete(id) } catch { return done(.failure(error)) }
+        deleting[id, default: 0] += 1
+        func finished(_ result: Result<Void, any Error>) {
+            deleting[id] = deleting[id].flatMap { $0 > 1 ? $0 - 1 : nil }
+            done(result)
+            settle()
+        }
         jobs.cancel(id, deleting: true) { [self] result in
             let result = result.flatMap {
                 Result {
@@ -438,16 +444,13 @@ final class Controller {
                 }
             }
             // Its text is in there too. Also if only the last step of deleting failed.
-            guard (try? store.find(id)) == nil else { return done(result) }
-            purging.insert(id)
+            guard (try? store.find(id)) == nil else { return finished(result) }
             Task {
                 let isGone = await Result { try await search.forget(id) }
-                purging.remove(id)
-                done(
+                finished(
                     result.flatMap {
                         isGone.mapError { APIError("It is deleted, but the search still has its text: \($0.localizedDescription)") }
                     })
-                settle()
             }
         }
     }
@@ -461,7 +464,7 @@ final class Controller {
 
     var isBusy: Bool { recorder != nil || !closing.isEmpty }
     /// Before the app may end.
-    var hasToFinish: Bool { isBusy || !purging.isEmpty }
+    var hasToFinish: Bool { isBusy || !deleting.isEmpty }
 
     /// Starts nothing new, saves everything that is open, then calls `done`.
     func finishBeforeQuitting(_ done: @escaping () -> Void) {
@@ -476,7 +479,7 @@ final class Controller {
     }
 
     private func settle() {
-        guard closing.isEmpty, purging.isEmpty else { return }
+        guard closing.isEmpty, deleting.isEmpty else { return }
         whenClosed.forEach { $0() }
         whenClosed = []
     }

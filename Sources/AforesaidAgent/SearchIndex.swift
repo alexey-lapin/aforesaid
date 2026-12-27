@@ -40,13 +40,14 @@ actor SearchIndex {
     // MARK: Keeping it up to date
 
     /// Recordings whose text here is missing or old. Forgets those that are gone.
-    func outdated() throws -> [String] {
+    /// `generation` is the index that this is true for.
+    func outdated() throws -> (ids: [String], generation: Int) {
         try open()
         var there: [String: String] = [:]
         try rows("SELECT id, stamp FROM recordings") { there[text($0, 0)] = text($0, 1) }
         let all = try store.list().filter { $0.state != .recording }
         for id in Set(there.keys).subtracting(all.map(\.id)) { try forget(id) }
-        return all.filter { there[$0.id] != store.searchable($0).stamp }.map(\.id)
+        return (all.filter { there[$0.id] != store.searchable($0).stamp }.map(\.id), generation)
     }
 
     func add(_ id: String) throws {

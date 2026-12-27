@@ -36,8 +36,8 @@ final class Search {
         working = Task { [index, weak self] in
             var isComplete = false, failed = 0, generation: Int?
             do {
-                let all = try await index.outdated()
-                generation = await index.current()
+                let all: [String]
+                (all, generation) = try await index.outdated()
                 self?.left = all.count
                 for id in all {
                     guard let self, self.mayWork() else { break }
@@ -92,7 +92,7 @@ final class Search {
         if await index.current() != generation { seen = nil }
         await catchUp()
         // Texts wait during a call, but whoever searches should know that some are missing.
-        if seen != store.changes { left = (try? await index.outdated().count) ?? max(left, 1) }
+        if seen != store.changes { left = (try? await index.outdated().ids.count) ?? max(left, 1) }
         let limit = min(max(r.limit ?? 50, 1), 500), store = store
         let speakers = try await inBackground { try r.person.map { try voices(of: $0, store) } }
         var found: [SearchIndex.Found]

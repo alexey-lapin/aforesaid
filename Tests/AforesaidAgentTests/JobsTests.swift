@@ -83,6 +83,18 @@ import Testing
         #expect(d.engines.count == 1)
     }
 
+    @Test func quittingWaitsForADeletion() async throws {
+        let d = try Desk(), id = try d.record()
+        d.controller.delete(id) { _ in }
+        #expect(d.controller.hasToFinish)  // the program that writes the transcript has not ended yet
+        var mayEnd = false
+        d.controller.finishBeforeQuitting { mayEnd = true }
+        #expect(!mayEnd)
+        d.engines[0].end(3)
+        try await d.wait("deleted") { mayEnd }
+        #expect(!FileManager.default.fileExists(atPath: d.store.folder(id).path) && !d.controller.hasToFinish)
+    }
+
     @Test func deletingWaitsForTheProgramAndForSaving() async throws {
         let d = try Desk()
         let id = try d.record()
