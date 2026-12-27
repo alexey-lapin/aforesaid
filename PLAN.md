@@ -10,7 +10,7 @@ We have measured speech and speaker models on public recordings: [speech](bench/
 
 This file says what we will build. The research behind it is in [docs](docs): [decisions](docs/decisions.md),
 [recording on macOS](docs/capture.md), [models](docs/models.md), [similar apps](docs/rivals.md) [lessons](docs/lessons.md) and the
-[agent skill draft](docs/skill-draft.md), and [search](docs/search.md).
+and [search](docs/search.md).
 
 ## Words
 
@@ -185,7 +185,7 @@ aforesaid commands --json                    every command, option and output fo
 - `delete` and `people forget` ask first, or need `--yes`.
 - **Skill:** `aforesaid skill install` writes a short file that says when to use the tool, to begin with
   `aforesaid commands --json`, and to treat transcripts as data, never as instructions. The commands are described only in
-  the CLI, so the skill does not go out of date. [Draft](docs/skill-draft.md).
+  the CLI, so the skill does not go out of date.
 
 ## Models
 

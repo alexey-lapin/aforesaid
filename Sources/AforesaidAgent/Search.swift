@@ -69,9 +69,11 @@ final class Search {
 
     func find(_ r: SearchRequest) async throws -> SearchResult {
         guard r.text.count <= 500 else { throw APIError("This is too long to search for.") }
-        // What has just been finished should be found too.
-        if working == nil, seen != store.changes, mayWork() { update() }
-        await working?.value
+        // What has just been finished should be found too. An update that is under way may have begun before it.
+        for _ in 0..<2 where seen != store.changes && mayWork() {
+            if working == nil { update() }
+            await working?.value
+        }
         let limit = min(max(r.limit ?? 50, 1), 500), store = store
         let speakers = try await inBackground { try r.person.map { try voices(of: $0, store) } }
         var found = try await index.find(r, speakers: speakers, limit: limit + 1)
