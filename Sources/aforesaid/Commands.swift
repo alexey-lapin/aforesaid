@@ -298,7 +298,7 @@ struct Models: AsyncParsableCommand {
             try await Client.run {
                 let use = Client.store.use()
                 if output.json { return try printJSON(use) }
-                for m in use.models { print("\(m.name) (\(m.purpose.lowercased())): \(modelState(m))") }
+                for m in use.models { print("\(m.name) (\(m.purpose.prefix(1).lowercased() + m.purpose.dropFirst())): \(modelState(m))") }
                 print("Folder: \(use.modelsFolder)")
                 if !Client.store.hasModels { print("Get them with: aforesaid models download") }
             }
