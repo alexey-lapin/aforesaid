@@ -135,14 +135,14 @@ extension Server {
             case ("POST", ["v1", "page"]):
                 send(c, 200, PageLink(url: try pageLink().absoluteString))
             case ("POST", ["v1", "models", "download"]):
-                try controller.downloadModels(r.body.isEmpty ? nil : JSON.decoder.decode(DownloadRequest.self, from: r.body).model)
-                send(c, 200, controller.status)
+                let sets = try controller.downloadModels(
+                    r.body.isEmpty ? nil : JSON.decoder.decode(DownloadRequest.self, from: r.body).model)
+                send(c, 200, ModelsAnswer(sets: sets, status: controller.status))
             case ("POST", ["v1", "models", "import"]):
                 let finish: @MainActor (URL) -> Void = { [self] folder in
                     controller.importModels(from: folder) { [self] result in
                         do {
-                            try result.get()
-                            send(c, 200, controller.status)
+                            send(c, 200, ModelsAnswer(sets: try result.get(), status: controller.status))
                         } catch { send(c, 409, APIError(error.localizedDescription)) }
                     }
                 }
@@ -151,8 +151,8 @@ extension Server {
                     guard key == access.secret else { throw APIError("Only the command can name a folder.") }
                     return finish(URL(fileURLWithPath: folder))
                 }
-                controller.mac.chooseModelFolder { [self] folder in
-                    if let folder { finish(folder) } else { send(c, 200, controller.status) }
+                try controller.approval.modelFolder { [self] folder in
+                    if let folder { finish(folder) } else { send(c, 200, ModelsAnswer(sets: [], status: controller.status)) }
                 }
             case ("DELETE", _) where parts.count == 3 && parts.starts(with: ["v1", "models"]):
                 try controller.removeModel(parts[2])

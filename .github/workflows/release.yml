@@ -107,6 +107,8 @@ jobs:
           security set-key-partition-list -S apple-tool:,apple: -s -k "$secret" "$keychain" >/dev/null
           security list-keychains -d user -s "$keychain" login.keychain-db
           SIGN_IDENTITY="Aforesaid Signing" scripts/sign.sh build/Aforesaid.app
+          security delete-keychain "$keychain"  # the job stops here if that fails
+          trap - EXIT; rm "$RUNNER_TEMP/signing.p12"
       # Runs the app, so only after the certificate is gone.
       - run: scripts/package.sh
         env:
@@ -179,13 +181,14 @@ jobs:
       - name: Publish the release
         run: |
           set -euo pipefail
-          known="$(gh release list --limit 100 --json tagName,isDraft --jq ".[] | select(.tagName == \"$TAG\") | .isDraft")"
+          known="$(gh release list --limit 1000 --json tagName,isDraft --jq ".[] | select(.tagName == \"$TAG\") | .isDraft")"
           if [[ "$known" == false ]]; then
-            gh release download "$TAG" --pattern checksums.txt --output published.txt
-            cmp published.txt release/checksums.txt && echo "Published already."
-            exit
+            gh release download "$TAG" --dir published
+            cmp published/checksums.txt release/checksums.txt
+            (cd published && sha256sum --check checksums.txt)
+            echo "Published already."; exit
           fi
-          [[ -z "$known" ]] || gh release delete "$TAG" --yes  # a draft whose files did not all arrive
+          [[ -z "$known" ]] || { echo "There is a draft for $TAG. Look at it, delete it, and run the failed jobs again."; exit 1; }
           kind=(); [[ "$TAG" == *-* ]] && kind=(--prerelease)
           gh release create "$TAG" release/*.tar.gz release/checksums.txt --verify-tag --title "${TAG#v}" --generate-notes "${kind[@]}"
 
@@ -214,6 +217,7 @@ jobs:
             gh api "$folder/aforesaid.rb" --jq .content | base64 -d > old.rb
             cmp -s old.rb release/aforesaid.rb && { echo "It is there already."; exit; }
             before="$(sed -n 's/^  version "\(.*\)"$/\1/p' old.rb)"
-            [[ "$(printf '%s\n' "$before" "$VERSION" | sort -V | tail -1)" == "$VERSION" ]] || { echo "The tap has $before, which is newer."; exit 1; }
+            [[ "$before" != "$VERSION" && "$(printf '%s\n' "$before" "$VERSION" | sort -V | tail -1)" == "$VERSION" ]] \
+              || { echo "The tap has $before already, with another content or newer."; exit 1; }
           fi
           gh api -X PUT "$folder/aforesaid.rb" -f "message=aforesaid v$VERSION" -f "content=$(base64 -w0 release/aforesaid.rb)" "${old[@]}" --jq .commit.html_url

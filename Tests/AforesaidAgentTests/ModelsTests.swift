@@ -234,7 +234,7 @@ import Testing
         try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
         return url
     }
-    private func add(_ d: Desk, _ folder: URL) async throws {
+    @discardableResult private func add(_ d: Desk, _ folder: URL) async throws -> [String] {
         try await withCheckedThrowingContinuation { done in d.controller.importModels(from: folder) { done.resume(with: $0) } }
     }
 
@@ -243,8 +243,9 @@ import Testing
         for set in ModelSet.needed { try d.install(set, in: stick) }
         // One with a missing part.
         try d.install(.parakeet, in: stick)
-        try FileManager.default.removeItem(at: ModelSet.parakeet.place(ModelSet.parakeet.files[0], in: stick))
-        try await add(d, stick)
+        try FileManager.default.removeItem(at: ModelSet.parakeet.place(ModelSet.parakeet.files[3], in: stick))  // others have its size
+        #expect(Set(try await add(d, stick)) == Set(ModelSet.needed.map(\.id)))
+        #expect(d.controller.status.work.downloadProblems["parakeet"]?.contains("not complete") == true)
         let request = d.engines[0].request
         #expect(request.work == .download && request.folder == stick)
         #expect(Set(request.sets ?? []) == Set(ModelSet.needed.map(\.id)))
@@ -268,11 +269,54 @@ import Testing
         await #expect(throws: (any Error).self) { try await add(d, stick.appendingPathComponent("gone")) }
         for (n, file) in ModelSet.gigaam.files.enumerated() {
             let url = stick.appendingPathComponent("download (\(n))")
-            #expect(FileManager.default.createFile(atPath: url.path, contents: nil) && truncate(url.path, off_t(file.bytes)) == 0)
+            #expect(
+                FileManager.default.createFile(atPath: url.path, contents: Data(file.sha256.utf8))
+                    && truncate(url.path, off_t(file.bytes)) == 0)
         }
         #expect(d.engines.isEmpty)
         try await add(d, stick)
         #expect(d.engines[0].request.sets == ["gigaam"])
+    }
+
+    @Test func whatIsBeingDownloadedIsNotTakenFromAFolder() async throws {
+        let d = try Desk(models: false), stick = try folder(d)
+        try d.install(.gigaam, in: stick)
+        try d.controller.downloadModels()
+        await #expect(throws: APIError.self) { try await add(d, stick) }
+        d.engines[0].say(.init(error: "No network"))
+        d.engines[0].end(1)
+        try await add(d, stick)
+        #expect(d.engines[1].request.folder == stick && d.controller.status.work.downloadProblems["gigaam"] == nil)
+    }
+
+    @Test func whatIsMissingCanComeFromAnotherFolder() async throws {
+        let d = try Desk(models: false), stick = try folder(d), file = ModelSet.gigaam.files.min { $0.bytes < $1.bytes }!
+        try d.install(.gigaam)
+        try d.install(.gigaam, in: stick)
+        try FileManager.default.removeItem(at: ModelSet.gigaam.place(file, in: d.store.models))
+        for other in ModelSet.gigaam.files where other.path != file.path {
+            try FileManager.default.removeItem(at: ModelSet.gigaam.place(other, in: stick))
+        }
+        #expect(try await add(d, stick) == ["gigaam"])
+    }
+
+    @Test func anOptionalModelCanBeAddedDuringACall() async throws {
+        let d = try Desk(live: true), stick = try folder(d)
+        for set in ModelSet.all { try d.install(set, in: stick) }
+        for set in ModelSet.standard { try d.install(set) }
+        _ = try d.controller.start()
+        #expect(try await add(d, stick) == ["parakeet"])
+        #expect(!d.engines[0].killed)
+    }
+
+    @Test func onlyOneWindowAsksAtATime() throws {
+        let d = try Desk()
+        d.holdsWindow = true
+        try d.controller.approval.modelFolder { _ in }
+        #expect(throws: APIError.self) { try d.controller.approval.modelFolder { _ in } }
+        #expect(throws: APIError.self) { try d.controller.approval.ask("cat") { _ in } }
+        d.window?(nil)
+        try d.controller.approval.modelFolder { _ in }
     }
 
     @Test func nothingIsFetchedWhileLiveTextRunsWithoutTheVoices() throws {

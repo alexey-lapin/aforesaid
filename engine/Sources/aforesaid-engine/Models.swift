@@ -17,7 +17,11 @@ struct Models {
                 try FileManager.default.createDirectory(at: target.deletingLastPathComponent(), withIntermediateDirectories: true)
                 // Next to its place first, so that replacing it is one step.
                 let staged = target.appendingPathExtension("new")
-                try? FileManager.default.removeItem(at: staged)
+                var isFolder: ObjCBool = false
+                if FileManager.default.fileExists(atPath: staged.path, isDirectory: &isFolder) {
+                    guard !isFolder.boolValue else { throw StorageError("\(staged.path) is a folder and in the way.") }
+                    try FileManager.default.removeItem(at: staged)  // left by a crash
+                }
                 if let source {
                     try copy(file, of: set, from: source, to: staged)
                 } else {
@@ -39,11 +43,15 @@ struct Models {
 
     /// Several files can have the same size. The copy is checked, not the original, because copying can go wrong too.
     private func copy(_ file: ModelFile, of set: ModelSet, from source: ModelFolder, to staged: URL) throws {
+        var problem: (any Error)?
         for candidate in source.candidates(for: file) {
-            try FileManager.default.copyItem(at: candidate, to: staged)
-            if try ModelFile.hash(staged) == file.sha256 { return }
-            try FileManager.default.removeItem(at: staged)
+            do {
+                try FileManager.default.copyItem(at: candidate, to: staged)
+                if try ModelFile.hash(staged) == file.sha256 { return }
+            } catch { problem = error }  // another one may be readable
+            try? FileManager.default.removeItem(at: staged)
         }
+        if let problem { throw problem }
         throw StorageError("\(set.name): \(file.path) is missing in the folder, damaged, or of another version.")
     }
 

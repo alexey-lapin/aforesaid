@@ -216,6 +216,16 @@ public struct DownloadRequest: Codable, Sendable {
     public init(model: String?) { self.model = model }
 }
 
+/// What was asked for with a download or an import, even if it has ended or failed already.
+public struct ModelsAnswer: Codable, Sendable {
+    public var sets: [String]
+    public var status: AgentStatus
+    public init(sets: [String], status: AgentStatus) {
+        self.sets = sets
+        self.status = status
+    }
+}
+
 public struct ImportRequest: Codable, Sendable {
     /// Where copies of the models are. Nil lets the user choose in a window of the app.
     public var folder: String?

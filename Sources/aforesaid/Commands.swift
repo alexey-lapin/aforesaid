@@ -316,8 +316,7 @@ struct Models: AsyncParsableCommand {
         var model: String?
         func run() async throws {
             try await Client.run {
-                let s: AgentStatus = try await Client.call("POST", "models/download", body: DownloadRequest(model: model))
-                try await Models.wait(for: Set(model.map { [$0] } ?? s.work.downloading + s.work.toDownload), s)
+                try await Models.wait(for: Client.call("POST", "models/download", body: DownloadRequest(model: model)))
             }
         }
     }
@@ -331,14 +330,17 @@ struct Models: AsyncParsableCommand {
         func run() async throws {
             try await Client.run {
                 let path = URL(fileURLWithPath: (folder as NSString).expandingTildeInPath).path
-                let s: AgentStatus = try await Client.call("POST", "models/import", body: ImportRequest(folder: path), timeout: 300)
-                try await Models.wait(for: Set(s.work.downloading + s.work.toDownload), s)
+                let answer: ModelsAnswer = try await Client.call(
+                    "POST", "models/import", body: ImportRequest(folder: path), timeout: 300)
+                for (id, problem) in answer.status.work.downloadProblems where !answer.sets.contains(id) { note(problem) }
+                try await Models.wait(for: answer)
             }
         }
     }
     /// Until these sets are installed, or could not be.
-    private static func wait(for sets: Set<String>, _ first: AgentStatus) async throws {
-        var s = first, shown = -1
+    private static func wait(for answer: ModelsAnswer) async throws {
+        let sets = Set(answer.sets)
+        var s = answer.status, shown = -1
         while !sets.isDisjoint(with: s.work.downloading + s.work.toDownload) {
             let now = Int((s.work.progress ?? 0) * 100)
             if now != shown, !sets.isDisjoint(with: s.work.downloading) {

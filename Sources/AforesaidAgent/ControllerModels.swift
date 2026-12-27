@@ -4,31 +4,39 @@ import Foundation
 /// Which models are there.
 extension Controller {
     /// Without a name, all that every installation needs, and optional ones of which something is there. Also checks and repairs.
-    func downloadModels(_ id: String? = nil) throws {
+    /// Returns the IDs of what was asked for.
+    @discardableResult func downloadModels(_ id: String? = nil) throws -> [String] {
         let sets =
             try id.map { [try ModelSet.optional($0)] }
             ?? ModelSet.all.filter { !$0.isOptional || $0.hasFiles(in: store.models) }
-        try get(sets)
+        return try get(sets)
     }
 
     /// Copies the models that are complete in a folder, instead of downloading them.
-    func importModels(from folder: URL, _ done: @escaping @MainActor (Result<Void, any Error>) -> Void) {
-        let models = store.models
+    func importModels(from folder: URL, _ done: @escaping @MainActor (Result<[String], any Error>) -> Void) {
+        let models = store.models, hash = mac.modelHash
         Task {
             do {
-                let sets = try await inBackground { try ModelFolder(folder).sets(for: models) }
-                try get(sets, from: folder)
-                done(.success(()))
+                let found = try await inBackground { try ModelFolder(folder).sets(for: models, hash: hash) }
+                let ids = try get(found.complete, from: folder)
+                jobs.leftOut(found.leftOut)
+                done(.success(ids))
             } catch { done(.failure(error)) }
         }
     }
 
-    private func get(_ sets: [ModelSet], from folder: URL? = nil) throws {
-        // It would read a file that is being replaced.
-        if live.isRunning, sets.contains(where: { !$0.isOptional }) {
-            throw APIError("Live text is using the models. Try again after the call.")
+    private func get(_ all: [ModelSet], from folder: URL? = nil) throws -> [String] {
+        var sets = all
+        if live.isRunning {
+            // It would read a file that is being replaced. From a whole folder, an optional model can still be added.
+            if folder != nil { sets.removeAll { !$0.isOptional && $0.isInstalled(in: store.models) } }
+            guard !sets.isEmpty, sets.allSatisfy(\.isOptional) else {
+                throw APIError("Live text is using the models. Try again after the call.")
+            }
         }
-        try jobs.download(sets.map(\.id), from: folder)
+        let ids = sets.map(\.id)
+        try jobs.download(ids, from: folder)
+        return ids
     }
 
     func removeModel(_ id: String) throws {

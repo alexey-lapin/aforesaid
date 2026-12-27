@@ -17,6 +17,8 @@ final class Jobs {
         var recording: String?  // nil while checking or downloading models
         var sets: [String] = []
         var job: String
+        /// The folder that models are copied from.
+        var source: URL?
         /// The unfinished transcript. A download has none.
         var output: URL?
         /// How the speakers sound. May be missing.
@@ -178,12 +180,22 @@ final class Jobs {
     /// Also checks and repairs models that are already there.
     func download(_ sets: [String], from folder: URL? = nil) throws {
         guard launchEngine != nil else { throw APIError("This build of Aforesaid cannot make transcripts.") }
+        if let running, running.source != folder, let id = sets.first(where: running.sets.contains) {
+            let name = ModelSet.all.first { $0.id == id }?.name ?? id
+            throw APIError("\(name) is already being fetched from somewhere else. Try again when that is done.")
+        }
         for id in sets {
             problems[id] = nil
             folders[id] = folder
         }
         wanted.formUnion(Set(sets).subtracting(running?.sets ?? []))
         run()
+        onChange()
+    }
+
+    /// Models that were in a folder, but not complete. Says so where a failed download would.
+    func leftOut(_ reasons: [String: String]) {
+        for (id, reason) in reasons where !wanted.contains(id) && running?.sets.contains(id) != true { problems[id] = reason }
         onChange()
     }
 
@@ -249,7 +261,9 @@ final class Jobs {
     }
 
     private func launch(_ start: EngineLaunch, _ recording: String?, _ request: EngineRequest, _ job: String, _ output: URL?) {
-        running = Running(recording: recording, sets: request.sets ?? [], job: job, output: output, lastSign: clock())
+        running = Running(
+            recording: recording, sets: request.sets ?? [], job: job, source: recording == nil ? request.folder : nil, output: output,
+            lastSign: clock())
         Log.transcripts.info("Engine starts: \(request.work.rawValue, privacy: .public)")
         do { running!.run = try start(request) { [weak self] in self?.heard($0, job) } } catch {
             running!.last.error = "The transcription program could not be started: \(error.localizedDescription)"
@@ -292,10 +306,8 @@ final class Jobs {
         guard let id = r.recording else {
             for id in r.sets { problems[id] = problem }
             if problem == nil {
-                let names = ModelSet.all.filter { $0.isOptional && r.sets.contains($0.id) }.map(\.name)
-                notify(
-                    "Ready to transcribe",
-                    names.isEmpty ? "The speech models are installed." : "\(names.joined(separator: ", ")) is installed.")
+                let names = ModelSet.all.filter { r.sets.contains($0.id) }.map(\.name).joined(separator: ", ")
+                notify(store.hasModels ? "Ready to transcribe" : "Some speech models are still missing", "Installed: \(names)")
             }
             return end()
         }

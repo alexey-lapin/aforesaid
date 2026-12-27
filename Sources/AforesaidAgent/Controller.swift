@@ -43,7 +43,7 @@ final class Controller {
         self.store = store
         self.mac = mac
         playback = Playback(store: store, mac: mac)
-        approval = Approval(show: mac.approve)
+        approval = Approval(show: mac.approve, choose: mac.chooseModelFolder)
         checks = Checks(mac: mac, folder: store.root)
         oldSound = OldSound(store: store, mac: mac, playback: playback)
         try store.prepare()

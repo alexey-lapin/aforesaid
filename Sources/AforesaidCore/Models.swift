@@ -71,8 +71,9 @@ public struct ModelSet: Sendable {
         for file in files {  // before anything is gone
             var isFolder: ObjCBool = false
             let url = place(file, in: models)
-            guard !FileManager.default.fileExists(atPath: url.path, isDirectory: &isFolder) || !isFolder.boolValue else {
-                throw StorageError("\(url.path) is a folder and not ours, so nothing was removed.")
+            for one in [url, url.appendingPathExtension("new")]
+            where FileManager.default.fileExists(atPath: one.path, isDirectory: &isFolder) && isFolder.boolValue {
+                throw StorageError("\(one.path) is a folder and not ours, so nothing was removed.")
             }
         }
         var folders: Set<String> = [home.path]

@@ -66,13 +66,16 @@ final class Desk {
 
     /// What the user chooses when asked for a folder with models.
     var modelFolder: URL?
+    /// Leaves the window open until the test calls `window`.
+    var holdsWindow = false
+    var window: ((URL?) -> Void)?
 
     /// In another folder: a copy of the models from another computer.
     func install(_ set: ModelSet, in models: URL? = nil) throws {
         for file in set.files {
             let url = set.place(file, in: models ?? store.models)
             try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-            #expect(FileManager.default.createFile(atPath: url.path, contents: nil))
+            #expect(FileManager.default.createFile(atPath: url.path, contents: Data(file.sha256.utf8)))  // `modelHash` reads it
             #expect(truncate(url.path, off_t(file.bytes)) == 0)  // the right size, but takes no space
         }
     }
@@ -124,7 +127,8 @@ final class Desk {
                     return run
                 },
                 approve: { [unowned self] command, answer in questions.append((command, answer)) },
-                chooseModelFolder: { [unowned self] answer in answer(modelFolder) },
+                chooseModelFolder: { [unowned self] answer in holdsWindow ? (window = answer) : answer(modelFolder) },
+                modelHash: { String(decoding: try Data(contentsOf: $0, options: .mappedIfSafe).prefix(64), as: UTF8.self) },
                 engine: { [unowned self] request, event in
                     engines.append(FakeEngine(request, event))
                     return engines.last!

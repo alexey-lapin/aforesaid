@@ -32,7 +32,9 @@ struct Mac {
     var summarize: CommandLaunch
     var approve: Approval.Question
     /// Lets the user choose a folder with models. Nil if they did not.
-    var chooseModelFolder: (_ answer: @escaping @MainActor (URL?) -> Void) -> Void
+    var chooseModelFolder: Approval.FolderQuestion
+    /// The checksum of a model file. Slow, and not called on the main thread.
+    var modelHash: @Sendable (URL) throws -> String
     /// Nil in a build without the transcription program.
     var engine: EngineLaunch?
 
@@ -65,6 +67,7 @@ struct Mac {
             summarize: { try CommandRun.launch($0, $1, $2) },
             approve: { Approval.window($0, $1) },
             chooseModelFolder: { Windows.chooseModelFolder($0) },
+            modelHash: { try ModelFile.hash($0) },
             engine: EngineProcess.launcher)
     }
 }

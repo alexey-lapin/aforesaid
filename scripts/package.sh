@@ -64,7 +64,7 @@ class Aforesaid < Formula
       Calls in Teams are recorded by themselves from then on. To switch that off:
                            aforesaid auto off
 
-      Quit before every update, because Homebrew removes the files of the running app:
+      Before every update, wait for a call to end and quit, because Homebrew removes the files of the running app:
                            aforesaid quit && brew upgrade aforesaid && aforesaid launch
     EOS
   end

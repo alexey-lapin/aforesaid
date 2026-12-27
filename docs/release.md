@@ -10,7 +10,8 @@
 Each run builds again from the commit it was started on, and publishes only what it has tested itself.
 
 **If a run fails at `publish` or `tap`,** choose "Re-run failed jobs". Both go on where they stopped, with the same files, and refuse if the
-tag, the release or the tap already holds something else or newer. A new run would refuse the version, because its tag exists.
+tag, the release or the tap already holds something else or newer, or if there is a draft: look at it and delete it first. The files of a
+release run are kept for 30 days, those of a trial for one. A new run would refuse the version, because its tag exists.
 
 ## What was tried, and what was not
 

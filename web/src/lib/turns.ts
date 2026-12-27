@@ -22,7 +22,7 @@ export function turns(lines: Line[]): Turn[] {
   const out: Turn[] = []
   for (const line of lines) {
     const echo = line.flags?.includes('echo') ?? false
-    const unsure = line.flags?.includes('overlap') ?? false
+    const unsure = line.flags?.some((f) => f === 'overlap' || f === 'far') ?? false
     const last = out.at(-1)
     if (
       last && last.speaker === line.speaker && last.mine === (line.track === 'mic') && last.echo === echo &&

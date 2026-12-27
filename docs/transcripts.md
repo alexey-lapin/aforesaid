@@ -253,6 +253,7 @@ against the copy we tested, because compiling it needs Apple's Metal toolchain. 
 
 ```
 python3 -I engine/check.py MODELS_DIR     text, times and speakers of a made-up meeting (needs bench/data). Also with --parakeet
+python3 -I engine/check.py MODELS_DIR --import   the models from a folder with other names, and a damaged one
 scripts/test-live.sh MODELS_DIR                 a fake call with real speech: engine, app, command and browser
 python3 -I engine/growing.py MODELS_DIR    live text on files that grow, with late sound; a minute. Also with --restart
 python3 -I engine/live.py MODELS_DIR SET   live text on the test clips, scored with bench/speech/score.py

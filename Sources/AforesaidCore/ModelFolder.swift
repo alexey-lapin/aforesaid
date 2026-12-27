@@ -20,20 +20,39 @@ public struct ModelFolder: Sendable {
         }
     }
 
-    /// What could be this file.
+    /// What could be this file, by its size.
     public func candidates(for file: ModelFile) -> [URL] { places[file.bytes] ?? [] }
 
-    /// The models that are complete with what is here, and what is in `models` already.
-    public func sets(for models: URL) throws -> [ModelSet] {
-        let here = ModelSet.all.filter { !candidates(for: $0.files.max { $0.bytes < $1.bytes }!).isEmpty }
-        guard !here.isEmpty else { throw StorageError("There are no models for Aforesaid in this folder.") }
-        func missing(_ set: ModelSet) -> ModelFile? {
-            set.files.first { candidates(for: $0).isEmpty && !set.isPresent($0, in: models) }
+    public struct Found: Sendable {
+        /// Every file is here or in place already.
+        public var complete: [ModelSet] = []
+        /// Why the others cannot be added, by ID.
+        public var leftOut: [String: String] = [:]
+    }
+
+    /// Reads every file that could belong to a model, because small files of different models have the same size.
+    public func sets(for models: URL, hash: (URL) throws -> String) throws -> Found {
+        var known: [URL: String] = [:]
+        func has(_ file: ModelFile) -> Bool {
+            candidates(for: file).contains { url in
+                let digest = known[url] ?? (try? hash(url)) ?? ""  // an unreadable one is as good as none
+                known[url] = digest
+                return digest == file.sha256
+            }
         }
-        let complete = here.filter { missing($0) == nil }
-        guard !complete.isEmpty else {
-            throw StorageError("\(here[0].name) is not complete in this folder: \(missing(here[0])!.path) is missing.")
+        var found = Found()
+        for set in ModelSet.all {
+            let missing = set.files.filter { !has($0) }
+            if missing.count == set.files.count { continue }
+            if let gone = missing.first(where: { !set.isPresent($0, in: models) }) {
+                found.leftOut[set.id] = "\(set.name) is not complete in the folder: \(gone.path) is missing or damaged."
+            } else {
+                found.complete.append(set)
+            }
         }
-        return complete
+        guard !found.complete.isEmpty else {
+            throw StorageError(found.leftOut.values.min() ?? "There are no models for Aforesaid in this folder.")
+        }
+        return found
     }
 }

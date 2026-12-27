@@ -99,7 +99,9 @@ public struct Transcript: Codable, Equatable, Sendable {
                 out += translation()
                 block = []
                 // A question mark is enough: people talk over each other all the time.
-                let note = l.flags?.contains(.echo) == true ? " (possibly an echo)" : l.flags?.contains(.overlap) == true ? "?" : ""
+                let note =
+                    l.flags?.contains(.echo) == true
+                    ? " (possibly an echo)" : l.flags.map { $0.contains(.overlap) || $0.contains(.far) } == true ? "?" : ""
                 out +=
                     (last == nil ? "" : "\n")
                     + "\n**\(Self.name(l.speaker, names))**\(note) · \(m.startedAt.addingTimeInterval(l.start).formatted(time)) · \(Self.clock(l.start))\n\n\(l.text)"
