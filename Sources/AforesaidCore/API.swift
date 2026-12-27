@@ -157,6 +157,12 @@ public struct PreferencesRequest: Codable, Sendable {
     }
 }
 
+/// A folder to show in the Finder. Only these, never a path from outside.
+public struct ShowRequest: Codable, Sendable {
+    public enum Folder: String, Codable, Sendable { case models, recordings }
+    public var folder: Folder
+}
+
 /// An app on this Mac that could be added as a call app.
 public struct Program: Codable, Equatable, Sendable {
     public var id: String

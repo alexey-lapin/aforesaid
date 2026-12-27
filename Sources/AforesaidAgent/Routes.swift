@@ -1,4 +1,5 @@
 import AforesaidCore
+import AppKit
 import Foundation
 import Network
 
@@ -71,6 +72,17 @@ extension Server {
             case ("POST", ["v1", "settings"]):
                 try controller.setPreferences(JSON.decoder.decode(PreferencesRequest.self, from: r.body))
                 send(c, 200, controller.preferences)
+            case ("GET", ["v1", "storage"]):
+                DispatchQueue.global(qos: .userInitiated).async { @Sendable [store = controller.store] in
+                    let use = store.use()
+                    DispatchQueue.main.async { self.send(c, 200, use) }
+                }
+            case ("POST", ["v1", "show"]):
+                let folder = try JSON.decoder.decode(ShowRequest.self, from: r.body).folder
+                let url = folder == .models ? controller.store.models : controller.store.recordings
+                guard FileManager.default.fileExists(atPath: url.path) else { throw APIError("This folder does not exist yet.") }
+                NSWorkspace.shared.open(url)
+                send(c, 200, [String: String]())
             case ("GET", ["v1", "programs"]):
                 DispatchQueue.global(qos: .userInitiated).async { @Sendable in
                     let programs = installedPrograms()

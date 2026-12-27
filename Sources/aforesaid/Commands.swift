@@ -102,6 +102,16 @@ struct Doctor: AsyncParsableCommand {
             }
             if !output.json { note("Checking. Please answer any permission question from macOS.") }
             checks += try await Client.call("POST", "check", timeout: 300, as: [Check].self)
+            let use = Client.store.use(), wanted = (try await Client.call("GET", "settings", as: Preferences.self)).transcribe
+            checks.append(
+                Check(
+                    "Speech models", Client.store.hasModels || !wanted,
+                    use.models.map { "\($0.name): \(modelState($0))" }.joined(separator: ", ") + ". In \(use.modelsFolder)."
+                        + (Client.store.hasModels ? "" : " Get them with: aforesaid models download")))
+            checks.append(
+                Check(
+                    "Recordings", true,
+                    "\(use.recordings), sound \(size(use.soundBytes)), text \(size(use.textBytes)). In \(use.recordingsFolder)."))
             if output.json { try printJSON(checks) } else { for c in checks { print("\(c.ok ? "ok" : "!!")  \(c.name): \(c.detail)") } }
             if checks.contains(where: { !$0.ok }) { throw ExitCode(1) }
         }
@@ -261,14 +271,30 @@ struct Apps: AsyncParsableCommand {
     }
 }
 
+func size(_ bytes: Int) -> String { bytes.formatted(.byteCount(style: .file)) }
+
+func modelState(_ m: StorageUse.Model) -> String {
+    switch m.state {
+    case .installed: "installed, \(size(m.bytes))"
+    case .incomplete: "incomplete, \(size(m.bytes)) of \(size(m.fullBytes))"
+    case .missing: "not installed, \(size(m.fullBytes)) to download"
+    }
+}
+
 struct Models: AsyncParsableCommand {
     static let configuration = CommandConfiguration(
         abstract: "Show or get the speech models.", subcommands: [State.self, Download.self], defaultSubcommand: State.self)
     struct State: AsyncParsableCommand {
-        static let configuration = CommandConfiguration(commandName: "status", abstract: "Show whether the models are installed.")
+        static let configuration = CommandConfiguration(
+            commandName: "status", abstract: "Show which models are installed, how large they are and where.")
+        @OptionGroup var output: Output
         func run() async throws {
             try await Client.run {
-                print(Client.store.hasModels ? "Installed: \(ModelFile.set)" : "Not installed. Get them with: aforesaid models download")
+                let use = Client.store.use()
+                if output.json { return try printJSON(use) }
+                for m in use.models { print("\(m.name) (\(m.purpose.lowercased())): \(modelState(m))") }
+                print("Folder: \(use.modelsFolder)")
+                if !Client.store.hasModels { print("Get them with: aforesaid models download") }
             }
         }
     }

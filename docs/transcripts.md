@@ -21,6 +21,7 @@ A program that shows no progress for ten minutes is stopped. An interrupted reco
 
 ```
 aforesaid models download        once, 690 MB; run it again to check and repair the files
+aforesaid models                 which are installed, how large and in which folder; also in `doctor` and on the Status page
 aforesaid transcript [ID]        read it, or --json
 aforesaid transcribe [ID]        make a new one; --cancel stops it
 ```

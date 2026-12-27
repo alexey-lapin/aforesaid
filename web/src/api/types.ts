@@ -67,3 +67,13 @@ export interface Check {
   ok: boolean
   detail: string
 }
+
+export interface StorageUse {
+  models: { name: string; purpose: string; state: 'installed' | 'incomplete' | 'missing'; bytes: number; fullBytes: number }[]
+  modelsFolder: string
+  recordings: number
+  soundBytes: number
+  textBytes: number
+  recordingsFolder: string
+  freeBytes: number
+}

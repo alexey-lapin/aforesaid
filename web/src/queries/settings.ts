@@ -1,5 +1,5 @@
 import { useMutation, useQuery } from '@pinia/colada'
-import type { Check, Preferences, PreferencesChange, Program } from '../api/types'
+import type { Check, Preferences, PreferencesChange, Program, StorageUse } from '../api/types'
 import { useAccessStore } from '../stores/access'
 import { useChange } from './change'
 import { keys } from './keys'
@@ -21,6 +21,12 @@ export function usePrograms() {
 export const useSetApp = () =>
   useChange<{ id: string; automatic: boolean; name?: string }>((access, app) => access.ask('POST', 'apps', app))
 export const useRemoveApp = () => useChange<string>((access, id) => access.ask('DELETE', `apps/${encodeURIComponent(id)}`))
+
+export function useStorage() {
+  const access = useAccessStore()
+  return useQuery({ key: keys.storage, staleTime: 0, query: ({ signal }) => access.ask<StorageUse>('GET', 'storage', undefined, signal) })
+}
+export const useShowFolder = () => useChange<'models' | 'recordings'>((access, folder) => access.ask('POST', 'show', { folder }))
 
 export const useDownloadModels = () => useChange((access) => access.ask('POST', 'models/download'))
 /** Plays a silent sound and may make macOS ask for a permission, so it only runs when the user wants it. */

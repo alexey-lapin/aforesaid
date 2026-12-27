@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { Line, Recording } from '../src/api/types'
 import { keepingLabel, losingSound } from '../src/lib/keeping'
+import { size } from '../src/lib/size'
 import { clock, day, duration, timeOfDay } from '../src/lib/time'
 import { lineAt, speakerName, turns, voiceColor } from '../src/lib/turns'
 
@@ -47,6 +48,13 @@ describe('keeping sound', () => {
       recording('done', '2026-01-01T00:00:00Z', '2026-02-01T00:00:00Z'), recording('done', '2026-03-30T00:00:00Z')]
     expect([1, 7, 30, 31, 0].map((days) => losingSound(all, days, now))).toEqual([2, 1, 1, 0, 0])
     expect([0, 1, 30, 365].map(keepingLabel)).toEqual(['For good', '1 day', '30 days', '1 year'])
+  })
+})
+
+describe('size', () => {
+  it('counts like the Finder', () => {
+    expect([0, 999, 1000, 486273806, 999_600_000, 184_300_000_000, 5_250_000_000].map(size))
+      .toEqual(['0 bytes', '999 bytes', '1 kB', '486 MB', '1.0 GB', '184 GB', '5.3 GB'])
   })
 })
 

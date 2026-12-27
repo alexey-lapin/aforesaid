@@ -64,6 +64,16 @@ test('shows what failed, tries it again, and checks recording only when asked', 
   await page.screenshot({ path: 'test-results/status.png' })
 })
 
+test('shows what takes up space, and where', async ({ page, app }) => {
+  await page.getByRole('link', { name: 'Status' }).click()
+  await expect(page.getByText('Installed, 486 MB')).toBeVisible()
+  await expect(page.getByText('Not installed, 200 MB to download')).toBeVisible()
+  await expect(page.getByText('/Users/x/Library/Application Support/Aforesaid/models')).toBeVisible()
+  await page.getByRole('button', { name: 'Show the models in Finder' }).click()
+  await expect.poll(() => app.sent).toEqual({ folder: 'models' })
+  await page.screenshot({ path: 'test-results/storage.png', fullPage: true })
+})
+
 test('still shows the transcript when the sound is deleted', async ({ page, app }) => {
   app.recordings = app.recordings.map((r) => ({ ...r, audioDeletedAt: '2026-04-01T09:00:00Z' }))
   app.status = { ...app.status, changes: 2 }

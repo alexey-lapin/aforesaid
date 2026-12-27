@@ -1,0 +1,26 @@
+import AforesaidCore
+import Foundation
+import Testing
+
+@Suite struct StorageUseTests {
+    @Test func countsModelsSoundAndText() throws {
+        let s = Store(root: FileManager.default.temporaryDirectory.appendingPathComponent("aforesaid-use-\(UUID().uuidString)"))
+        defer { try? FileManager.default.removeItem(at: s.root) }
+        try s.prepare()
+        #expect(s.use().models.map(\.state) == [.missing, .missing])
+        #expect(s.use().models.map(\.fullBytes).reduce(0, +) == ModelFile.all.reduce(0) { $0 + $1.bytes })
+        for file in ModelFile.all where file.path.hasPrefix(ModelFile.speechFolder) || file.path.hasSuffix(".mil") {
+            let url = s.models.appendingPathComponent(file.path)
+            try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+            #expect(FileManager.default.createFile(atPath: url.path, contents: nil))
+            #expect(truncate(url.path, off_t(file.bytes)) == 0)  // the right size, but takes no space
+        }
+        let m = try s.create(title: "A", app: "a", startedBy: "test", at: Date())
+        try Data(count: 1000).write(to: s.folder(m.id).appendingPathComponent("mic-01.caf"))
+        try Data(count: 500).write(to: s.folder(m.id).appendingPathComponent("playback.m4a"))
+        let use = s.use()
+        #expect(use.models.map(\.state) == [.installed, .incomplete])
+        #expect(use.models[0].bytes == use.models[0].fullBytes)
+        #expect(use.recordings == 1 && use.soundBytes == 1500 && use.textBytes > 0 && use.freeBytes > 0)
+    }
+}

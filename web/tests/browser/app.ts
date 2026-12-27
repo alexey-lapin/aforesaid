@@ -87,6 +87,15 @@ export class FakeApp {
       case 'POST settings':
         this.preferences = { ...this.preferences, ...(this.sent as Partial<Preferences>) }
         return json(200, this.preferences)
+      case 'GET storage': return json(200, {
+        models: [
+          { name: 'GigaAM v4', purpose: 'Speech to text', state: 'installed', bytes: 486273806, fullBytes: 486273806 },
+          { name: 'Nemotron 3', purpose: 'Who is speaking', state: 'missing', bytes: 0, fullBytes: 200000000 }
+        ],
+        modelsFolder: '/Users/x/Library/Application Support/Aforesaid/models', recordings: 2, soundBytes: 700000000, textBytes: 90000,
+        recordingsFolder: '/Users/x/Library/Application Support/Aforesaid/recordings', freeBytes: 184000000000
+      })
+      case 'POST show': return json(200, {})
       case 'GET programs': return json(200, [{ id: 'us.zoom.xos', name: 'Zoom' }, { id: 'com.microsoft.teams2', name: 'Microsoft Teams' }])
       case 'POST apps': {
         const app = this.sent as { id: string; name?: string; automatic: boolean }

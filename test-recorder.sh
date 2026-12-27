@@ -6,7 +6,7 @@ cd "$(dirname "$0")" && source ./test-app.sh || exit 1
 fake="probe/build/Aforesaid Fake Call.app"
 failed=0
 # Only the fake app, so that a real call during the test is not recorded a second time.
-echo '{"automatic":true,"appAutomatic":{"teams":false},"customApps":[{"id":"fake","name":"Fake","programs":["app.aforesaid.fakecall"],"signal":{"marker":{"_0":"call in progress"}},
+echo '{"automatic":true,"transcribe":false,"appAutomatic":{"teams":false},"customApps":[{"id":"fake","name":"Fake","programs":["app.aforesaid.fakecall"],"signal":{"marker":{"_0":"call in progress"}},
   "grace":4,"automaticByDefault":true}]}' > "$AFORESAID_HOME/settings.json"
 
 expect() { # name, wanted text, actual text
