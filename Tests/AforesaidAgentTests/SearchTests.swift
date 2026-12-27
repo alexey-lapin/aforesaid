@@ -32,7 +32,12 @@ import Testing
             ("cut budget", [budget, other]), ("the budget cut", [budget, other]), ("about the budget", [other]), ("it out", [other]),
             ("budget friday", []), ("пятницу5", []), (" ?! ", []), (#"" OR NEAR(* 'x"#, [])
         ]
-        for (query, found) in expected { #expect(try await texts(d, query) == found, "\(query)") }
+        var words = Words()  // macOS makes the forms, and each version knows other words
+        for (query, found) in expected {
+            #expect(
+                try await texts(d, query) == found,
+                "\(query) as \(words.forms(query)) in \((found + [meeting, deploy, budget, other]).map { words.forms($0) })")
+        }
     }
 
     @Test func saysWhereAndWho() async throws {

@@ -36,7 +36,7 @@ done
 out="$(grep -nE 'swiftLanguageMode\(|unsafeFlags' Package.swift engine/Package.swift)"
 [[ -z "$out" ]] || bad "Swift 6 mode is switched off" "$out"
 
-out="$(swift test -Xswiftc -warnings-as-errors 2>&1)" || bad "build and tests" "$(echo "$out" | grep -E 'error:|warning:|recorded an issue|Fatal' | sort -u | head -20)"
+out="$(swift test -Xswiftc -warnings-as-errors 2>&1)" || bad "build and tests" "$(echo "$out" | grep -E 'error:|warning:|recorded an issue|↳|Fatal' | sort -u | head -20)"
 echo "$out" | grep -oE 'Test run with .*'
 # Swift does not turn every warning into an error.
 warnings="$(echo "$out" | grep -aE '^/.*warning:' | sort -u)"
