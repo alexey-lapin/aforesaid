@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import { computed, shallowRef, watch } from 'vue'
+import { computed, shallowRef, useId, watch } from 'vue'
 import type { Keeping } from '../api/types'
-import { keepingLabel, oldEnough, type Sound } from '../lib/keeping'
+import { isPeriod, keepingLabel, LONGEST, oldEnough, type Sound } from '../lib/keeping'
 import { useRecordings } from '../queries/recordings'
 import SettingRow from './SettingRow.vue'
 
@@ -10,31 +10,41 @@ const emit = defineEmits<{ change: [keeping: Keeping] }>()
 const days = computed(() => keeping[sound])
 const { data: recordings } = useRecordings()
 
-/** Also shows a number of days that was set with the command. */
+const CUSTOM = -1
+/** Also shows a number of days of one's own. */
 const items = computed(() =>
   [...new Set([7, 30, 90, 365, days.value])].filter((d) => d > 0).sort((a, b) => a - b).concat(0).map((d) => ({ label: keepingLabel(d), value: d }))
+    .concat({ label: 'Custom…', value: CUSTOM })
 )
-/** Waits for a confirmation, because it would delete something. */
+/** What the dialog is about: a number of one's own, or only a confirmation, because it would delete something. */
+const asking = shallowRef<'custom' | 'shorter'>()
 const wanted = shallowRef<number>()
 const withWanted = (value: number): Keeping => ({ ...keeping, [sound]: value })
+const isShorter = (value: number) => value !== 0 && (days.value === 0 || value < days.value)
+const isValid = computed(() => isPeriod(wanted.value))
+const deletes = computed(() => isValid.value && isShorter(wanted.value!))
+const open = computed({ get: () => asking.value !== undefined, set: (now) => { if (!now) asking.value = undefined } })
 // Changed elsewhere meanwhile. The question was about something that is no longer so.
-watch(() => [keeping.originals, keeping.merged].join(), () => (wanted.value = undefined))
+watch(() => [keeping.originals, keeping.merged].join(), () => (asking.value = undefined))
 const losing = computed(() => {
-  if (!recordings.value || wanted.value === undefined) return ''
+  if (!recordings.value || !deletes.value) return ''
   // A shorter time for the originals can also let the merged sound go, because that never goes first.
   const count = Math.max(...(['originals', 'merged'] as const).map((s) => oldEnough(recordings.value!, s, withWanted(wanted.value!))))
   return count === 0 ? 'No recording is that old now. ' : `Now ${count === 1 ? '1 recording is' : `${count} recordings are`} that old. `
 })
 
 function choose(value: number) {
-  const shorter = value !== 0 && (days.value === 0 || value < days.value)
-  if (shorter) wanted.value = value
+  wanted.value = value === CUSTOM ? days.value || undefined : value
+  if (value === CUSTOM) asking.value = 'custom'
+  else if (isShorter(value)) asking.value = 'shorter'
   else emit('change', withWanted(value))
 }
 function confirm() {
-  if (wanted.value !== undefined) emit('change', withWanted(wanted.value))
-  wanted.value = undefined
+  if (!isValid.value) return
+  asking.value = undefined
+  if (wanted.value !== days.value) emit('change', withWanted(wanted.value!))
 }
+const form = useId()
 </script>
 
 <template>
@@ -42,13 +52,20 @@ function confirm() {
     <USelect :model-value="days" :items="items" :aria-label="title" class="w-32" @update:model-value="choose" />
   </SettingRow>
   <UModal
-    :open="wanted !== undefined" :title="`${title} for only ${keepingLabel(wanted ?? 0)}?`"
-    :description="`Older sound is then deleted for good, after about a day in which you can still change this. ${losing}Transcripts stay.`"
-    @update:open="wanted = undefined"
+    v-model:open="open" :title="asking === 'custom' ? title : `${title} for only ${keepingLabel(wanted ?? 0)}?`"
+    :description="asking === 'custom' ? 'Choose how long.' : undefined"
   >
+    <template #body>
+      <form :id="form" class="space-y-4 text-sm text-toned" @submit.prevent="confirm">
+        <UFormField v-if="asking === 'custom'" label="Days" :error="wanted === undefined || isValid ? undefined : `A whole number from 1 to ${LONGEST}.`">
+          <UInput v-model.number="wanted" type="number" inputmode="numeric" min="1" :max="LONGEST" step="1" autofocus class="w-32" />
+        </UFormField>
+        <p v-if="deletes" role="status">Older sound is then deleted for good, after about a day in which you can still change this. {{ losing }}Transcripts stay.</p>
+      </form>
+    </template>
     <template #footer>
-      <UButton label="Leave as it is" color="neutral" variant="outline" @click="wanted = undefined" />
-      <UButton :label="`Keep only ${keepingLabel(wanted ?? 0)}`" color="error" @click="confirm" />
+      <UButton label="Leave as it is" color="neutral" variant="outline" @click="open = false" />
+      <UButton type="submit" :form="form" :disabled="!isValid" :label="deletes ? `Keep only ${keepingLabel(wanted!)}` : 'Save'" :color="deletes ? 'error' : 'primary'" />
     </template>
   </UModal>
 </template>

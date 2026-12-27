@@ -16,6 +16,11 @@ export function oldEnough(recordings: Recording[], sound: Sound, keeping: Keepin
   }).length
 }
 
+/** The most days that the app takes. */
+export const LONGEST = 3650
+/** An empty field of numbers holds a text. */
+export const isPeriod = (days: unknown): days is number => Number.isInteger(days) && Number(days) >= 1 && Number(days) <= LONGEST
+
 export function keepingLabel(days: number): string {
   if (days === 0) return 'For good'
   if (days === 365) return '1 year'

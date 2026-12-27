@@ -42,6 +42,35 @@ test('asks before sound is kept for a shorter time, also without the list, and s
   expect(app.sent).toEqual({ keeping: { originals: 7, merged: 7 }, keepingBefore: { originals: 7, merged: 0 } })
 })
 
+test('keeps sound for a number of days of one\'s own', async ({ page, app }) => {
+  await page.getByRole('link', { name: 'Settings' }).click()
+  const keep = page.getByRole('combobox', { name: 'Keep the merged sound' }), dialog = page.getByRole('dialog')
+  const custom = async (days: string) => {
+    await keep.click()
+    await page.getByRole('option', { name: 'Custom…' }).click()
+    await dialog.getByLabel('Days').fill(days)
+  }
+  await custom('0')
+  await expect(dialog.getByRole('button', { name: 'Save' })).toBeDisabled()
+  for (const wrong of ['', '1.5', '3651']) {
+    await dialog.getByLabel('Days').fill(wrong)
+    await dialog.getByLabel('Days').press('Enter')
+    await expect(dialog.getByRole('button', { name: 'Save' })).toBeDisabled()
+  }
+  expect(app.sent).toBeUndefined()
+  // Longer deletes nothing, so there is nothing to warn about.
+  await dialog.getByLabel('Days').fill('120')
+  await expect(dialog).not.toContainText('deleted')
+  await dialog.getByLabel('Days').press('Enter')
+  await expect(keep).toHaveText('120 days')
+  await custom('45')
+  await expect(dialog).toContainText('Now 2 recordings are that old.')
+  await page.screenshot({ path: 'test-results/custom.png' })
+  await dialog.getByRole('button', { name: 'Keep only 45 days' }).click()
+  await expect(keep).toHaveText('45 days')
+  expect(app.sent).toEqual({ keeping: { originals: 7, merged: 45 }, keepingBefore: { originals: 7, merged: 120 } })
+})
+
 test('adds a call app that is not in the list yet', async ({ page, app }) => {
   await page.getByRole('link', { name: 'Settings' }).click()
   await page.getByRole('button', { name: 'Add an app' }).click()
