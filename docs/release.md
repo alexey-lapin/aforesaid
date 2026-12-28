@@ -13,6 +13,10 @@ Each run builds again from the commit it was started on, and publishes only what
 tag, the release or the tap already holds something else or newer, or if there is a draft: look at it and delete it first. The files of a
 release run are kept for 30 days, those of a trial for one. A new run would refuse the version, because its tag exists.
 
+**By hand,** when GitHub has no free Macs: do step 2 with everything committed and pushed, then `scripts/package.sh`. Install
+`build/release/aforesaid.rb` from a tap of your own with the address of the local archive. Then `git tag vVERSION`, push the tag,
+`gh release create vVERSION build/release/*.tar.gz build/release/checksums.txt --verify-tag`, and copy `aforesaid.rb` into the tap.
+
 ## What was tried, and what was not
 
 - **A formula, not a cask.** On 27 December 2026, Homebrew 7.0.22 installed the formula without the mark for downloaded apps, and our signature

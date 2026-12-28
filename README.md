@@ -20,6 +20,19 @@ Needs Apple Silicon and macOS 26. Check whether you may record: in many places t
 - **A command for summaries gets the text of the transcript,** and most such programs send it to their provider. None is set at first.
 - **Exported people contain their voices** in a form that can recognize them. Treat the file like a fingerprint.
 
+## Install
+
+```
+brew install alexey-lapin/tap/aforesaid
+aforesaid launch              # starts it in the menu bar
+aforesaid doctor              # asks for the permissions and tests them
+aforesaid models download     # 900 MB, once. Or: models import FOLDER, without a download
+aforesaid web                 # opens the browser page
+```
+
+It is signed, but Apple has not checked it, so install it with Homebrew and not by downloading the archive in a browser. Before every update, wait
+for a call to end: `aforesaid quit && brew upgrade aforesaid && aforesaid launch`.
+
 ## Build
 
 Needs Xcode 26.6 or later and Node.js 26.
