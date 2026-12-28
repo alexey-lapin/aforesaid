@@ -162,6 +162,8 @@ public struct AppRequest: Codable, Sendable {
 public struct Preferences: Codable, Equatable, Sendable {
     public var transcribe: Bool
     public var speech: SpeechChoice
+    /// Nil is Hugging Face.
+    public var modelHost: String?
     public var live: Bool
     public var notifications: Bool
     public var translateTo: String?
@@ -171,6 +173,7 @@ public struct Preferences: Codable, Equatable, Sendable {
     public init(_ settings: Settings, openAtLogin: Bool) {
         transcribe = settings.transcribe
         speech = settings.speech
+        modelHost = settings.modelHost
         live = settings.live
         notifications = settings.notifications
         translateTo = settings.translateTo
@@ -184,6 +187,8 @@ public struct Preferences: Codable, Equatable, Sendable {
 public struct PreferencesRequest: Codable, Sendable {
     public var transcribe: Bool?
     public var speech: SpeechChoice?
+    /// Empty for Hugging Face.
+    public var modelHost: String?
     public var live: Bool?
     public var notifications: Bool?
     /// Empty for none.
@@ -194,13 +199,15 @@ public struct PreferencesRequest: Codable, Sendable {
     public var keepingBefore: Keeping?
     public var openAtLogin: Bool?
     public init(
-        transcribe: Bool? = nil, speech: SpeechChoice? = nil, live: Bool? = nil, notifications: Bool? = nil, translateTo: String? = nil,
+        transcribe: Bool? = nil, speech: SpeechChoice? = nil, modelHost: String? = nil, live: Bool? = nil, notifications: Bool? = nil,
+        translateTo: String? = nil,
         summary: SummaryChange? = nil,
         keeping: Keeping? = nil,
         openAtLogin: Bool? = nil
     ) {
         self.transcribe = transcribe
         self.speech = speech
+        self.modelHost = modelHost
         self.live = live
         self.notifications = notifications
         self.translateTo = translateTo

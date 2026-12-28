@@ -121,6 +121,30 @@ extension PageAccessTests {
         try await s.desk.wait("the place is free again") { s.server.streams == 0 }
     }
 
+    @Test func anAddressForModelsFromThePageWaitsForTheUser() async throws {
+        let s = try await site(), code = try #require(try s.server.pageLink().fragment?.dropFirst("code=".count))
+        defer { s.server.stop() }
+        let key = try JSON.decoder.decode(PageKey.self, from: try await s.ask("POST", "/page/key", body: "{\"code\":\"\(code)\"}").1).key
+        func send(_ host: String, _ key: String) async throws -> Int {
+            try await s.ask("POST", "/v1/settings", key: key, body: "{\"modelHost\":\"\(host)\"}").0.statusCode
+        }
+        func host() -> String? { s.desk.controller.settings.modelHost }
+        async let refused = send("A.example/hf/", key)
+        try await s.desk.wait("the question") { s.desk.questions.count == 1 }
+        #expect(host() == nil && s.desk.questions[0].command == "https://a.example/hf")  // as it will be used
+        s.desk.questions[0].answer(false)
+        #expect(try await refused == 409 && host() == nil)
+        async let allowed = send("https://a.example/hf", key)
+        try await s.desk.wait("the question") { s.desk.questions.count == 2 }
+        s.desk.questions[1].answer(true)
+        #expect(try await allowed == 200 && host() == "https://a.example/hf")
+        // Neither what is set already, nor the way back, nor the command needs a question.
+        #expect(try await send("a.example/hf", key) == 200 && host() == "https://a.example/hf")
+        #expect(try await send("", key) == 200 && host() == nil)
+        #expect(try await send("https://b.example", s.server.access.secret) == 200 && host() == "https://b.example")
+        #expect(try await send("http://b.example", key) == 409 && s.desk.questions.count == 2)
+    }
+
     @Test func aCommandFromThePageWaitsForTheUser() async throws {
         let s = try await site(), code = try #require(try s.server.pageLink().fragment?.dropFirst("code=".count))
         defer { s.server.stop() }

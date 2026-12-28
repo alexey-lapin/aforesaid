@@ -1,6 +1,6 @@
 import Foundation
 
-/// Any folder with copies of the model files, for a computer that cannot reach Hugging Face. Files are known by their size here and by
+/// Any folder with copies of the model files, for a computer that cannot download them. Files are known by their size here and by
 /// their checksum before they are used, so neither names nor subfolders matter.
 public struct ModelFolder: Sendable {
     private var places: [Int: [URL]] = [:]
@@ -44,7 +44,8 @@ public struct ModelFolder: Sendable {
         for set in ModelSet.all {
             let missing = set.files.filter { !has($0) }
             if missing.count == set.files.count { continue }
-            if let gone = missing.first(where: { !set.isPresent($0, in: models) }) {
+            // Also what is in place already, because a damaged file there would need this one.
+            if let gone = missing.first(where: { !set.isPresent($0, in: models) || (try? hash(set.place($0, in: models))) != $0.sha256 }) {
                 found.leftOut[set.id] = "\(set.name) is not complete in the folder: \(gone.path) is missing or damaged."
             } else {
                 found.complete.append(set)

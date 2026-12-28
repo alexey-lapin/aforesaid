@@ -58,6 +58,32 @@ import Testing
         #expect(d.engines[4].request.speech == .init(.gigaam, .chosen))
     }
 
+    @Test func aDownloadUsesTheHostThatIsSetWhenItStarts() throws {
+        let d = try Desk()
+        try d.controller.jobs.download(["voices"])
+        #expect(d.engines[0].request.host == nil)
+        d.engines[0].end(1)
+        try d.controller.setPreferences(.init(modelHost: "https://a.example"))
+        #expect(d.controller.preferences.modelHost == "https://a.example")
+        try d.controller.jobs.download(["voices"])
+        #expect(d.engines[1].request.host == "https://a.example")
+        d.engines[1].end(1)
+        try d.controller.jobs.download(["voices"], from: URL(fileURLWithPath: "/stick"))
+        #expect(d.engines[2].request.host == nil)
+    }
+
+    @Test func aDownloadKeepsTheHostItWasAskedForWith() throws {
+        let d = try Desk(models: false)
+        try d.controller.setPreferences(.init(modelHost: "https://a.example"))
+        try d.controller.downloadModels()
+        try d.controller.downloadModels("parakeet")
+        try d.controller.setPreferences(.init(modelHost: "https://b.example"))
+        #expect(throws: APIError.self) { try d.controller.downloadModels() }  // not a yes that means the old one
+        d.engines[0].say(.init(done: true))
+        d.engines[0].end(0)
+        #expect(d.engines[1].request.sets == ["parakeet"] && d.engines[1].request.host == "https://a.example")
+    }
+
     @Test func whatIsNotInstalledCannotBeChosen() async throws {
         let d = try Desk(), id = try d.record()
         try d.engines[0].succeed()
@@ -300,6 +326,16 @@ import Testing
         #expect(try await add(d, stick) == ["gigaam"])
     }
 
+    @Test func aDamagedFileInPlaceDoesNotCount() async throws {
+        let d = try Desk(models: false), stick = try folder(d), files = ModelSet.gigaam.files
+        try d.install(.gigaam)
+        try d.install(.gigaam, in: stick)
+        try FileManager.default.removeItem(at: ModelSet.gigaam.place(files[1], in: stick))
+        let damaged = ModelSet.gigaam.place(files[1], in: d.store.models)
+        try Data(count: files[1].bytes).write(to: damaged)
+        await #expect(throws: StorageError.self) { try await add(d, stick) }
+    }
+
     @Test func anOptionalModelCanBeAddedDuringACall() async throws {
         let d = try Desk(live: true), stick = try folder(d)
         for set in ModelSet.all { try d.install(set, in: stick) }
@@ -314,7 +350,7 @@ import Testing
         d.holdsWindow = true
         try d.controller.approval.modelFolder { _ in }
         #expect(throws: APIError.self) { try d.controller.approval.modelFolder { _ in } }
-        #expect(throws: APIError.self) { try d.controller.approval.ask("cat") { _ in } }
+        #expect(throws: APIError.self) { try d.controller.approval.ask(.command("cat")) { _ in } }
         d.window?(nil)
         try d.controller.approval.modelFolder { _ in }
     }

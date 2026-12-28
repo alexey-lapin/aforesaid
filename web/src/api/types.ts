@@ -210,6 +210,8 @@ export interface Preferences {
   /** Show the text while a call is being recorded. */
   live: boolean
   notifications: boolean
+  /** Where models are downloaded from. Without one, or when changed to an empty one, Hugging Face. */
+  modelHost?: string
   /** The language for new recordings. Empty when it is changed to none. */
   translateTo?: string
   summary: SummarySettings

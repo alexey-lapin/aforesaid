@@ -38,4 +38,5 @@ What was decided and why, so we do not argue it again without new facts. Dates a
 | The audio thread copies into memory set aside before, and the writer looks for it ten times a second | Memory allocation or waking a queue there can cause gaps | A block per buffer on a queue, as before; an actor for the audio callback |
 | One replaceable `Mac` for everything the controller takes from macOS | The real controller and queue can be tested in seconds | A protocol for every class, a dependency container |
 | No sync between Macs | Voices can be exported and imported | |
+| Models come from Hugging Face, or from an address in the settings (2026-12-27) | Some networks block Hugging Face. The checksums are in the app, so another host cannot change a model | An address of our own for everybody: one more service that all copies depend on. Mirrors such as Olah: they imitate an API we do not use |
 | Summaries through a command you choose | Uses the agents already installed | A built-in local model, possibly later |

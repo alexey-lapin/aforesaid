@@ -78,10 +78,22 @@ extension Server {
                 if let command = change.summary?.command, !command.isEmpty, key != access.secret {
                     let before = controller.settings.summary.command ?? ""
                     try controller.settings.summary.check(seen: change.summary?.commandBefore)
-                    return try controller.approval.ask(command) { [self] result in
+                    return try controller.approval.ask(.command(command)) { [self] result in
                         do {
                             try result.get()
                             try controller.setPreferences(.init(summary: .init(command: command, commandBefore: before)))
+                            send(c, 200, controller.preferences)
+                        } catch { send(c, 409, APIError(error.localizedDescription)) }
+                    }
+                }
+                // This computer would contact it, also inside the user's own network.
+                if let host = try change.modelHost.flatMap(ModelSet.checkedHost), host != controller.settings.modelHost,
+                    key != access.secret
+                {
+                    return try controller.approval.ask(.modelHost(host)) { [self] result in
+                        do {
+                            try result.get()
+                            try controller.setPreferences(.init(modelHost: host))
                             send(c, 200, controller.preferences)
                         } catch { send(c, 409, APIError(error.localizedDescription)) }
                     }

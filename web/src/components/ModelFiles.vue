@@ -2,13 +2,19 @@
 import { computed } from 'vue'
 import type { Status, StorageUse } from '../api/types'
 import { size } from '../lib/size'
-import { useDownloadModels, useImportModels, useRemoveModel, useShowFolder } from '../queries/settings'
+import { useDownloadModels, useImportModels, useRemoveModel, useSetPreferences, useShowFolder } from '../queries/settings'
+import { useDraftsStore } from '../stores/drafts'
+import EditableText from './EditableText.vue'
 import SettingGroup from './SettingGroup.vue'
 import SettingRow from './SettingRow.vue'
 
 type Model = StorageUse['models'][number]
-const { use, work } = defineProps<{ use: StorageUse; work: Status['work'] }>()
+const { use, work } = defineProps<{ use: StorageUse; work: Status['work']; host?: string }>()
 const { mutate: show } = useShowFolder()
+const drafts = useDraftsStore()
+/** A download would still use the saved address, not the one on the screen. */
+const isEditing = computed(() => drafts.drafts['model-host'] !== undefined)
+const { mutateAsync: change } = useSetPreferences()
 const { mutate: download } = useDownloadModels()
 const { mutate: add, isLoading: isAdding } = useImportModels()
 const { mutate: remove, isLoading: isRemoving } = useRemoveModel()
@@ -32,6 +38,14 @@ function badge(m: Model) {
 function get(isWorking: boolean, id?: string) {
   if (!isWorking) download(id)
 }
+async function saveHost(modelHost: string): Promise<boolean> {
+  try {
+    await change({ modelHost })
+    return true
+  } catch {
+    return false // the reason is already on the screen
+  }
+}
 </script>
 
 <template>
@@ -39,7 +53,7 @@ function get(isWorking: boolean, id?: string) {
     <template #action>
       <UButton
         :label="left ? `Download the needed models, ${size(left)}` : 'Check and repair'" size="sm" :color="left ? 'primary' : 'neutral'" :variant="left ? 'solid' : 'outline'"
-        :aria-disabled="progress ? true : undefined" class="aria-disabled:opacity-50" @click="get(!!progress)"
+        :aria-disabled="!!progress || isEditing || undefined" class="aria-disabled:opacity-50" @click="get(!!progress || isEditing)"
       />
     </template>
     <p v-if="work.problem" role="alert" class="py-3 text-sm text-error">{{ work.problem }}</p>
@@ -54,7 +68,7 @@ function get(isWorking: boolean, id?: string) {
       <div v-if="m.isOptional" class="flex shrink-0 gap-2">
         <UButton
           v-if="m.state !== 'installed'" label="Download" :aria-label="`Download ${m.name}`" color="neutral" variant="outline"
-          :aria-disabled="isBusy(m) || undefined" class="aria-disabled:opacity-50" @click="get(isBusy(m), m.id)"
+          :aria-disabled="isBusy(m) || isEditing || undefined" class="aria-disabled:opacity-50" @click="get(isBusy(m) || isEditing, m.id)"
         />
         <UButton
           v-if="m.state !== 'missing' && !isBusy(m)" label="Remove" :aria-label="`Remove ${m.name}`" color="neutral" variant="ghost" :loading="isRemoving"
@@ -62,8 +76,17 @@ function get(isWorking: boolean, id?: string) {
         />
       </div>
     </SettingRow>
+    <EditableText
+      id="model-host" label="Download from" one-line :text="host ?? ''" placeholder="https://huggingface.co" :save="saveHost"
+      help="Another https address must have the same files under the same paths as Hugging Face, without a login. Each file is checked."
+    >
+      <template #action="{ fill, saving }">
+        <UButton v-if="host" label="Use Hugging Face" size="sm" color="neutral" variant="ghost" :disabled="saving" @click="fill('')" />
+      </template>
+      <template #note="{ saving }">{{ saving ? 'Look for the window of Aforesaid that asks about this address.' : 'Save or cancel before you download.' }}</template>
+    </EditableText>
     <SettingRow
-      title="Without Hugging Face" stacks
+      title="Without a Download" stacks
       description="Copy the models folder from another computer and choose it here, or any folder with the files. Each file is checked."
     >
       <UButton

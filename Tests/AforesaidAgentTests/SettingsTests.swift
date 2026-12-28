@@ -11,6 +11,7 @@ import Testing
     /// A finished recording with sound and a transcript.
     private func transcribed(_ d: Desk, words: Bool = true, partial: Bool = false) async throws -> String {
         let id = try d.record()
+        try await d.waitForSound(id)
         let folder = d.store.folder(id), format = AVAudioFormat(standardFormatWithSampleRate: 16000, channels: 1)!
         var log: [String] = []
         for track in ["mic", "remote"] {
@@ -24,7 +25,6 @@ import Testing
             log.append(#"{"type":"anchor","file":"\#(track)-01.caf","frame":0,"at":0}"#)
         }
         log.append(#"{"type":"end","at":0.1}"#)
-        try await d.waitForSound(id)
         try Data("x".utf8).write(to: folder.appendingPathComponent("merged.m4a"))
         try Data(log.joined(separator: "\n").utf8).write(to: folder.appendingPathComponent("timing.jsonl"))
         try d.engines.last!.succeed(words: words, partial: partial)

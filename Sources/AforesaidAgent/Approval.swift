@@ -4,8 +4,8 @@ import AppKit
 /// What the browser page wants and only the user can answer, in a window of the app. One question at a time.
 @MainActor
 final class Approval {
-    typealias Question = @MainActor (_ command: String, _ answer: @escaping @MainActor (Bool) -> Void) -> Void
-
+    enum Wish: Equatable { case command(String), modelHost(String) }
+    typealias Question = @MainActor (_ wish: Wish, _ answer: @escaping @MainActor (Bool) -> Void) -> Void
     typealias FolderQuestion = @MainActor (_ answer: @escaping @MainActor (URL?) -> Void) -> Void
 
     private let show: Question
@@ -30,41 +30,52 @@ final class Approval {
         }
     }
 
-    /// Before a command from the page is kept.
-
-    func ask(_ command: String, _ done: @escaping @MainActor (Result<Void, any Error>) -> Void) throws {
-        guard SummaryChange(command: command).isReadable else {
+    /// Before a command or an address from the page is kept.
+    func ask(_ wish: Wish, _ done: @escaping @MainActor (Result<Void, any Error>) -> Void) throws {
+        if case .command(let command) = wish, !SummaryChange(command: command).isReadable {
             throw APIError(
                 "This command has characters that cannot be shown reliably. Set it in the terminal: aforesaid config --summary-command")
         }
         try begin()
-        show(command) { [self] isAllowed in
+        show(wish) { [self] isAllowed in
             isAsking = false
-            done(isAllowed ? .success(()) : .failure(APIError("The command was not changed.")))
+            done(
+                isAllowed ? .success(()) : .failure(APIError("Nothing was changed, because it was not allowed in the window of Aforesaid."))
+            )
         }
     }
 
-    static func window(_ command: String, _ answer: @escaping @MainActor (Bool) -> Void) {
-        Windows.show({ isAllowed(command) }, answer)
+    static func window(_ wish: Wish, _ answer: @escaping @MainActor (Bool) -> Void) {
+        Windows.show({ isAllowed(wish) }, answer)
     }
 
-    private static func isAllowed(_ command: String) -> Bool {
-        let alert = NSAlert()
-        alert.messageText = "Use this command for summaries?"
-        alert.informativeText =
-            "The browser page asks for it. It can do anything that you can do on this computer, and gets the text of a transcript whenever a "
-            + "summary is written. Only allow what you have just entered yourself."
+    private static func isAllowed(_ wish: Wish) -> Bool {
+        let alert = NSAlert(), text: String, use: String
+        switch wish {
+        case .command(let command):
+            (text, use) = (command, "Use Command")
+            alert.messageText = "Use this command for summaries?"
+            alert.informativeText =
+                "The browser page asks for it. It can do anything that you can do on this computer, and gets the text of a transcript whenever a "
+                + "summary is written. Only allow what you have just entered yourself."
+        case .modelHost(let host):
+            (text, use) = (host, "Use Address")
+            alert.messageText = "Download speech models from this address?"
+            alert.informativeText =
+                "The browser page asks for it. This computer then contacts that server, which sees the models you ask for. Every file is "
+                + "checked before it is used. Only allow what you have just entered yourself."
+        }
         // The first button answers Return, so that typing on never allows anything.
         alert.addButton(withTitle: "Don’t Use")
-        alert.addButton(withTitle: "Use Command")
+        alert.addButton(withTitle: use)
         let scroll = NSTextView.scrollableTextView()
         scroll.frame = NSRect(x: 0, y: 0, width: 420, height: 110)
         scroll.borderType = .bezelBorder
         scroll.autohidesScrollers = false
-        if let text = scroll.documentView as? NSTextView {
-            text.string = command
-            text.isEditable = false
-            text.font = .monospacedSystemFont(ofSize: NSFont.smallSystemFontSize, weight: .regular)
+        if let view = scroll.documentView as? NSTextView {
+            view.string = text
+            view.isEditable = false
+            view.font = .monospacedSystemFont(ofSize: NSFont.smallSystemFontSize, weight: .regular)
         }
         alert.accessoryView = scroll
         return alert.runModal() == .alertSecondButtonReturn

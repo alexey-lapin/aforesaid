@@ -67,6 +67,7 @@ final class Controller {
         search = Search(store: store, clock: mac.clock) { [weak self] in self.map { !$0.isBusy && !$0.quitting } ?? false }
         summaries.notify = { [weak self] in self?.notify($0, $1, nil) }
         jobs.choice = { [weak self] in self?.settings.speech ?? .automatic }
+        jobs.modelHost = { [weak self] in self?.settings.modelHost }
         jobs.liveLines = { [weak self] in self?.live.text(of: $0).doneLines ?? [] }
         jobs.onTranscript = { [weak self] in
             self?.translations.look(at: $0)

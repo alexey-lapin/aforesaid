@@ -6,7 +6,7 @@ import ModelFiles from './ModelFiles.vue'
 import ModelJobs from './ModelJobs.vue'
 import PageSection from './PageSection.vue'
 
-const { work, speech } = defineProps<{ work: Status['work']; speech: SpeechChoice; live: boolean }>()
+const { work, speech } = defineProps<{ work: Status['work']; speech: SpeechChoice; live: boolean; host?: string }>()
 const emit = defineEmits<{ choose: [speech: SpeechChoice] }>()
 const { data: use, error, refetch } = useStorage()
 watch(() => [work.models, work.hasParakeet, ...work.downloading, ...work.toDownload].join(), () => refetch())
@@ -18,7 +18,7 @@ watch(() => [work.models, work.hasParakeet, ...work.downloading, ...work.toDownl
     <p v-if="work.models === 'missing'" class="py-3 text-sm text-warning">Download the needed models below to get live text and transcripts.</p>
     <template v-if="use">
       <ModelJobs :models="use.models" :speech="speech" :live="live" @choose="emit('choose', $event)" />
-      <ModelFiles :use="use" :work="work" />
+      <ModelFiles :use="use" :work="work" :host="host" />
     </template>
   </PageSection>
 </template>

@@ -40,11 +40,35 @@ public struct ModelSet: Sendable {
     public let version: String
     /// In the models folder. The libraries expect these names.
     public let folder: String
+    /// The repository and version, below the host.
     let address: String
+    /// Where models come from, unless the settings name another host with the same paths.
+    public static let standardHost = "https://huggingface.co"
     public let files: [ModelFile]
 
     public var bytes: Int { files.reduce(0) { $0 + $1.bytes } }
-    public func source(_ file: ModelFile) -> URL { URL(string: address + (file.at ?? file.path))! }
+    /// Checks the host again, because the settings are a file that anybody can edit.
+    public func source(_ file: ModelFile, host: String?) throws -> URL {
+        let host = try host.flatMap(Self.checkedHost) ?? Self.standardHost
+        return URL(string: "\(host)/\(address)\(file.at ?? file.path)")!
+    }
+    /// The address in one way of writing, nil for the standard one. Only plain characters, so that what is shown is what is meant.
+    /// It cannot change a model, because every file is checked, but it sees what is asked for.
+    public static func checkedHost(_ text: String) throws -> String? {
+        var text = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        if text.isEmpty { return nil }
+        if !text.contains("://") { text = "https://" + text }
+        while text.hasSuffix("/") { text.removeLast() }
+        let form =
+            /(?i:https):\/\/(?<name>[A-Za-z0-9](?:[A-Za-z0-9.-]*[A-Za-z0-9])?|\[[0-9A-Fa-f:.]+\])(?::(?<port>[0-9]{1,5}))?(?<path>(?:\/[A-Za-z0-9._~-]+)*)/
+        guard let m = text.wholeMatch(of: form), !m.name.contains(".."),
+            !m.path.split(separator: "/").contains(where: { $0 == "." || $0 == ".." }),
+            case let port = m.port.map({ Int($0)! }) ?? 443, (1...65535).contains(port)
+        else { throw StorageError("Models need a plain https address, such as \(standardHost) or https://models.example:8443/path.") }
+        let host = "https://\(m.name.lowercased())\(port == 443 ? "" : ":\(port)")\(m.path)"
+        guard URL(string: host)?.host() != nil else { throw StorageError("\(host) is not a valid address.") }
+        return host == standardHost ? nil : host
+    }
     public func place(_ file: ModelFile, in models: URL) -> URL { models.appendingPathComponent(folder).appendingPathComponent(file.path) }
 
     public func isPresent(_ file: ModelFile, in models: URL) -> Bool {
@@ -111,7 +135,7 @@ extension ModelSet {
     public static let gigaam = ModelSet(
         id: "gigaam", name: "GigaAM v4", purpose: "Text during and after a call", version: "gigaam-v4-rnnt@81ccbcc",
         folder: "gigaam/v4-rnnt/81ccbcc769fe4ad0f33a6da6329d144072dd095c",
-        address: "https://huggingface.co/pantafive/gigaam-v4-rnnt-mlx/resolve/81ccbcc769fe4ad0f33a6da6329d144072dd095c/",
+        address: "pantafive/gigaam-v4-rnnt-mlx/resolve/81ccbcc769fe4ad0f33a6da6329d144072dd095c/",
         files: [
             .init("LICENSE", 1061, "d02ed0afc408cb4ed5eb34b233096ad8c3db8b6751cd9385276a6725dbf92925"),
             .init("SOURCE.json", 1157, "25aef245e85b85d13bbd0f94465c7d5d5216e626e34b711566e6c0a9f22dfc25"),
@@ -126,7 +150,7 @@ extension ModelSet {
     public static let parakeet = ModelSet(
         id: "parakeet", name: "Parakeet Ultra", purpose: "Text after group calls in English", version: "parakeet-ultra@95eaa59",
         folder: "parakeet-ultra-coreml",
-        address: "https://huggingface.co/FluidInference/parakeet-ultra-coreml/resolve/95eaa59a39d4394f047a4dc5cce480388a60d1b6/",
+        address: "FluidInference/parakeet-ultra-coreml/resolve/95eaa59a39d4394f047a4dc5cce480388a60d1b6/",
         files: [
             .init("parakeet_vocab.json", 151122, "7ec60e05f1b24480736ec0eed40900f4626bce1fa9a60fd700ec7e2a59198735"),
             .init("Preprocessor.mlmodelc/model.mil", 28181, "4b8518a956450fec57f06c2a21bdffc26973f7f1fa6842fb38fe917f896b6b93"),
@@ -152,7 +176,7 @@ extension ModelSet {
         ])
 
     private static let nemotron =
-        "https://huggingface.co/FluidInference/nemotron-3-diarization-coreml/resolve/25a90f97f254428d4b30374b76af9c74fdee8327/"
+        "FluidInference/nemotron-3-diarization-coreml/resolve/25a90f97f254428d4b30374b76af9c74fdee8327/"
     public static let speakers = ModelSet(
         id: "speakers", name: "Nemotron 3", purpose: "Who is speaking", version: "nemotron3-fast128@25a90f9",
         folder: "nemotron-3-diarization-coreml", address: nemotron,
@@ -198,7 +222,7 @@ extension ModelSet {
     public static let voices = ModelSet(
         id: "voices", name: "WeSpeaker", purpose: "Suggesting names by voice", version: "wespeaker-community1@df2625a",
         folder: "speaker-diarization-coreml",
-        address: "https://huggingface.co/FluidInference/speaker-diarization-coreml/resolve/df2625ac79a7ac6b65ad868fee6d80f320da4232/",
+        address: "FluidInference/speaker-diarization-coreml/resolve/df2625ac79a7ac6b65ad868fee6d80f320da4232/",
         files: [
             .init("Embedding.mlmodelc/analytics/coremldata.bin", 243, "8d6706436639b53830b4dbe8aaf9c9a843f7f582d63e16f3cb8bb7c6ccd58682"),
             .init("Embedding.mlmodelc/coremldata.bin", 704, "4a705bac27d151d9642f37609296042a15602a42253039e0921dc9e75da7e004"),

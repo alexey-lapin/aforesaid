@@ -126,7 +126,11 @@ final class Desk {
                     commands.append(run)
                     return run
                 },
-                approve: { [unowned self] command, answer in questions.append((command, answer)) },
+                approve: { [unowned self] wish, answer in
+                    switch wish {
+                    case .command(let text), .modelHost(let text): questions.append((text, answer))
+                    }
+                },
                 chooseModelFolder: { [unowned self] answer in holdsWindow ? (window = answer) : answer(modelFolder) },
                 modelHash: { String(decoding: try Data(contentsOf: $0, options: .mappedIfSafe).prefix(64), as: UTF8.self) },
                 engine: { [unowned self] request, event in

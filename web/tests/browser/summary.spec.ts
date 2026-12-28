@@ -18,7 +18,7 @@ test('a command is set with an example, once the app was told to allow it', asyn
   expect(app.sent).toBeUndefined()
   app.approves = false
   await page.getByRole('button', { name: 'Save' }).click()
-  await expect(page.getByText('The command was not changed.').first()).toBeVisible()
+  await expect(page.getByText('Nothing was changed.').first()).toBeVisible()
   await expect(command).toHaveValue('one --no-tools') // for another try
   expect(app.outside.splice(0)).toEqual([expect.stringContaining('409')]) // the refusal, and nothing else
   app.approves = true

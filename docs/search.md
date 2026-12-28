@@ -20,7 +20,7 @@ has two FTS5 tables, which are included in macOS:
 A sentence is found if it has all the words, each in either way. The exact text comes first, then the newest call. е and ё are the same.
 
 - macOS brings English word forms, but may have to fetch the Russian ones from Apple. The app asks for them at its start, and indexes
-  everything again when they are there. Until then "встреча" still finds "встречу", but "встречами" does not.
+  everything again at the first start after they arrived. Until then "встреча" still finds "встречу", but "встречами" does not.
 - macOS does not know words like "деплой". Their last letter is left out when looking for parts, which finds "задеплоили".
 - **The index can be deleted at any time** and is made again from the recordings, also when it is damaged or of another version
   (`aforesaid search --rebuild`). Names are not in it. They are looked up for each result, so a renamed person needs no new index.

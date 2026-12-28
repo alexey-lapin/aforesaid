@@ -7,8 +7,10 @@ import GigaAM
 struct Models {
     let folder: URL
 
-    /// Checks every file and gets the missing or damaged ones, from `source` if there is one. A file appears in its place only after it was checked.
-    func download(_ sets: [ModelSet], from source: ModelFolder?, _ progress: @escaping @Sendable (Double) -> Void) async throws {
+    /// Checks every file and gets the missing or damaged ones, from `source` if there is one, else from `host`. A file appears in its place only after it was checked.
+    func download(_ sets: [ModelSet], from source: ModelFolder?, host: String?, _ progress: @escaping @Sendable (Double) -> Void)
+        async throws
+    {
         let total = Double(sets.reduce(0) { $0 + $1.bytes })
         var done = 0.0
         for (set, file) in sets.flatMap({ set in set.files.map { (set, $0) } }) {
@@ -25,7 +27,9 @@ struct Models {
                 if let source {
                     try copy(file, of: set, from: source, to: staged)
                 } else {
-                    let temporary = try await fetch(set.source(file)) { progress((before + Double($0)) / total) }
+                    let temporary = try await ModelDownload.fetch(set.source(file, host: host), bytes: file.bytes) {
+                        progress((before + Double($0)) / total)
+                    }
                     defer { try? FileManager.default.removeItem(at: temporary) }
                     guard try ModelFile.hash(temporary) == file.sha256 else {
                         throw StorageError("The download of \(set.name) is damaged. Try again.")
@@ -53,30 +57,6 @@ struct Models {
         }
         if let problem { throw problem }
         throw StorageError("\(set.name): \(file.path) is missing in the folder, damaged, or of another version.")
-    }
-
-    private func fetch(_ url: URL, _ progress: @escaping @Sendable (Int64) -> Void) async throws -> URL {
-        final class Watcher: NSObject, URLSessionDownloadDelegate {
-            let progress: @Sendable (Int64) -> Void
-            init(_ progress: @escaping @Sendable (Int64) -> Void) { self.progress = progress }
-            func urlSession(_: URLSession, downloadTask _: URLSessionDownloadTask, didFinishDownloadingTo _: URL) {}
-            func urlSession(
-                _: URLSession, downloadTask _: URLSessionDownloadTask, didWriteData _: Int64, totalBytesWritten n: Int64,
-                totalBytesExpectedToWrite _: Int64
-            ) { progress(n) }
-        }
-        let session = URLSession(configuration: .ephemeral)
-        defer { session.finishTasksAndInvalidate() }
-        let temporary: URL, response: URLResponse
-        do { (temporary, response) = try await session.download(from: url, delegate: Watcher(progress)) } catch {
-            throw StorageError(
-                "The download from huggingface.co failed: \(error.localizedDescription) If this Mac has a firewall app such as LuLu, allow aforesaid-engine there and try again. Without access, add the models from a folder."
-            )
-        }
-        guard (response as? HTTPURLResponse)?.statusCode == 200 else {
-            throw StorageError("\(url.lastPathComponent) could not be downloaded.")
-        }
-        return temporary
     }
 
     func loadSpeech() async throws -> Transcriber {

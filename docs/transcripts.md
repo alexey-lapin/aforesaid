@@ -176,7 +176,15 @@ aforesaid translate [ID ru]      translate it, or list the languages; `config --
 
 A firewall app such as LuLu holds back the first download until you allow `aforesaid-engine`. The download shows an error that says so.
 
-**Without access to Hugging Face,** copy the models folder of another computer with Aforesaid (Settings, Models, Show in Finder) and choose it
+Models come from Hugging Face. `aforesaid config --model-host ADDRESS`, or "Download from" in Settings, names another address, and `standard`
+goes back. It must have the same files under the same paths as Hugging Face, for example
+`ADDRESS/pantafive/gigaam-v4-rnnt-mlx/resolve/81ccbcc769fe4ad0f33a6da6329d144072dd095c/LICENSE`, and give them out without a login.
+Artifactory and Nexus describe such addresses; neither was tried. The server sees which models are asked for, so the app asks in its own window
+before it takes an address from the page. A proxy should follow redirects itself: Hugging
+Face sends large files from another host, which may be blocked too. Only https is followed. A change counts for what is
+asked for afterwards. The network settings of macOS count, a proxy included; variables such as `HTTPS_PROXY` or `HF_ENDPOINT` do not.
+
+**Without a download,** copy the models folder of another computer with Aforesaid (Settings, Models, Show in Finder) and choose it
 under "Add from a Folder" or give it to `aforesaid models import`. Or download the files by hand, from exactly the versions in
 `Sources/AforesaidCore/Models.swift`. They are found by size and checksum, so their names and subfolders do not matter. Only models
 that are complete are copied, and nothing is downloaded then. macOS may ask whether Aforesaid may read that folder or USB stick.

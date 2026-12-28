@@ -10,6 +10,8 @@ public struct EngineRequest: Codable, Sendable {
     public var sets: [String]?
     /// The recording. For `download`, a folder to copy the models from instead.
     public var folder: URL?
+    /// Where `download` gets them, if not from Hugging Face.
+    public var host: String?
     /// The rest is for `transcribe` and `live`.
     public var output: URL?
     /// Where `transcribe` puts how the speakers sound.
@@ -27,7 +29,7 @@ public struct EngineRequest: Codable, Sendable {
     public var replay: Bool?
 
     public init(
-        work: Work, models: URL, sets: [String]? = nil, folder: URL? = nil, output: URL? = nil, voices: URL? = nil,
+        work: Work, models: URL, sets: [String]? = nil, folder: URL? = nil, host: String? = nil, output: URL? = nil, voices: URL? = nil,
         recording: String? = nil, revision: Int? = nil,
         job: String? = nil,
         incomplete: Bool? = nil, speech: SpeechDecision? = nil, from: [String: Double]? = nil
@@ -37,6 +39,7 @@ public struct EngineRequest: Codable, Sendable {
         self.sets = sets
         self.speech = speech
         self.folder = folder
+        self.host = host
         self.output = output
         self.voices = voices
         self.recording = recording

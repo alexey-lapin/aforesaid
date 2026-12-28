@@ -7,7 +7,8 @@ struct Words {
     private var known: [String: String?] = [:]
 
     /// macOS brings English, but may have to fetch Russian first. Without it, only words that begin alike are found.
-    static var hasRussian: Bool { NLTagger.availableTagSchemes(for: .word, language: .russian).contains(.lemma) }
+    /// Stays the same until the app ends, so that the index and a search for it agree.
+    static let hasRussian = NLTagger.availableTagSchemes(for: .word, language: .russian).contains(.lemma)
     /// macOS does it when it likes. Counts from the next start of the app.
     static func askForRussian() {
         guard !hasRussian else { return }
@@ -39,8 +40,9 @@ struct Words {
         let word = word.lowercased()
         if let found = known[word] { return found }
         if known.count > 200_000 { known = [:] }
-        tagger.string = word
         let isRussian = word.unicodeScalars.contains { (0x400...0x52F).contains($0.value) }
+        if isRussian, !Self.hasRussian { return nil }
+        tagger.string = word
         tagger.setLanguage(isRussian ? .russian : .english, range: word.startIndex..<word.endIndex)
         let base = tagger.tag(at: word.startIndex, unit: .word, scheme: .lemma).0.map { Self.plain($0.rawValue) }
         known[word] = .some(base)

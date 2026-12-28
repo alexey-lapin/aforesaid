@@ -115,7 +115,7 @@ export class FakeApp {
   }
 
   private async set(change: Partial<Preferences>) {
-    if (change.summary?.command) await this.answered
+    if (change.summary?.command || change.modelHost) await this.answered
     this.preferences = { ...this.preferences, ...change, summary: { ...this.preferences.summary, ...change.summary } }
   }
 
@@ -126,7 +126,7 @@ export class FakeApp {
       case 'GET recordings/now/live': return json(200, { segments: this.live })
       case 'GET settings': return json(200, this.preferences)
       case 'POST settings':
-        if ((this.sent as Partial<Preferences>).summary?.command && !this.approves) return json(409, { error: 'The command was not changed.' })
+        if (((this.sent as Partial<Preferences>).summary?.command || (this.sent as Partial<Preferences>).modelHost) && !this.approves) return json(409, { error: 'Nothing was changed.' })
         return this.set(this.sent as Partial<Preferences>).then(() => json(200, this.preferences))
       case 'GET storage': return json(200, {
         models: [

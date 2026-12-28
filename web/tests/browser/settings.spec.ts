@@ -136,6 +136,30 @@ test('shows which model does what, and gets the optional one', async ({ page, ap
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320)
 })
 
+test('downloads the models from another address, and from Hugging Face again', async ({ page, app }) => {
+  await page.getByRole('link', { name: 'Settings' }).click()
+  const host = page.getByLabel('Download from', { exact: true })
+  await expect(host).toHaveValue('')
+  await expect(host).toHaveAttribute('placeholder', 'https://huggingface.co')
+  const download = page.getByRole('button', { name: 'Download Parakeet Ultra' })
+  await host.fill('https://a.example')
+  await expect(download).toHaveAttribute('aria-disabled', 'true')
+  app.approves = false
+  await host.press('Enter')
+  await expect(page.getByText('Nothing was changed.', { exact: true })).toBeVisible()
+  expect(app.outside.splice(0)).toEqual([expect.stringContaining('409')])
+  await expect(host).toHaveValue('https://a.example')
+  app.approves = true
+  await host.press('Enter')
+  await expect.poll(() => app.sent).toEqual({ modelHost: 'https://a.example' })
+  await expect(download).not.toHaveAttribute('aria-disabled')
+  await page.getByRole('button', { name: 'Use Hugging Face' }).click()
+  await page.getByRole('button', { name: 'Save' }).click()
+  await expect.poll(() => app.sent).toEqual({ modelHost: '' })
+  await expect(host).toHaveValue('')
+  await expect(page.getByRole('button', { name: 'Use Hugging Face' })).toBeHidden()
+})
+
 test('makes a transcript again with a chosen model, and says who wrote it', async ({ page, app }) => {
   app.status = { ...app.status, work: { ...app.status.work, hasParakeet: true } }
   await page.reload()

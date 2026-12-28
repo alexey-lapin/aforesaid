@@ -13,6 +13,8 @@ public struct Settings: Codable, Equatable, Sendable {
     public var transcribe = true
     /// Which model writes it.
     public var speech = SpeechChoice.automatic
+    /// Where models are downloaded from instead of Hugging Face.
+    public var modelHost: String?
     /// Show the text while a call is being recorded.
     public var live = true
     public var notifications = true
@@ -73,6 +75,7 @@ public struct Settings: Codable, Equatable, Sendable {
         }
         if let change = request.summary { try summary.apply(change) }
         if let to = request.translateTo { translateTo = try Translating.checked(to) }
+        if let host = request.modelHost { modelHost = try ModelSet.checkedHost(host) }
         transcribe = request.transcribe ?? transcribe
         speech = request.speech ?? speech
         live = request.live ?? live

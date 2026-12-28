@@ -310,7 +310,7 @@ struct Models: AsyncParsableCommand {
     }
     struct Download: AsyncParsableCommand {
         static let configuration = CommandConfiguration(
-            abstract: "Check the models and download what is missing or damaged from Hugging Face, \(ModelSet.size) in all.")
+            abstract: "Check the models and download what is missing or damaged, \(ModelSet.size) in all.")
         @Argument(
             help: "An optional model instead: `parakeet`, for better text after group calls in English, \(size(ModelSet.parakeet.bytes)).")
         var model: String?
@@ -322,7 +322,7 @@ struct Models: AsyncParsableCommand {
     }
     struct Import: AsyncParsableCommand {
         static let configuration = CommandConfiguration(
-            abstract: "Copy the models from a folder, for a computer that cannot reach Hugging Face.",
+            abstract: "Copy the models from a folder, for a computer that cannot download them.",
             discussion:
                 "For example the models folder of another computer with Aforesaid, on a USB stick. The names of the files do not matter. "
                 + "Each one is checked, and models that are not complete are left out.")
