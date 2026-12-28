@@ -24,6 +24,7 @@ import Testing
             log.append(#"{"type":"anchor","file":"\#(track)-01.caf","frame":0,"at":0}"#)
         }
         log.append(#"{"type":"end","at":0.1}"#)
+        try await d.waitForSound(id)
         try Data("x".utf8).write(to: folder.appendingPathComponent("merged.m4a"))
         try Data(log.joined(separator: "\n").utf8).write(to: folder.appendingPathComponent("timing.jsonl"))
         try d.engines.last!.succeed(words: words, partial: partial)
@@ -466,6 +467,7 @@ import Testing
 
     @Test func theFilesOfARecordingAreNamedAndDated() async throws {
         let d = try Desk(), id = try d.record(), folder = d.store.folder(id)
+        try await d.waitForSound(id)
         for name in ["mic-01.caf", "merged.m4a", "notes.txt"] { try Data("xx".utf8).write(to: folder.appendingPathComponent(name)) }
         try Data(#"{"type":"file","track":"mic","file":"mic-01.caf"}"#.utf8).write(to: folder.appendingPathComponent("timing.jsonl"))
         let keeping = Keeping(originals: 7, merged: 3), end = try d.store.find(id).endedAt!

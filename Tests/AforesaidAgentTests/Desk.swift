@@ -157,6 +157,11 @@ final class Desk {
         return id
     }
 
+    /// The app makes the merged file by itself after a recording, and would replace one that a test puts there before that.
+    func waitForSound(_ id: String) async throws {
+        try await wait("merged") { FileManager.default.fileExists(atPath: store.folder(id).appendingPathComponent(Store.mergedFile).path) }
+    }
+
     func state(_ id: String) -> Recording.Processing.State? { try? store.find(id).transcript?.state }
 
     /// Publishing happens on another queue.
