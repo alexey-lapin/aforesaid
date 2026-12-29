@@ -140,6 +140,12 @@ final class Desk {
         controller.notify = { [unowned self] title, _, _ in told.append(title) }
     }
 
+    /// What the user does so that calls in this app are recorded by themselves.
+    func recordCalls(in app: String) throws {
+        try controller.setApp(.init(id: app, automatic: true))
+        try controller.setAutomatic(.init(on: true))
+    }
+
     /// Holds up the making of sound files until `releaseSound`.
     func holdSound() { mixGate.wait() }
     func releaseSound() { mixGate.signal() }

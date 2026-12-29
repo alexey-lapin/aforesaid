@@ -57,9 +57,10 @@ func describe(_ s: AgentStatus) {
     if !s.automatic {
         print("Automatic recording is off.")
     } else {
-        let on = s.apps.filter(\.automatic).map(\.name)
-        let names = on.isEmpty ? "no app" : on.joined(separator: ", ")
-        if let until = s.suspendedUntil {
+        let names = s.apps.filter(\.automatic).map(\.name).joined(separator: ", ")
+        if names.isEmpty {
+            print("Automatic recording is on, but no app is chosen. Choose one with: aforesaid apps on ID")
+        } else if let until = s.suspendedUntil {
             print("Automatic recording is off until \(until.formatted(date: .abbreviated, time: .shortened)), then on again for \(names).")
         } else {
             print("Automatic recording is on for \(names).")
@@ -143,7 +144,7 @@ struct Start: AsyncParsableCommand {
             let apps = m.sources ?? []
             print(
                 apps.isEmpty
-                    ? "Only your microphone, because no call app is switched on."
+                    ? "Only your microphone, because no call app is chosen."
                     : "Your microphone and \(apps.joined(separator: ", ")). Other apps are not recorded.")
             let s: AgentStatus = try await Client.call("GET", "status")
             for a in s.calls where !apps.contains(a.name) {
@@ -207,8 +208,9 @@ struct Discard: AsyncParsableCommand {
 struct Auto: AsyncParsableCommand {
     enum Switch: String, ExpressibleByArgument, CaseIterable { case on, off }
     static let configuration = CommandConfiguration(
-        abstract: "Turn automatic recording on or off for all apps.",
-        discussion: "`off` lasts until you turn it on again, unless you add --until-tomorrow. The current recording goes on.")
+        abstract: "Turn automatic recording on or off for the apps you chose.",
+        discussion:
+            "It is off at first. `off` lasts until you turn it on again, unless you add --until-tomorrow. The current recording goes on.")
     @Argument var state: Switch
     @Flag(help: "With `off`: turn it on again by itself tomorrow.") var untilTomorrow = false
     func validate() throws { if untilTomorrow, state == .on { throw ValidationError("--until-tomorrow goes with off.") } }
@@ -222,11 +224,12 @@ struct Auto: AsyncParsableCommand {
 
 struct Apps: AsyncParsableCommand {
     static let configuration = CommandConfiguration(
-        abstract: "Choose which apps' calls are recorded automatically.",
+        abstract: "Choose which apps are recorded.",
+        discussion: "They are recorded with `aforesaid start`, and by themselves after `aforesaid auto on`.",
         subcommands: [Ls.self, On.self, Off.self, Add.self, Remove.self], defaultSubcommand: Ls.self)
     static func show(_ s: AgentStatus) {
         for a in s.apps { print("\(a.automatic ? "on " : "off")  \(a.id)  \(a.name)\(a.inCall ? "  in a call" : "")") }
-        if !s.automatic { print("Automatic recording is off for all apps. Turn it on with: aforesaid auto on") }
+        if !s.automatic { print("Automatic recording is off. Turn it on with: aforesaid auto on") }
         if s.automatic, let until = s.suspendedUntil {
             print("Automatic recording is off until \(until.formatted(date: .abbreviated, time: .shortened)).")
         }
@@ -242,14 +245,15 @@ struct Apps: AsyncParsableCommand {
         }
     }
     struct On: AsyncParsableCommand {
-        static let configuration = CommandConfiguration(abstract: "Record this app's calls automatically.")
+        static let configuration = CommandConfiguration(abstract: "Choose this app.")
         @Argument(help: "An ID from `aforesaid apps`.") var app: String
         func run() async throws {
             try await Client.run { Apps.show(try await Client.call("POST", "apps", body: AppRequest(id: app, automatic: true))) }
         }
     }
     struct Off: AsyncParsableCommand {
-        static let configuration = CommandConfiguration(abstract: "Record this app's calls only when asked.")
+        static let configuration = CommandConfiguration(
+            abstract: "Do not choose this app. It can still be recorded with `aforesaid start --app`.")
         @Argument(help: "An ID from `aforesaid apps`.") var app: String
         func run() async throws {
             try await Client.run { Apps.show(try await Client.call("POST", "apps", body: AppRequest(id: app, automatic: false))) }

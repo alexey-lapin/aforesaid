@@ -82,7 +82,6 @@ final class MenuBar: NSObject, NSMenuDelegate {
             i.target = self
             i.representedObject = app.id
             i.state = app.automatic ? .on : .off
-            i.isEnabled = s.automatic
             apps.addItem(i)
         }
         apps.addItem(.separator())
@@ -136,7 +135,8 @@ final class MenuBar: NSObject, NSMenuDelegate {
         case .waiting, .off:
             if !s.calls.isEmpty { return "\(s.calls.map(\.name).joined(separator: ", ")): in a call, not recording" }
             if s.state == .waiting { return "Waiting for a call" }
-            guard let until = s.suspendedUntil, s.automatic else { return "Automatic recording is off" }
+            guard s.automatic else { return "Automatic recording is off" }
+            guard let until = s.suspendedUntil else { return "No app is chosen for automatic recording" }
             return "Automatic recording is off until \(until.formatted(date: .abbreviated, time: .shortened))"
         }
     }

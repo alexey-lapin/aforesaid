@@ -17,14 +17,14 @@ avoid that.
 
 ## Recording rules
 
-1. **Call apps are data.** Teams is the first entry, not a special case; [the list](#call-apps) also has iPhone
-   and FaceTime calls, and the user can add apps. **Start** for Teams when it holds the system power assertion "Call in progress". It needs no permission. For other
-   allowlisted apps, start when they use the microphone and play sound in three checks, one a second. Notify, and offer
-   stop-and-delete. A recording started by hand outside a call takes the listed apps that are switched on, or one the user names.
+1. **Call apps are data,** in [one list](#call-apps) to which the user can add. Nothing starts by itself until the user has chosen an app and
+   switched automatic recording on. Then **start** when the app shows its sign of a call: a system power assertion that lasts as long as the call,
+   or, where none is known, the microphone and sound in use in three checks, one a second. Neither needs a permission. Notify, and offer
+   stop-and-delete. A recording started by hand outside a call takes the chosen apps, or one the user names.
 2. **Tap only the call app.** Never fall back silently to all system audio. Look for the app's processes again when they
    change, since a new helper process is not picked up automatically.
-3. **Stop** for Teams when the assertion is gone after a grace period. A new assertion ID means a new call, so start a new
-   recording at once, except in the first ten seconds, when Teams may hold two for one call. Other apps may release the microphone
+3. **Stop** when the assertion is gone after a grace period. A new assertion ID means a new call, so start a new
+   recording at once, except in the first ten seconds, when Teams may hold two for one call. Apps without an assertion may release the microphone
    on mute, so either direction keeps their call going. After 5 minutes of only one we warn, after 30 the recording stops. If
    another call waits, 3 seconds without the signal are enough. Sleep ends a recording; a call still there after waking gets a new one.
 4. **Unknown is not stopped.** A failed process query never ends a recording.
@@ -43,13 +43,14 @@ The bugs behind them are in [lessons.md](lessons.md).
 ## Call apps
 
 Everything the recorder knows about an app is one entry in `Sources/AforesaidCore/CallApp.swift`: its name, the programs that
-carry its sound, how a call is noticed, and whether it is recorded without asking. Nothing else in the code names an app.
+carry its sound, and how a call is noticed. Nothing else in the code names an app. None is chosen at first, because calls are often private and
+other people may have to agree. An app you add is chosen by that.
 
-| Entry | A call is noticed by | Automatic at first |
-|---|---|---|
-| Teams | the power marker "Call in progress", a new one for each call | yes |
-| iPhone or FaceTime (`iphone`) | microphone and sound in use at the same time in 3 checks, one a second | no: often private, and other people may have to agree |
-| Added by you | the same as iPhone | yes |
+| Entry | A call is noticed by |
+|---|---|
+| Teams | the power marker "Call in progress", a new one for each call |
+| iPhone or FaceTime (`iphone`) | microphone and sound in use at the same time in 3 checks, one a second |
+| Added by you | the same as iPhone |
 
 - iPhone calls taken on the Mac run in macOS's `avconferenced`, shared with FaceTime. macOS does not say whose call it is, so
   they are one entry. Meeting Transcriber measured this; we have not tried a real call yet.
@@ -58,7 +59,7 @@ carry its sound, how a call is noticed, and whether it is recorded without askin
 - If such an app uses only the microphone or only the speakers, you get a warning after 5 minutes, and the recording stops after 30.
 - One recording runs at a time. If a second app is in a call too, you get a notification. It is recorded about 3 seconds after the
   first call ends.
-- `aforesaid start` outside a call records your microphone and the listed apps that are on. An app that is off
+- `aforesaid start` outside a call records your microphone and the apps you chose. Any other
   is left out even while it is in a call. `--app ID`, or "Record … Call" in the menu, picks it anyway. Sound from any other app, such as a video in a browser, is not recorded.
 - When the Mac goes to sleep, the recording ends. If the call is still there after waking, a new one begins.
 - `aforesaid auto off` lasts until you turn it on again. `aforesaid auto off --until-tomorrow` comes back by itself.

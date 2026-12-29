@@ -61,8 +61,9 @@ class Aforesaid < Formula
       Then permissions:    aforesaid doctor
       Speech models:       aforesaid models download
 
-      Calls in Teams are recorded by themselves from then on. To switch that off:
-                           aforesaid auto off
+      Choose call apps:    aforesaid apps
+
+      Nothing is recorded by itself until you choose an app and run: aforesaid auto on
 
       Before every update, wait for a call to end and quit, because Homebrew removes the files of the running app:
                            aforesaid quit && brew upgrade aforesaid && aforesaid launch

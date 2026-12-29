@@ -111,9 +111,9 @@ final class Controller {
     // MARK: State
 
     var status: AgentStatus {
-        let s = recorder?.snapshot, active = settings.isActive(at: Date())
+        let s = recorder?.snapshot, waits = !settings.automaticApps(at: Date()).isEmpty
         let state: AgentStatus.State
-        if let s { state = s.paused ? .paused : s.started ? .recording : .starting } else { state = active ? .waiting : .off }
+        if let s { state = s.paused ? .paused : s.started ? .recording : .starting } else { state = waits ? .waiting : .off }
         func sound(_ peak: Float?, _ receiving: Bool?) -> AgentStatus.Sound? {
             peak.map { .init(level: $0 > 0 ? Double(20 * log10($0)).rounded() : nil, receiving: receiving ?? false) }
         }
@@ -221,8 +221,8 @@ final class Controller {
 
         var app: CallApp?
         if case .call(let id) = new { app = settings.apps.first { $0.id == id } }
-        // Outside a call it is not known yet which app matters, so all that are switched on are recorded, or the one the user
-        // named. Never all sound, and never an app that is switched off.
+        // Outside a call it is not known yet which app matters, so all that are chosen are recorded, or the one the user
+        // named. Never all sound, and never an app that is not chosen.
         let sources = app.map { [$0] } ?? settings.apps.filter { only == nil ? settings.isAutomatic($0) : $0.id == only }
         let source = Recorder.Source(
             name: app?.name ?? "the call", programs: sources.flatMap(\.programs),

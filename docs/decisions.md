@@ -30,8 +30,8 @@ What was decided and why, so we do not argue it again without new facts. Dates a
 | Suggest names, do not assign them | StenoAI measured that voice matching confuses people who share a room. Revisit after our own test | Automatic names from the start |
 | MLX for speech, Core ML for speakers | GigaAM v4 was the most accurate and has a Swift package for MLX; Nemotron runs in FluidAudio | One runtime for everything; ONNX |
 | Self-signed certificate, GitHub Actions, Homebrew tap | Free. A paid Developer ID is the fallback; if policy forbids recording, stop | Notarization from the start |
-| Call apps are entries in a list; Teams is the first | A new app is one entry, not new code | Teams built into the logic and menu; a plugin system |
-| iPhone and FaceTime calls are one entry, off at first | macOS runs both in one program and does not say which; they are often private | Guessing by the front window, as Hex does |
+| Call apps are entries in a list, and none is chosen at first (2026-12-29) | A new app is one entry, not new code. What is recorded by itself is the user's decision | One app built into the logic and menu; a plugin system; recording some apps from the first start |
+| iPhone and FaceTime calls are one entry | macOS runs both in one program and does not say which | Guessing by the front window, as Hex does |
 | "Recording" for what is kept, "call" for what happens live | Also fits iPhone calls and conversations recorded by hand. See the [word list](words.md) | "Meeting", too narrow; "call" for both, ambiguous |
 | Accessibility never required | Reading the screen is more than a recorder should be allowed | Reading names from the Teams window |
 | Swift 6 mode everywhere, without switching off its thread checks | It finds races while building. The one exception is `SampleRing`, which has its own tests | Staying in Swift 5 mode |

@@ -15,30 +15,22 @@ public struct CallApp: Codable, Equatable, Identifiable, Sendable {
     public var signal: Signal
     /// Seconds without the signal before a call counts as over.
     public var grace: Double
-    /// Whether calls are recorded without asking, unless the user chose otherwise.
-    public var automaticByDefault: Bool
 
-    public init(
-        id: String, name: String, programs: [String], signal: Signal = .audio, grace: Double = 15,
-        automaticByDefault: Bool = false
-    ) {
+    public init(id: String, name: String, programs: [String], signal: Signal = .audio, grace: Double = 15) {
         self.id = id
         self.name = name
         self.programs = programs
         self.signal = signal
         self.grace = grace
-        self.automaticByDefault = automaticByDefault
     }
 
     /// How many checks, one a second, must see the signal before it counts. A marker is certain; audio use can be a blip.
     public var sightings: Int { signal == .audio ? 3 : 1 }
 
     public static let builtIn = [
-        CallApp(
-            id: "teams", name: "Teams", programs: ["com.microsoft.teams2"], signal: .marker("call in progress"),
-            automaticByDefault: true),
+        CallApp(id: "teams", name: "Teams", programs: ["com.microsoft.teams2"], signal: .marker("call in progress")),
         // Both are only windows: macOS runs the sound of their calls, including calls passed on from an iPhone, in one
-        // background program and does not say whose call it is. Off by default, because these are often private calls.
+        // background program and does not say whose call it is.
         CallApp(
             id: "iphone", name: "iPhone or FaceTime",
             programs: ["com.apple.avconferenced"])

@@ -5,8 +5,32 @@ import Testing
 @testable import AforesaidAgent
 
 @MainActor @Suite struct ControllerTests {
+    @Test func aNewInstallationOnlyRecordsWhatIsAskedFor() throws {
+        let d = try Desk()
+        d.calls = ["teams", "iphone"]
+        d.pass(30)
+        #expect(d.recorders.isEmpty && d.controller.status.state == .off)
+        try d.controller.setAutomatic(.init(on: true))  // no app is chosen yet
+        d.pass(30)
+        #expect(d.recorders.isEmpty && d.controller.status.state == .off)
+        d.controller.stop(try d.controller.start().id)
+        #expect(d.recorders[0].source.programs.isEmpty)  // only the microphone
+        let call = try d.controller.start(app: "teams")
+        #expect(call.app == "teams" && d.recorders[1].source.programs == ["com.microsoft.teams2"])
+    }
+
+    @Test func aChosenCallCanBeRecordedByHandWhileAutomaticIsOff() throws {
+        let d = try Desk()
+        try d.controller.setApp(.init(id: "teams", automatic: true))
+        d.calls = ["teams"]
+        d.pass(5)
+        #expect(d.recorders.isEmpty)
+        #expect(try d.controller.start().app == "teams")
+    }
+
     @Test func aCallIsRecordedUntilItEnds() throws {
         let d = try Desk()
+        try d.recordCalls(in: "teams")
         d.calls = ["teams"]
         d.pass(1)
         #expect(d.recorders.first?.source.programs == ["com.microsoft.teams2"])
@@ -54,6 +78,7 @@ import Testing
 
     @Test func sleepEndsTheRecordingAndWakingStartsANewOne() throws {
         let d = try Desk()
+        try d.recordCalls(in: "teams")
         d.calls = ["teams"]
         d.pass(1)
         d.controller.willSleep()
@@ -69,6 +94,7 @@ import Testing
 
     @Test func aPausedCallIsNotRecordedAfterWaking() throws {
         let d = try Desk()
+        try d.recordCalls(in: "teams")
         d.calls = ["teams"]
         d.pass(1)
         try d.controller.setPaused(try d.store.find("current").id, true)
@@ -95,6 +121,7 @@ import Testing
 
     @Test func aFullDiskEndsTheRecordingAndDoesNotRestartIt() throws {
         let d = try Desk()
+        try d.recordCalls(in: "teams")
         d.calls = ["teams"]
         d.pass(1)
         d.recorders[0].snapshot.failure = "disk full"
@@ -107,7 +134,7 @@ import Testing
 
     @Test func aCallThatSeemsOverEndsOnce() throws {
         let d = try Desk()
-        try d.controller.setApp(.init(id: "iphone", automatic: true))
+        try d.recordCalls(in: "iphone")
         d.calls = ["iphone"]
         d.pass(3)
         #expect(d.recorders[0].source.uncertain)

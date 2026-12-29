@@ -6,8 +6,8 @@ cd "$(dirname "$0")/.." && source scripts/test-app.sh || exit 1
 fake="probe/build/Aforesaid Fake Call.app"
 failed=0
 # Only the fake app, so that a real call during the test is not recorded a second time.
-settings '{"automatic":true,"transcribe":false,"customApps":[{"id":"fake","name":"Fake","programs":["app.aforesaid.fakecall"],"signal":{"marker":{"_0":"call in progress"}},
-  "grace":4,"automaticByDefault":true}]}' || exit 1
+settings '{"automatic":true,"appAutomatic":{"fake":true},"transcribe":false,"customApps":[{"id":"fake","name":"Fake","programs":["app.aforesaid.fakecall"],"signal":{"marker":{"_0":"call in progress"}},
+  "grace":4}]}' || exit 1
 
 expect() { # name, wanted text, actual text
   if [[ "$3" == *"$2"* ]]; then echo "ok    $1"; else echo "FAIL  $1: wanted '$2', got '$3'"; failed=1; fi

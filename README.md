@@ -13,8 +13,8 @@ Needs Apple Silicon and macOS 26. Check whether you may record: in many places t
 
 ## Before you start it
 
-- **Calls in Teams are recorded by themselves** from the first start. iPhone and FaceTime calls only if you switch them on. Turn it all off
-  with `aforesaid auto off` or in the menu.
+- **Nothing is recorded by itself at first.** Choose apps and switch it on in the menu, on the page, or with `aforesaid apps on ID` and
+  `aforesaid auto on`. Until then, you start each recording.
 - **Sound is deleted** once there is a transcript: the two original tracks after 7 days, the merged file after 30. Both can be changed.
   Transcripts stay.
 - **A command for summaries gets the text of the transcript,** and most such programs send it to their provider. None is set at first.

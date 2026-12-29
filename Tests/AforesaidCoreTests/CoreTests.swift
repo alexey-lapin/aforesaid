@@ -225,6 +225,7 @@ private struct Desk {
 
     @Test func suspendingComesBackAndOffStaysOff() {
         var s = Settings()
+        s.apply(AutomaticRequest(on: true))
         let later = now.addingTimeInterval(3600)
         s.apply(AutomaticRequest(on: false, until: later))
         #expect(s.automatic && !s.isActive(at: now) && s.isActive(at: later))
@@ -235,14 +236,20 @@ private struct Desk {
         s.apply(AutomaticRequest(on: true))
         #expect(s.isActive(at: now))
     }
-    @Test func privateCallsAreOffUntilChosen() throws {
+    @Test func nothingIsRecordedByItselfUntilAnAppAndTheSwitchAreOn() throws {
         var s = Settings()
-        #expect(s.automaticApps(at: now) == ["teams"])
+        #expect(!s.automatic && s.apps.allSatisfy { !s.isAutomatic($0) })
+        s.apply(AutomaticRequest(on: true))
+        #expect(s.automaticApps(at: now).isEmpty)
+        s.apply(AutomaticRequest(on: false))
         try s.apply(AppRequest(id: "iphone", automatic: true))
-        #expect(s.automaticApps(at: now) == ["teams", "iphone"])
+        #expect(s.automaticApps(at: now).isEmpty)
+        s.apply(AutomaticRequest(on: true))
+        #expect(s.automaticApps(at: now) == ["iphone"])
     }
     @Test func appsCanBeAddedAndRemoved() throws {
         var s = Settings()
+        s.apply(AutomaticRequest(on: true))
         try s.apply(AppRequest(id: "us.zoom.xos", automatic: true, name: "Zoom"))
         #expect(s.automaticApps(at: now).contains("us.zoom.xos"))
         #expect(throws: StorageError.self) { try s.apply(AppRequest(id: "us.zoom.xos", automatic: true, name: "Zoom")) }
@@ -354,7 +361,7 @@ private struct Desk {
     @Test func damagedSettingsAreAnError() throws {
         defer { try? FileManager.default.removeItem(at: store.root) }
         try store.prepare()
-        #expect(try store.loadSettings().automatic)  // the very first start
+        #expect(try store.loadSettings() == Settings())  // the very first start
         // Nothing is guessed: that could turn recording on again.
         for text in ["{", "{}", #"{"automatic":true}"#] {
             try Data(text.utf8).write(to: store.settingsFile)

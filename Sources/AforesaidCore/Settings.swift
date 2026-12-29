@@ -2,10 +2,10 @@ import Foundation
 
 public struct Settings: Codable, Equatable, Sendable {
     /// The switch for recording calls without being asked, for all apps.
-    public var automatic = true
+    public var automatic = false
     /// Nothing starts by itself before this time. The switch above keeps its value.
     public var suspendedUntil: Date?
-    /// The user's choice per app, by ID. An app without an entry uses its default.
+    /// The user's choice per app, by ID. Nothing is chosen for them.
     public var appAutomatic: [String: Bool] = [:]
     /// Call apps the user added.
     public var customApps: [CallApp] = []
@@ -33,7 +33,7 @@ public struct Settings: Codable, Equatable, Sendable {
         return all
     }
 
-    public func isAutomatic(_ app: CallApp) -> Bool { appAutomatic[app.id] ?? app.automaticByDefault }
+    public func isAutomatic(_ app: CallApp) -> Bool { appAutomatic[app.id] ?? false }
 
     public func isActive(at now: Date) -> Bool { automatic && (suspendedUntil.map { $0 <= now } ?? true) }
 
