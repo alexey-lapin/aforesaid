@@ -37,6 +37,9 @@ The server sends parts of a file (`Range`), because without that a player cannot
 
 **Overview** is what opens first. It shows the current and the latest recording and seven days as a calendar, with what the page has already: the list,
 the status, and the transcript of the one latest recording. It shows titles and names, but no words of a call, because others may see the screen.
+Without any recording it shows the first steps instead: choose call apps, check whether recording works, get the models.
+
+**Record** says before the click what it takes: the call that is going on, you and the chosen apps, or only the microphone.
 
 Light or dark is Nuxt UI's own choice of three. The browser remembers it by the address of the page, so the app takes its last port again if that is free.
 

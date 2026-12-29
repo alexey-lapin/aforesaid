@@ -1,15 +1,24 @@
 # Aforesaid
 
-Records calls on a Mac by itself and turns them into transcripts with speakers. Everything runs on your computer: the sound, the speech
-models and the browser page. Text leaves it only if you set up a command that writes summaries.
+Records calls on a Mac and turns them into transcripts with speakers. You press Record, or it starts by itself in the apps you choose.
+Everything runs on your computer: the sound, the speech models and the browser page. Text leaves it only if you set up a command that writes
+summaries.
 
-- Notices calls in Teams, iPhone and FaceTime calls, and calls in apps you add.
+- Knows Teams, iPhone and FaceTime calls. You can add other call apps, but we have not tried them one by one.
 - Keeps you and the others on separate tracks, and shows live text during the call.
-- Makes a better transcript afterwards, in English, Russian or both. Suggests the names of people you named before.
+- Makes a better transcript afterwards. Suggests the names of people you named before.
 - Translates, searches, plays any sentence, and exports.
 - Has a menu bar icon, a browser page and the `aforesaid` command.
 
-Needs Apple Silicon and macOS 26. Check whether you may record: in many places the others must know or agree.
+| Needs | |
+|---|---|
+| Computer | A Mac with Apple Silicon and macOS 26 or later |
+| Spoken language | English, Russian or both. Other languages are recorded, but not written down correctly |
+| Space | 900 MB for the speech models. Recording works without them |
+
+You can add a browser too, but it is recorded with the sound of all its tabs, so close the others.
+
+Check whether you may record: in many places the others must know or agree.
 
 ## Before you start it
 
@@ -26,8 +35,8 @@ Needs Apple Silicon and macOS 26. Check whether you may record: in many places t
 brew install alexey-lapin/tap/aforesaid
 aforesaid launch              # starts it in the menu bar
 aforesaid doctor              # asks for the permissions and tests them
+aforesaid web                 # opens the browser page, where you choose your call apps
 aforesaid models download     # 900 MB, once. Or: models import FOLDER, without a download
-aforesaid web                 # opens the browser page
 ```
 
 It is signed, but Apple has not checked it, so install it with Homebrew and not by downloading the archive in a browser. Before every update, wait

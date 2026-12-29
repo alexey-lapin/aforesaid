@@ -4,7 +4,7 @@ The same words are used in the menu, the commands, the browser page, the files a
 
 | Word | Meaning |
 |---|---|
-| **Call** | What happens live in Teams, on the iPhone or in another app |
+| **Call** | What happens live in a call app or on the iPhone |
 | **Recording** | What Aforesaid keeps: audio, transcripts and summary. It may come from a call or be started by hand. It keeps this name after its audio is deleted |
 | **You, the others** | The microphone, and the sound of the call app |
 | **Transcript** | The text with speakers. A recording can have several |

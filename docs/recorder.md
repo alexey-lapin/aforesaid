@@ -55,12 +55,12 @@ other people may have to agree. An app you add is chosen by that.
 - iPhone calls taken on the Mac run in macOS's `avconferenced`, shared with FaceTime. macOS does not say whose call it is, so
   they are one entry. Meeting Transcriber measured this; we have not tried a real call yet.
 - Without markers, two calls less than 15 seconds apart become one recording, and a long hold may look like the end.
-- Do not add a browser yet: a video that plays after the call would keep the recording going.
+- A browser is recorded with the sound of all its tabs, and a video that plays after the call keeps the recording going.
 - If such an app uses only the microphone or only the speakers, you get a warning after 5 minutes, and the recording stops after 30.
 - One recording runs at a time. If a second app is in a call too, you get a notification. It is recorded about 3 seconds after the
   first call ends.
 - `aforesaid start` outside a call records your microphone and the apps you chose. Any other
-  is left out even while it is in a call. `--app ID`, or "Record … Call" in the menu, picks it anyway. Sound from any other app, such as a video in a browser, is not recorded.
+  is left out even while it is in a call. `--app ID`, or "Record … Call" in the menu and on the page, picks it anyway. Sound from any other app, such as a video in a browser, is not recorded.
 - When the Mac goes to sleep, the recording ends. If the call is still there after waking, a new one begins.
 - `aforesaid auto off` lasts until you turn it on again. `aforesaid auto off --until-tomorrow` comes back by itself.
 - `probe/callwatch.swift` shows what a call looks like to macOS, without recording anything.
