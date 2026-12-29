@@ -11,12 +11,12 @@ test('a translation appears below its sentences and can be chosen for each recor
   await page.getByLabel('Translate into').click()
   await expect(page.getByRole('option', { name: 'German' })).toContainText('Needs a download by macOS')
   await page.getByRole('option', { name: 'Russian' }).click()
-  await expect(page.getByLabel('Translation', { exact: true })).toHaveText(['RussianДоброе утро, всем слышно?'])
+  await expect(page.getByLabel('Translation', { exact: true })).toHaveText(['Доброе утро, всем слышно?'])
   expect(app.sent).toEqual({ to: 'ru', isLive: false })
 
   // The rest comes by itself.
   app.translations = { ...app.translations, transcript: { ...app.translations.transcript, 2: { to: 'ru', text: 'Да, отлично.' } }, left: 0, isWorking: false }
-  await expect(page.getByLabel('Translation', { exact: true })).toHaveText(['RussianДоброе утро, всем слышно?', 'RussianДа, отлично.'])
+  await expect(page.getByLabel('Translation', { exact: true })).toHaveText(['Доброе утро, всем слышно?', 'Да, отлично.'])
   expect(app.outside).toEqual([])
 })
 
@@ -33,7 +33,7 @@ test('during a call the translation follows the words', async ({ page, app }) =>
   await page.goto(`${origin}/#code=good`)
   await page.getByRole('button', { name: 'Record', exact: true }).click()
   await page.getByRole('link', { name: /Being recorded/ }).click()
-  await expect(page.getByLabel('Translation', { exact: true })).toHaveText('RussianСборка зелёная.')
+  await expect(page.getByLabel('Translation', { exact: true })).toHaveText('Сборка зелёная.')
 })
 
 test('the language for new recordings is a setting', async ({ page, app }) => {
@@ -46,7 +46,10 @@ test('the language for new recordings is a setting', async ({ page, app }) => {
 test('translations can be hidden, also after a reload, and go on meanwhile', async ({ page, app }) => {
   app.translations = { revision: 1, to: 'de', live: {}, transcript: { 2: { to: 'ru', text: 'Да, отлично.' }, 3: { to: 'de', text: 'Fangen wir mit dem Plan an.' } }, left: 1, isWorking: true }
   await page.goto(`${origin}/recordings/long#code=good`)
-  await expect(page.getByLabel('Translation', { exact: true })).toHaveText(['RussianДа, отлично.', 'GermanFangen wir mit dem Plan an.'])
+  await expect(page.getByLabel('Translation', { exact: true })).toHaveText(['Да, отлично.', 'Fangen wir mit dem Plan an.'])
+  await expect(page.getByTitle('Russian', { exact: true })).toBeVisible()
+  await expect(page.getByTitle('German', { exact: true })).toBeVisible()
+  await page.screenshot({ path: 'test-results/translation.png' })
   await page.screenshot({ path: 'test-results/translation.png' })
   const toggle = page.getByRole('button', { name: 'Show translations' })
   await expect(toggle).toHaveAttribute('aria-pressed', 'true')
@@ -58,7 +61,7 @@ test('translations can be hidden, also after a reload, and go on meanwhile', asy
   await expect(toggle).toHaveAttribute('aria-pressed', 'false')
   app.translations = { ...app.translations, transcript: { ...app.translations.transcript, 1: { to: 'de', text: 'Guten Morgen.' } }, left: 0, isWorking: false }
   await toggle.click()
-  await expect(page.getByLabel('Translation', { exact: true }).first()).toHaveText('GermanGuten Morgen.')
+  await expect(page.getByLabel('Translation', { exact: true }).first()).toHaveText('Guten Morgen.')
   expect(app.asked).not.toContain('POST recordings/long/translations')
 })
 

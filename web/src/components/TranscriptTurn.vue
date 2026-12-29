@@ -63,9 +63,9 @@ function play(start: number) {
         >{{ line.text }}</span>{{ ' ' }}
       </template>
       </p>
-      <div v-for="(part, index) in translated" :key="index" role="group" aria-label="Translation" class="mt-2 border-t border-accented pt-2 text-sm text-toned">
-        <p class="flex items-center gap-1 text-xs text-muted"><UIcon name="i-lucide-languages" class="size-3.5" />{{ languageName(part.to) }}</p>
-        <p :lang="part.to" class="mt-0.5">{{ part.text }}</p>
+      <div v-for="(part, index) in translated" :key="index" role="group" aria-label="Translation" class="mt-2 flex gap-2 border-t border-accented pt-2 text-sm text-toned">
+        <span role="img" :aria-label="languageName(part.to)" :title="languageName(part.to)" class="mt-1 flex h-fit shrink-0 text-muted"><UIcon name="i-lucide-languages" class="size-3.5" /></span>
+        <p :lang="part.to">{{ part.text }}</p>
       </div>
     </div>
   </article>
