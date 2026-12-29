@@ -35,7 +35,7 @@ async function add() {
       <USwitch :model-value="app.automatic" :aria-label="`Record ${app.name} calls`" @update:model-value="setApp({ id: app.id, automatic: $event })" />
     </SettingRow>
     <div class="space-y-2 py-3">
-      <UFormField label="Add an app" help="A call is noticed when the app uses the microphone and plays sound at the same time. A browser is recorded with the sound of all its tabs, and a video after the call keeps the recording going.">
+      <UFormField label="Add an app" help="With most apps, a call is noticed when the app uses the microphone and plays sound at the same time. A browser is recorded with the sound of all its tabs, and a video after the call keeps the recording going.">
         <p v-if="error" class="text-error">{{ error.message }} <UButton label="Try again" variant="link" @click="refetch()" /></p>
         <div v-else class="flex gap-2">
           <USelectMenu v-model="chosen" :items="choices" :loading="isPending" placeholder="Choose an app" aria-label="Add an app" class="min-w-0 flex-1" />

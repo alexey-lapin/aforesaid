@@ -413,7 +413,7 @@ import Testing
 }
 
 @MainActor @Suite struct PreferencesTests {
-    @Test func onlyAppsThatCanBeAddedAreOffered() throws {
+    @Test func installedAppsAreOffered() throws {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent("aforesaid-test-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: folder) }
         for (name, id) in [("Zoom", "us.zoom.xos"), ("Microsoft Teams", "com.microsoft.teams2")] {
@@ -422,7 +422,7 @@ import Testing
             try PropertyListSerialization.data(fromPropertyList: ["CFBundleIdentifier": id], format: .xml, options: 0)
                 .write(to: contents.appendingPathComponent("Info.plist"))
         }
-        #expect(installedPrograms(in: [folder]) == [Program(id: "us.zoom.xos", name: "Zoom")])
+        #expect(installedPrograms(in: [folder]).map(\.name) == ["Microsoft Teams", "Zoom"])
     }
 
     @Test func onlyWhatIsNamedChanges() throws {

@@ -80,12 +80,12 @@ test('says how far the transcript is', async ({ page, app }) => {
 
 test('helps with the first steps', async ({ page, app }) => {
   app.recordings = []
-  app.status = { ...app.status, state: 'off', automatic: false, apps: [{ ...app.status.apps[0]!, automatic: false }], work: { ...app.status.work, models: 'missing' } }
+  app.status = { ...app.status, state: 'off', automatic: false, apps: [{ id: 'iphone', name: 'iPhone or FaceTime', automatic: false, inCall: false, custom: false }], work: { ...app.status.work, models: 'missing' } }
   await page.goto(`${origin}/#code=good`)
   await expect(page.getByRole('heading', { name: 'Your first call will appear here' })).toBeVisible()
   await expect(page.getByText('Without one, only your own voice is recorded.')).toBeVisible()
   await page.screenshot({ path: 'test-results/first.png', fullPage: true })
-  await page.getByRole('switch', { name: 'Record Teams calls' }).click()
+  await page.getByRole('switch', { name: 'Record iPhone or FaceTime calls' }).click()
   await expect(page.getByText('Press Record when a call begins, or switch on')).toBeVisible()
   await page.getByRole('button', { name: 'Download, 200 MB' }).click()
   await expect.poll(() => app.asked).toContain('POST models/download')

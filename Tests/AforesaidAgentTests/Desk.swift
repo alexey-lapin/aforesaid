@@ -143,8 +143,11 @@ final class Desk {
         }
     }
 
+    static let teams = "com.microsoft.teams2"
+    func addTeams(chosen: Bool = false) throws { try controller.setApp(.init(id: Self.teams, automatic: chosen, name: "Teams")) }
     /// What the user does so that calls in this app are recorded by themselves.
     func recordCalls(in app: String) throws {
+        if app == Self.teams, !controller.settings.apps.contains(where: { $0.id == app }) { try addTeams() }
         try controller.setApp(.init(id: app, automatic: true))
         try controller.setAutomatic(.init(on: true))
     }

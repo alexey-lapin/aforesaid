@@ -253,13 +253,18 @@ private struct Desk {
         try s.apply(AppRequest(id: "us.zoom.xos", automatic: true, name: "Zoom"))
         #expect(s.automaticApps(at: now).contains("us.zoom.xos"))
         #expect(throws: StorageError.self) { try s.apply(AppRequest(id: "us.zoom.xos", automatic: true, name: "Zoom")) }
-        #expect(throws: StorageError.self) { try s.apply(AppRequest(id: "com.microsoft.teams2", automatic: true, name: "Teams")) }
         #expect(throws: StorageError.self) { try s.apply(AppRequest(id: "nope", automatic: true)) }
-        #expect(throws: StorageError.self) { try s.removeApp("teams") }
+        #expect(throws: StorageError.self) { try s.removeApp("iphone") }
         let copy = try JSON.decoder.decode(Settings.self, from: JSON.encoder.encode(s))
         #expect(copy == s)
         try s.removeApp("us.zoom.xos")
-        #expect(s.apps.count == 2)
+        #expect(s.apps.map(\.id) == ["iphone"])
+    }
+    @Test func anAppWithASurerSignIsAddedLikeAnyOther() throws {
+        var s = Settings()
+        try s.apply(AppRequest(id: "us.zoom.xos", automatic: true, name: "Zoom"))
+        try s.apply(AppRequest(id: "com.microsoft.teams2", automatic: true, name: "Teams"))
+        #expect(s.apps.map(\.signal) == [.audio, .audio, .marker("call in progress")])
     }
 }
 

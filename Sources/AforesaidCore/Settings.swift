@@ -29,7 +29,7 @@ public struct Settings: Codable, Equatable, Sendable {
     /// Built-in apps come first and cannot be replaced.
     public var apps: [CallApp] {
         var all = CallApp.builtIn
-        for app in customApps where !all.contains(where: { $0.id == app.id }) { all.append(app) }
+        for app in customApps where !all.contains(where: { $0.id == app.id }) { all.append(app.bestNoticed) }
         return all
     }
 

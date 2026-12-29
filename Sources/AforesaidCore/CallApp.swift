@@ -27,12 +27,21 @@ public struct CallApp: Codable, Equatable, Identifiable, Sendable {
     /// How many checks, one a second, must see the signal before it counts. A marker is certain; audio use can be a blip.
     public var sightings: Int { signal == .audio ? 3 : 1 }
 
+    /// Apps with a surer sign of a call than their use of sound, by bundle ID. They are added like any other app.
+    private static let signals: [String: Signal] = [
+        "com.microsoft.teams2": .marker("call in progress")
+    ]
+    /// With the best way we know to notice its calls.
+    var bestNoticed: CallApp {
+        var app = self
+        app.signal = Self.signals[id] ?? signal
+        return app
+    }
+
+    /// What is part of macOS and cannot be added as an app.
     public static let builtIn = [
-        CallApp(id: "teams", name: "Teams", programs: ["com.microsoft.teams2"], signal: .marker("call in progress")),
         // Both are only windows: macOS runs the sound of their calls, including calls passed on from an iPhone, in one
         // background program and does not say whose call it is.
-        CallApp(
-            id: "iphone", name: "iPhone or FaceTime",
-            programs: ["com.apple.avconferenced"])
+        CallApp(id: "iphone", name: "iPhone or FaceTime", programs: ["com.apple.avconferenced"])
     ]
 }

@@ -42,15 +42,16 @@ The bugs behind them are in [lessons.md](lessons.md).
 
 ## Call apps
 
-Everything the recorder knows about an app is one entry in `Sources/AforesaidCore/CallApp.swift`: its name, the programs that
-carry its sound, and how a call is noticed. Nothing else in the code names an app. None is chosen at first, because calls are often private and
-other people may have to agree. An app you add is chosen by that.
+Everything the recorder knows about apps is in `Sources/AforesaidCore/CallApp.swift`. Nothing else in the code names one. The list begins with what is
+part of macOS and cannot be added. All others are added by the user, in the same way. None is chosen at first, because calls are often
+private and other people may have to agree. An app you add is chosen by that.
 
-| Entry | A call is noticed by |
+There are two ways to notice a call. A new app needs no code; one with a surer sign than sound gets a line in `CallApp.signals`.
+
+| Way | Used for |
 |---|---|
-| Teams | the power marker "Call in progress", a new one for each call |
-| iPhone or FaceTime (`iphone`) | microphone and sound in use at the same time in 3 checks, one a second |
-| Added by you | the same as iPhone |
+| `audio`: microphone and sound in use at the same time in 3 checks, one a second | every app without a line of its own, and iPhone or FaceTime (`iphone`) |
+| `marker`: a power marker with a certain text, a new one for each call | Teams, "Call in progress" |
 
 - iPhone calls taken on the Mac run in macOS's `avconferenced`, shared with FaceTime. macOS does not say whose call it is, so
   they are one entry. Meeting Transcriber measured this; we have not tried a real call yet.

@@ -7,7 +7,8 @@ import Testing
 @MainActor @Suite struct ControllerTests {
     @Test func aNewInstallationOnlyRecordsWhatIsAskedFor() throws {
         let d = try Desk()
-        d.calls = ["teams", "iphone"]
+        try d.addTeams()
+        d.calls = [Desk.teams, "iphone"]
         d.pass(30)
         #expect(d.recorders.isEmpty && d.controller.status.state == .off)
         try d.controller.setAutomatic(.init(on: true))  // no app is chosen yet
@@ -15,57 +16,59 @@ import Testing
         #expect(d.recorders.isEmpty && d.controller.status.state == .off)
         d.controller.stop(try d.controller.start().id)
         #expect(d.recorders[0].source.programs.isEmpty)  // only the microphone
-        let call = try d.controller.start(.init(app: "teams"))
-        #expect(call.app == "teams" && d.recorders[1].source.programs == ["com.microsoft.teams2"])
+        let call = try d.controller.start(.init(app: Desk.teams))
+        #expect(call.app == Desk.teams && d.recorders[1].source.programs == ["com.microsoft.teams2"])
     }
 
     @Test func aButtonNeverRecordsSomethingElseThanItSaid() throws {
         let d = try Desk()
-        try d.controller.setApp(.init(id: "teams", automatic: true))
+        try d.addTeams(chosen: true)
         #expect(throws: (any Error).self) { try d.controller.start(.init(chosen: [])) }  // it said "Record Microphone"
-        #expect(throws: (any Error).self) { try d.controller.start(.init(app: "teams", inCall: true)) }  // there is no call
+        #expect(throws: (any Error).self) { try d.controller.start(.init(app: Desk.teams, inCall: true)) }  // there is no call
         #expect(d.recorders.isEmpty)
-        d.controller.stop(try d.controller.start(.init(chosen: ["teams"])).id)
+        d.controller.stop(try d.controller.start(.init(chosen: [Desk.teams])).id)
         #expect(d.recorders[0].source.programs == ["com.microsoft.teams2"])
     }
 
     @Test func aCallThatHasJustGoneIsNotRecordedForever() throws {
         let d = try Desk()
-        d.calls = ["teams"]
+        try d.addTeams()
+        d.calls = [Desk.teams]
         d.pass(1)
         d.calls = []
         d.pass(3)
-        #expect(try d.controller.start(.init(app: "teams", inCall: true)).app == "teams")
+        #expect(try d.controller.start(.init(app: Desk.teams, inCall: true)).app == Desk.teams)
         d.pass(20)
         #expect(d.recorders[0].isStopping)
     }
 
     @Test func stoppingTheMicrophoneLeavesOtherCallsAlone() throws {
         let d = try Desk()
-        d.calls = ["teams"]
+        try d.addTeams()
+        d.calls = [Desk.teams]
         d.pass(1)
         d.controller.stop(try d.controller.start().id)
-        try d.recordCalls(in: "teams")
+        try d.recordCalls(in: Desk.teams)
         d.pass(1)
         #expect(d.recorders.count == 2 && d.recorders[1].source.programs == ["com.microsoft.teams2"])
     }
 
     @Test func aChosenCallCanBeRecordedByHandWhileAutomaticIsOff() throws {
         let d = try Desk()
-        try d.controller.setApp(.init(id: "teams", automatic: true))
-        d.calls = ["teams"]
+        try d.addTeams(chosen: true)
+        d.calls = [Desk.teams]
         d.pass(5)
         #expect(d.recorders.isEmpty)
-        #expect(try d.controller.start().app == "teams")
+        #expect(try d.controller.start().app == Desk.teams)
     }
 
     @Test func aCallIsRecordedUntilItEnds() throws {
         let d = try Desk()
-        try d.recordCalls(in: "teams")
-        d.calls = ["teams"]
+        try d.recordCalls(in: Desk.teams)
+        d.calls = [Desk.teams]
         d.pass(1)
         #expect(d.recorders.first?.source.programs == ["com.microsoft.teams2"])
-        #expect(try d.store.find("current").app == "teams")
+        #expect(try d.store.find("current").app == Desk.teams)
         d.calls = []
         d.pass(20)
         #expect(d.recorders[0].isStopping)
@@ -109,8 +112,8 @@ import Testing
 
     @Test func sleepEndsTheRecordingAndWakingStartsANewOne() throws {
         let d = try Desk()
-        try d.recordCalls(in: "teams")
-        d.calls = ["teams"]
+        try d.recordCalls(in: Desk.teams)
+        d.calls = [Desk.teams]
         d.pass(1)
         d.controller.willSleep()
         #expect(d.recorders[0].isStopping)
@@ -125,8 +128,8 @@ import Testing
 
     @Test func aPausedCallIsNotRecordedAfterWaking() throws {
         let d = try Desk()
-        try d.recordCalls(in: "teams")
-        d.calls = ["teams"]
+        try d.recordCalls(in: Desk.teams)
+        d.calls = [Desk.teams]
         d.pass(1)
         try d.controller.setPaused(try d.store.find("current").id, true)
         d.controller.willSleep()
@@ -152,8 +155,8 @@ import Testing
 
     @Test func aFullDiskEndsTheRecordingAndDoesNotRestartIt() throws {
         let d = try Desk()
-        try d.recordCalls(in: "teams")
-        d.calls = ["teams"]
+        try d.recordCalls(in: Desk.teams)
+        d.calls = [Desk.teams]
         d.pass(1)
         d.recorders[0].snapshot.failure = "disk full"
         d.pass(1)

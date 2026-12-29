@@ -4,7 +4,7 @@ Records calls on a Mac and turns them into transcripts with speakers. You press 
 Everything runs on your computer: the sound, the speech models and the browser page. Text leaves it only if you set up a command that writes
 summaries.
 
-- Knows Teams, iPhone and FaceTime calls. You can add other call apps, but we have not tried them one by one.
+- Records iPhone and FaceTime calls, and calls in the apps you add. Of those, we have only tried a test call in Teams.
 - Keeps you and the others on separate tracks, and shows live text during the call.
 - Makes a better transcript afterwards. Suggests the names of people you named before.
 - Translates, searches, plays any sentence, and exports.
