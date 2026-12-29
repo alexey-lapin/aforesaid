@@ -57,6 +57,8 @@ public struct Store: Sendable {
     /// How often each recording was found due, see `OldSound`.
     public var dueFile: URL { root.appendingPathComponent("old-sound.json") }
     public var agentFile: URL { root.appendingPathComponent("agent.json") }
+    /// The port of the last run.
+    public var portFile: URL { root.appendingPathComponent("port.json") }
     public var lockFile: URL { root.appendingPathComponent("agent.lock") }
 
     public var models: URL { root.appendingPathComponent("models", isDirectory: true) }

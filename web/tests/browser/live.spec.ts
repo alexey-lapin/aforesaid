@@ -11,7 +11,7 @@ test.beforeEach(async ({ page, app }) => {
   void app
   await page.goto(`${origin}/#code=good`)
   await page.getByRole('button', { name: 'Record', exact: true }).click()
-  await page.getByRole('link', { name: /^Recording/ }).click()
+  await page.getByRole('navigation', { name: 'Recordings' }).getByRole('link', { name: /^Recording/ }).click()
 })
 test.afterEach(({ app }) => {
   expect(app.outside, 'errors, and requests that left this computer').toEqual([])

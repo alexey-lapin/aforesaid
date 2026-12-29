@@ -47,6 +47,7 @@ const { mutate: set } = useSetPreferences()
             />
           </PageSection>
           <PageSection title="General">
+            <SettingRow title="Appearance" description="Of this page, in this browser."><UColorModeSelect aria-label="Appearance" class="w-36" /></SettingRow>
             <SettingRow title="Show notifications" description="When a recording starts, is saved, or has a problem.">
               <USwitch :model-value="preferences.notifications" aria-label="Show notifications" @update:model-value="set({ notifications: $event })" />
             </SettingRow>

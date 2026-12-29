@@ -23,6 +23,7 @@ old-sound.json           which sound is about to be deleted, and how often that 
 index.sqlite             for searching
 work/                    unfinished results of the transcription program, emptied at the start
 agent.json, agent.lock   how the command finds the running app
+port.json                its last port, so that the browser recognizes the page
 ```
 
 To copy a recording, take the whole folder: the sound can be in many files, and only `timing.jsonl` says how they fit together.

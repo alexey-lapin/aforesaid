@@ -35,6 +35,11 @@ The server sends parts of a file (`Range`), because without that a player cannot
 | `lib/` | Plain functions, and the player |
 | `components/`, `pages/` | Vue components with `<script setup>`, Nuxt UI, and its colour names instead of fixed colours |
 
+**Overview** is what opens first. It shows the current and the latest recording and seven days as a calendar, with what the page has already: the list,
+the status, and the transcript of the one latest recording. It shows titles and names, but no words of a call, because others may see the screen.
+
+Light or dark is Nuxt UI's own choice of three. The browser remembers it by the address of the page, so the app takes its last port again if that is free.
+
 The status is fetched every two seconds while the page is visible, and the list only when `changes` in it is another number.
 
 ## Live text

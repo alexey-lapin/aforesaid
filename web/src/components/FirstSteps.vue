@@ -1,0 +1,51 @@
+<script setup lang="ts">
+import { computed } from 'vue'
+import type { Status } from '../api/types'
+import { size } from '../lib/size'
+import { useDownloadModels, useStorage } from '../queries/settings'
+import PageSection from './PageSection.vue'
+import RecordingCheck from './RecordingCheck.vue'
+
+const { status } = defineProps<{ status: Status }>()
+const { data: use } = useStorage()
+const { mutate: download, isLoading } = useDownloadModels()
+
+const first = computed(() => {
+  if (!status.automatic) return 'Automatic recording is off. Press Record when a call begins.'
+  if (status.suspendedUntil) return 'Automatic recording is off for now. Press Record when a call begins.'
+  if (!apps.value) return 'No app is chosen yet. Press Record when a call begins, or choose apps in Settings.'
+  return `Calls in ${apps.value} are recorded by themselves. For anything else, press Record.`
+})
+const apps = computed(() => new Intl.ListFormat('en-GB', { type: 'disjunction' }).format(status.apps.filter((a) => a.automatic).map((a) => a.name)))
+const left = computed(() => (use.value?.models ?? []).filter((m) => !m.isOptional).reduce((sum, m) => sum + m.missingBytes, 0))
+/** The button stays, so that the keyboard does not lose its place. */
+const isBusy = computed(() => isLoading.value || status.work.models === 'downloading')
+const percent = computed(() => Math.round((status.work.progress ?? 0) * 100))
+</script>
+
+<template>
+  <div class="max-w-2xl space-y-6">
+    <div>
+      <h2 class="text-3xl font-semibold text-balance text-highlighted">Your first call will appear here</h2>
+      <p class="mt-3 text-toned">{{ first }}</p>
+    </div>
+    <PageSection title="Speech models" description="They turn sound into text on this computer. Recording works without them.">
+      <template #action>
+        <UButton
+          v-if="status.work.models !== 'ready'" :label="left ? `Download, ${size(left)}` : 'Download'" :aria-disabled="isBusy || undefined" class="aria-disabled:opacity-50"
+          @click="isBusy || download(undefined)"
+        />
+      </template>
+      <div class="py-3 text-sm text-muted">
+        <template v-if="status.work.models === 'downloading'">
+          <p class="flex justify-between gap-4"><span role="status">Getting and checking</span><span class="tabular-nums">{{ percent }}%</span></p>
+          <UProgress :model-value="percent" size="sm" class="mt-2" />
+        </template>
+        <p v-else-if="status.work.models === 'ready'" class="flex items-center gap-2"><UIcon name="i-lucide-check" class="size-5 text-success" /> Ready</p>
+        <p v-else>Without access to the internet, <ULink to="/settings" class="text-highlighted underline">add them from a folder in Settings</ULink>.</p>
+        <p v-if="status.work.problem" role="alert" class="mt-2 text-alert">{{ status.work.problem }}</p>
+      </div>
+    </PageSection>
+    <RecordingCheck />
+  </div>
+</template>

@@ -10,7 +10,7 @@ test('opens, shows and plays a recording', async ({ page }) => {
   page.on('request', (r) => { if (!r.url().startsWith(new URL(url).origin) && !r.url().startsWith('data:')) problems.push(r.url()) })
 
   await page.goto(url)
-  await page.getByRole('link', { name: /Test call/ }).click()
+  await page.getByRole('navigation', { name: 'Recordings' }).getByRole('link', { name: /Test call/ }).click()
   await expect(page.getByText('0:20', { exact: true }).last()).toBeVisible()
 
   // A jump into the middle only works if the server sends parts of the file.

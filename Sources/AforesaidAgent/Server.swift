@@ -9,7 +9,9 @@ final class Server {
     let controller: Controller
     var access: PageAccess
     let files: WebFiles
-    private let listener: NWListener
+    private var listener: NWListener
+    /// Another program may have it by now.
+    private var isLastPort = false
     private(set) var port: UInt16 = 0
     private(set) var open = 0
     /// Players may take all places but these, so that a recording can always be stopped.
@@ -26,9 +28,21 @@ final class Server {
         self.controller = controller
         self.files = files
         access = try PageAccess()
+        // A browser remembers how the page looks by its address, so the last port is taken again if it is free.
+        let last = (try? Data(contentsOf: controller.store.portFile)).flatMap { try? JSON.decoder.decode(UInt16.self, from: $0) }
+        isLastPort = last != nil
+        listener = try Self.listener(last.flatMap(NWEndpoint.Port.init) ?? .any)
+        listen()
+    }
+
+    private static func listener(_ port: NWEndpoint.Port) throws -> NWListener {
         let parameters = NWParameters.tcp
-        parameters.requiredLocalEndpoint = .hostPort(host: "127.0.0.1", port: .any)
-        listener = try NWListener(using: parameters)
+        parameters.requiredLocalEndpoint = .hostPort(host: "127.0.0.1", port: port)
+        parameters.allowLocalEndpointReuse = true  // also right after the last run
+        return try NWListener(using: parameters)
+    }
+
+    private func listen() {
         // Everything here is started on the main queue, so Network calls back on it.
         listener.newConnectionHandler = { @Sendable [weak self] c in MainActor.assumeIsolated { self?.accept(c) } }
         listener.stateUpdateHandler = { @Sendable [weak self] state in MainActor.assumeIsolated { self?.changed(state) } }
@@ -41,6 +55,14 @@ final class Server {
             port = listener.port?.rawValue ?? 0
             let info = AgentInfo(port: port, token: access.secret, pid: getpid())
             do { try controller.store.write(info, to: controller.store.agentFile) } catch { failed(error) }
+            attempt(Log.server, "remembering the port") { try controller.store.write(port, to: controller.store.portFile) }
+        case .failed where isLastPort:
+            isLastPort = false
+            listener.cancel()
+            do {
+                listener = try Self.listener(.any)
+                listen()
+            } catch { failed(error) }
         case .failed(let error): failed(error)  // a recording must go on without it
         default: break
         }

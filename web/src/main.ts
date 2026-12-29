@@ -10,7 +10,8 @@ import { useAccessStore } from './stores/access'
 const app = createApp(App)
 app.use(createPinia())
 app.use(PiniaColada, {})
+// Before anything is waited for, so that the page is dark from the start.
+app.use(ui)
 await useAccessStore().enter()
 app.use(makeRouter())
-app.use(ui)
 app.mount('#app')

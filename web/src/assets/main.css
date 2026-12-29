@@ -5,6 +5,11 @@
   --font-sans: system-ui, sans-serif;
 }
 
+/* Red for small letters, readable on a light and on a dark page. */
+@utility text-alert {
+  color: color-mix(in oklab, var(--ui-error) 70%, var(--ui-text-highlighted));
+}
+
 /* One colour per voice. Each is used as text, so it must be readable on the page behind it. */
 :root {
   --voice-you: #0f766e;

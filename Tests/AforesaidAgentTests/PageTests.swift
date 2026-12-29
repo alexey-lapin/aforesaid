@@ -91,6 +91,22 @@ extension PageAccessTests {
         #expect(try await s.ask("GET", "/", ["Origin": "http://evil.example"]).0.statusCode == 403)
     }
 
+    @Test func theAddressStaysUnlessSomeoneElseHasIt() async throws {
+        let s = try await site()
+        #expect(try await s.ask("GET", "/").0.statusCode == 200)
+        s.server.stop()
+        let again = try Server(controller: s.desk.controller, files: s.server.files)
+        try await s.desk.wait("the server listens again") { again.port != 0 }
+        #expect(again.port == s.port)
+        // The first one still has it.
+        let other = try Server(controller: s.desk.controller, files: s.server.files)
+        try await s.desk.wait("the other server listens") { other.port != 0 }
+        #expect(other.port != s.port)
+        #expect(try await s.ask("GET", "/").0.statusCode == 200)
+        again.stop()
+        other.stop()
+    }
+
     @Test func liveTextArrivesAsItIsSpoken() async throws {
         let s = try await site(), key = s.server.access.secret
         defer { s.server.stop() }
