@@ -55,7 +55,9 @@ public struct Settings: Codable, Equatable, Sendable {
 
     public mutating func apply(_ request: AppRequest) throws {
         if let name = request.name {
-            guard !apps.contains(where: { $0.id == request.id || $0.programs.contains(request.id) }) else {
+            // macOS does not tell upper and lower case apart here, and neither does the recorder.
+            let id = request.id.lowercased()
+            guard !apps.contains(where: { app in ([app.id] + app.programs).contains { $0.lowercased() == id } }) else {
                 throw StorageError("\(name) is already in the list.")
             }
             guard request.id.contains("."), !request.id.contains("/"), !request.id.contains(" ") else {

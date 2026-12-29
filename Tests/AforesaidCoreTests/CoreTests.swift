@@ -265,6 +265,10 @@ private struct Desk {
         try s.apply(AppRequest(id: "us.zoom.xos", automatic: true, name: "Zoom"))
         try s.apply(AppRequest(id: "com.microsoft.teams2", automatic: true, name: "Teams"))
         #expect(s.apps.map(\.signal) == [.audio, .audio, .marker("call in progress")])
+        #expect(throws: StorageError.self) { try s.apply(AppRequest(id: "com.Microsoft.Teams2", automatic: true, name: "Teams")) }
+        try s.removeApp("com.microsoft.teams2")
+        try s.apply(AppRequest(id: "com.Microsoft.Teams2", automatic: true, name: "Teams"))
+        #expect(s.apps.last?.signal == .marker("call in progress"))
     }
 }
 

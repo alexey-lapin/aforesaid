@@ -27,14 +27,14 @@ public struct CallApp: Codable, Equatable, Identifiable, Sendable {
     /// How many checks, one a second, must see the signal before it counts. A marker is certain; audio use can be a blip.
     public var sightings: Int { signal == .audio ? 3 : 1 }
 
-    /// Apps with a surer sign of a call than their use of sound, by bundle ID. They are added like any other app.
+    /// Apps with a surer sign of a call than their use of sound, by bundle ID in lower case. They are added like any other app.
     private static let signals: [String: Signal] = [
         "com.microsoft.teams2": .marker("call in progress")
     ]
     /// With the best way we know to notice its calls.
     var bestNoticed: CallApp {
         var app = self
-        app.signal = Self.signals[id] ?? signal
+        app.signal = Self.signals[id.lowercased()] ?? signal
         return app
     }
 
