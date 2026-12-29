@@ -129,8 +129,10 @@ struct Doctor: AsyncParsableCommand {
 }
 
 struct Start: AsyncParsableCommand {
-    static let configuration = CommandConfiguration(abstract: "Start recording now. During a call, the recording ends with the call.")
-    @Option(help: "Outside a call, record only this app. An ID from `aforesaid apps`.") var app: String?
+    static let configuration = CommandConfiguration(
+        abstract: "Start recording now. During a call, the recording ends with the call.",
+        discussion: "Records your microphone and the apps you chose. Without a chosen app, only your microphone.")
+    @Option(help: "Record only this app, whether it is chosen or not. An ID from `aforesaid apps`.") var app: String?
     @OptionGroup var output: Output
     func run() async throws {
         try await Client.run {

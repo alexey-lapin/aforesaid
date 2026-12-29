@@ -65,7 +65,8 @@ export function useFiles(id: MaybeRefOrGetter<string>) {
   })
 }
 
-export const useStart = () => useChange((access) => access.ask('POST', 'start', {}))
+/** With an ID, only this app, whether it is chosen or not. */
+export const useStart = () => useChange<string | undefined>((access, app) => access.ask('POST', 'start', { app }))
 export const useAutomatic = () => useChange<boolean>((access, on) => access.ask('POST', 'automatic', { on }))
 /** Names the recording, so that a late click never changes the next one. */
 export const useControl = () =>

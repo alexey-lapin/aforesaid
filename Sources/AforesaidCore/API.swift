@@ -129,7 +129,7 @@ public struct RecordingRequest: Codable, Sendable {
     public init(id: String) { self.id = id }
 }
 
-/// `app` limits a recording outside a call to one app from the list.
+/// `app` limits the recording to one app from the list, whether it is chosen or not.
 public struct StartRequest: Codable, Sendable {
     public var app: String?
     public init(app: String? = nil) { self.app = app }

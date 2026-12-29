@@ -63,10 +63,12 @@ final class MenuBar: NSObject, NSMenuDelegate {
         for p in s.problems.suffix(3) { label("⚠︎ " + (p.count > 90 ? p.prefix(90) + "…" : p)) }
         menu.addItem(.separator())
         if s.recording == nil {
-            add("Start Recording", #selector(start))
-            for app in s.calls where !app.automatic {
+            for app in s.calls {
                 add("Record \(app.name) Call", #selector(startApp))
                 menu.items.last?.representedObject = app.id
+            }
+            if !s.calls.contains(where: \.automatic) {
+                add(s.apps.contains(where: \.automatic) ? "Start Recording" : "Record Microphone", #selector(start))
             }
         } else {
             add("Stop Recording", #selector(stop))
