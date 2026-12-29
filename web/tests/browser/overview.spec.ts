@@ -61,10 +61,10 @@ test('offers no place to jump to without sound, and does not take an echo for yo
 test('promises no recording while that is off until tomorrow', async ({ page, app }) => {
   app.recordings = []
   await page.goto(`${origin}/#code=good`)
-  await expect(page.getByText('Calls in Teams are recorded by themselves. For anything')).toBeVisible()
+  await expect(page.getByText('Calls in Teams are recorded by themselves.')).toBeVisible()
   app.status = { ...app.status, suspendedUntil: '2026-03-04T00:00:00+01:00' }
   await expect(page.getByText('Automatic recording is off for now.')).toBeVisible()
-  await expect(page.getByText('Calls in Teams are recorded by themselves. For anything')).toHaveCount(0)
+  await expect(page.getByText('Calls in Teams are recorded by themselves.')).toHaveCount(0)
 })
 
 test('says how far the transcript is', async ({ page, app }) => {
@@ -78,9 +78,13 @@ test('says how far the transcript is', async ({ page, app }) => {
 
 test('helps with the first steps', async ({ page, app }) => {
   app.recordings = []
-  app.status = { ...app.status, work: { ...app.status.work, models: 'missing' } }
+  app.status = { ...app.status, state: 'off', automatic: false, apps: [{ ...app.status.apps[0]!, automatic: false }], work: { ...app.status.work, models: 'missing' } }
   await page.goto(`${origin}/#code=good`)
   await expect(page.getByRole('heading', { name: 'Your first call will appear here' })).toBeVisible()
+  await expect(page.getByText('Without one, only your own voice is recorded.')).toBeVisible()
+  await page.screenshot({ path: 'test-results/first.png', fullPage: true })
+  await page.getByRole('switch', { name: 'Record Teams calls' }).click()
+  await expect(page.getByText('Press Record when a call begins, or switch on')).toBeVisible()
   await page.getByRole('button', { name: 'Download, 200 MB' }).click()
   await expect.poll(() => app.asked).toContain('POST models/download')
   await expect(page.getByText('40%')).toBeVisible()

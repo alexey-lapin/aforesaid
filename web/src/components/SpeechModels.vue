@@ -13,7 +13,7 @@ watch(() => [work.models, work.hasParakeet, ...work.downloading, ...work.toDownl
 </script>
 
 <template>
-  <PageSection title="Models" description="Which model does what. They run on this computer, and recording works without them. Translation is done by macOS.">
+  <PageSection title="Models" description="Which model does what. They write down English and Russian on this computer, and recording works without them. Translation is done by macOS.">
     <p v-if="error" class="py-3 text-sm text-error">{{ error.message }}</p>
     <p v-if="work.models === 'missing'" class="py-3 text-sm text-warning">Download the needed models below to get live text and transcripts.</p>
     <template v-if="use">

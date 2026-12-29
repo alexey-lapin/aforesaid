@@ -3,6 +3,7 @@ import { computed } from 'vue'
 import type { Status } from '../api/types'
 import { size } from '../lib/size'
 import { useDownloadModels, useStorage } from '../queries/settings'
+import CallAppsSetting from './CallAppsSetting.vue'
 import PageSection from './PageSection.vue'
 import RecordingCheck from './RecordingCheck.vue'
 
@@ -11,10 +12,10 @@ const { data: use } = useStorage()
 const { mutate: download, isLoading } = useDownloadModels()
 
 const first = computed(() => {
-  if (!status.automatic) return 'Automatic recording is off. Press Record when a call begins.'
+  if (!apps.value) return 'Choose the apps you make calls in. Without one, only your own voice is recorded.'
+  if (!status.automatic) return 'Press Record when a call begins, or switch on “Record calls automatically”.'
   if (status.suspendedUntil) return 'Automatic recording is off for now. Press Record when a call begins.'
-  if (!apps.value) return 'No app is chosen yet. Press Record when a call begins, or choose apps in Settings.'
-  return `Calls in ${apps.value} are recorded by themselves. For anything else, press Record.`
+  return `Calls in ${apps.value} are recorded by themselves.`
 })
 const apps = computed(() => new Intl.ListFormat('en-GB', { type: 'disjunction' }).format(status.apps.filter((a) => a.automatic).map((a) => a.name)))
 const left = computed(() => (use.value?.models ?? []).filter((m) => !m.isOptional).reduce((sum, m) => sum + m.missingBytes, 0))
@@ -29,7 +30,9 @@ const percent = computed(() => Math.round((status.work.progress ?? 0) * 100))
       <h2 class="text-3xl font-semibold text-balance text-highlighted">Your first call will appear here</h2>
       <p class="mt-3 text-toned">{{ first }}</p>
     </div>
-    <PageSection title="Speech models" description="They turn sound into text on this computer. Recording works without them.">
+    <CallAppsSetting :apps="status.apps" :automatic="status.automatic" />
+    <RecordingCheck />
+    <PageSection title="Speech models" description="They write down English and Russian, on this computer. Recording works without them.">
       <template #action>
         <UButton
           v-if="status.work.models !== 'ready'" :label="left ? `Download, ${size(left)}` : 'Download'" :aria-disabled="isBusy || undefined" class="aria-disabled:opacity-50"
@@ -47,6 +50,5 @@ const percent = computed(() => Math.round((status.work.progress ?? 0) * 100))
         <p v-if="status.work.problem" role="alert" class="mt-2 text-alert">{{ status.work.problem }}</p>
       </div>
     </PageSection>
-    <RecordingCheck />
   </div>
 </template>

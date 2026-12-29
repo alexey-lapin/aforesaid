@@ -194,7 +194,8 @@ final class MenuBar: NSObject, NSMenuDelegate {
         let panel = NSOpenPanel()
         panel.directoryURL = URL(fileURLWithPath: "/Applications")
         panel.allowedContentTypes = [.application]
-        panel.message = "Calls in this app are recorded when it uses the microphone and plays sound at the same time."
+        panel.message =
+            "A call is noticed when the app uses the microphone and plays sound at the same time. A browser is recorded with all its tabs."
         panel.prompt = "Add"
         NSApp.activate()
         guard panel.runModal() == .OK, let url = panel.url else { return }

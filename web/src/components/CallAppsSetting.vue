@@ -27,15 +27,15 @@ async function add() {
 
 <template>
   <PageSection
-    title="Recording"
-    :description="automatic ? 'Calls in these apps are recorded without asking.' : 'Automatic recording is off. These choices count once it is on again.'"
+    title="Call apps"
+    :description="automatic ? 'Calls in the apps you choose are recorded without asking, also one that is going on now.' : 'The apps you choose are recorded when you press Record, and by themselves if automatic recording is on.'"
   >
     <SettingRow v-for="app in apps" :key="app.id" :title="app.name" :badge="app.inCall ? { label: 'In a call', color: 'primary' } : undefined">
       <UButton v-if="app.custom" icon="i-lucide-trash-2" :aria-label="`Remove ${app.name}`" color="neutral" variant="ghost" @click="remove(app.id)" />
       <USwitch :model-value="app.automatic" :aria-label="`Record ${app.name} calls`" @update:model-value="setApp({ id: app.id, automatic: $event })" />
     </SettingRow>
     <div class="space-y-2 py-3">
-      <UFormField label="Add an app" help="A call is noticed when the app uses the microphone and plays sound at the same time. Browsers are a poor choice: a video after a call would keep the recording going.">
+      <UFormField label="Add an app" help="A call is noticed when the app uses the microphone and plays sound at the same time. A browser is recorded with the sound of all its tabs, and a video after the call keeps the recording going.">
         <p v-if="error" class="text-error">{{ error.message }} <UButton label="Try again" variant="link" @click="refetch()" /></p>
         <div v-else class="flex gap-2">
           <USelectMenu v-model="chosen" :items="choices" :loading="isPending" placeholder="Choose an app" aria-label="Add an app" class="min-w-0 flex-1" />

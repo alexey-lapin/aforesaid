@@ -12,7 +12,7 @@ const description = computed(() => {
   const zone = Intl.DateTimeFormat().resolvedOptions().timeZone
   if (status.suspendedUntil) return `On again at ${timeOfDay(status.suspendedUntil, zone, 0, false)}`
   const names = status.apps.filter((app) => app.automatic).map((app) => app.name)
-  return names.length ? `For ${names.join(', ')}` : 'No app is chosen yet'
+  return names.length ? `For ${names.join(', ')}` : 'Choose apps in Settings first'
 })
 </script>
 

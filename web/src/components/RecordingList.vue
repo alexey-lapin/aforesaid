@@ -52,7 +52,7 @@ const virtualize = { estimateSize: 64, getItemKey: (index: number) => rows.value
   <p v-if="error && !recordings" class="p-4 text-sm text-error">{{ error.message }}</p>
   <div v-else-if="isPending" class="space-y-3 p-4"><USkeleton v-for="n in 4" :key="n" class="h-10" /></div>
   <p v-else-if="!rows.length" class="p-4 text-sm text-muted">
-    No recordings yet. Calls in your chosen apps are recorded by themselves; press Record for anything else.
+    No recordings yet.
   </p>
   <UScrollArea v-else v-slot="{ item }" as="nav" aria-label="Recordings" :items="rows" :virtualize="virtualize" class="min-h-0 flex-1">
     <h2 v-if="item.heading" class="px-4 pt-4 pb-1 text-sm font-semibold text-muted">{{ item.heading }}</h2>

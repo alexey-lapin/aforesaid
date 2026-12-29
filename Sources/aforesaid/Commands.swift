@@ -264,7 +264,9 @@ struct Apps: AsyncParsableCommand {
     struct Add: AsyncParsableCommand {
         static let configuration = CommandConfiguration(
             abstract: "Add another call app.",
-            discussion: "A call is noticed when the app uses the microphone and plays sound at the same time.")
+            discussion:
+                "A call is noticed when the app uses the microphone and plays sound at the same time. A browser is recorded with the sound of all its tabs."
+        )
         @Argument(help: "The app, such as /Applications/zoom.us.app.", completion: .file(extensions: ["app"])) var path: String
         func run() async throws {
             try await Client.run {
