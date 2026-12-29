@@ -52,13 +52,13 @@ function send(action: 'stop' | 'pause' | 'resume') {
     <div v-else class="w-full space-y-2">
       <UButton
         v-for="app in calls" :key="app.id" :label="`Record ${app.name} call`" block :disabled="status.state === 'starting' || starting"
-        @click="start(app.id)"
+        @click="start({ app: app.id, inCall: true })"
       />
       <UButton
         v-if="!calls.some((app) => app.automatic)" :label="chosen.length ? 'Record' : 'Record microphone'" block color="neutral" variant="outline"
-        :disabled="status.state === 'starting' || starting" :aria-describedby="chosen.length ? id : undefined" @click="start(undefined)"
+        :disabled="status.state === 'starting' || starting" :aria-describedby="chosen.length ? id : undefined" @click="start({ chosen: chosen.map((app) => app.id) })"
       />
-      <p v-if="!calls.length && chosen.length" :id="id" class="text-sm text-muted">Records you and {{ names }}</p>
+      <p v-if="chosen.length && !calls.some((app) => app.automatic)" :id="id" class="text-sm text-muted">Records you and {{ names }}</p>
     </div>
   </section>
 </template>

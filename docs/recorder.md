@@ -26,7 +26,7 @@ avoid that.
 3. **Stop** when the assertion is gone after a grace period. A new assertion ID means a new call, so start a new
    recording at once, except in the first ten seconds, when Teams may hold two for one call. Apps without an assertion may release the microphone
    on mute, so either direction keeps their call going. After 5 minutes of only one we warn, after 30 the recording stops. If
-   another call waits, 3 seconds without the signal are enough. Sleep ends a recording; a call still there after waking gets a new one.
+   another call waits, 3 seconds without the signal are enough. Sleep ends a recording; a call still there after waking gets a new one, if its app may be recorded by itself.
 4. **Unknown is not stopped.** A failed process query never ends a recording.
 5. **Long silence is a warning.** If the remote track is all zeros while the call app is playing sound, say so during the
    call. Silence alone never restarts the recording.
@@ -58,11 +58,11 @@ other people may have to agree. An app you add is chosen by that.
 - A browser is recorded with the sound of all its tabs, and a video that plays after the call keeps the recording going.
 - If such an app uses only the microphone or only the speakers, you get a warning after 5 minutes, and the recording stops after 30.
 - One recording runs at a time. If a second app is in a call too, you get a notification. It is recorded about 3 seconds after the
-  first call ends.
+  first call ends, if its app may be recorded by itself.
 - `aforesaid start` outside a call records your microphone and the apps you chose. Any other
   is left out even while it is in a call. `--app ID`, or "Record … Call" in the menu and on the page, picks it anyway. Sound from any other app, such as a video in a browser, is not recorded.
-- When the Mac goes to sleep, the recording ends. If the call is still there after waking, a new one begins.
-- `aforesaid auto off` lasts until you turn it on again. `aforesaid auto off --until-tomorrow` comes back by itself.
+- When the Mac goes to sleep, the recording ends. If the call is still there after waking, a new one begins, unless automatic recording is off for it.
+- `aforesaid auto off` lasts until you turn it on again. `aforesaid auto off --until-tomorrow` only pauses it, and tomorrow it is as before.
 - `probe/callwatch.swift` shows what a call looks like to macOS, without recording anything.
 
 ## Files

@@ -15,8 +15,39 @@ import Testing
         #expect(d.recorders.isEmpty && d.controller.status.state == .off)
         d.controller.stop(try d.controller.start().id)
         #expect(d.recorders[0].source.programs.isEmpty)  // only the microphone
-        let call = try d.controller.start(app: "teams")
+        let call = try d.controller.start(.init(app: "teams"))
         #expect(call.app == "teams" && d.recorders[1].source.programs == ["com.microsoft.teams2"])
+    }
+
+    @Test func aButtonNeverRecordsSomethingElseThanItSaid() throws {
+        let d = try Desk()
+        try d.controller.setApp(.init(id: "teams", automatic: true))
+        #expect(throws: (any Error).self) { try d.controller.start(.init(chosen: [])) }  // it said "Record Microphone"
+        #expect(throws: (any Error).self) { try d.controller.start(.init(app: "teams", inCall: true)) }  // there is no call
+        #expect(d.recorders.isEmpty)
+        d.controller.stop(try d.controller.start(.init(chosen: ["teams"])).id)
+        #expect(d.recorders[0].source.programs == ["com.microsoft.teams2"])
+    }
+
+    @Test func aCallThatHasJustGoneIsNotRecordedForever() throws {
+        let d = try Desk()
+        d.calls = ["teams"]
+        d.pass(1)
+        d.calls = []
+        d.pass(3)
+        #expect(try d.controller.start(.init(app: "teams", inCall: true)).app == "teams")
+        d.pass(20)
+        #expect(d.recorders[0].isStopping)
+    }
+
+    @Test func stoppingTheMicrophoneLeavesOtherCallsAlone() throws {
+        let d = try Desk()
+        d.calls = ["teams"]
+        d.pass(1)
+        d.controller.stop(try d.controller.start().id)
+        try d.recordCalls(in: "teams")
+        d.pass(1)
+        #expect(d.recorders.count == 2 && d.recorders[1].source.programs == ["com.microsoft.teams2"])
     }
 
     @Test func aChosenCallCanBeRecordedByHandWhileAutomaticIsOff() throws {

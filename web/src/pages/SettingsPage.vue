@@ -19,7 +19,7 @@ const { mutate: set } = useSetPreferences()
     <template #header><UDashboardNavbar title="Settings" /></template>
     <template #body>
       <div class="mx-auto w-full max-w-2xl space-y-6">
-        <CallAppsSetting v-if="status" :apps="status.apps" :automatic="status.automatic" />
+        <CallAppsSetting v-if="status" :apps="status.apps" :automatic="status.automatic && !status.suspendedUntil" />
         <p v-if="error" class="text-error">{{ error.message }}</p>
         <template v-else-if="preferences">
           <PageSection title="Text and translation" description="All of this happens on this computer. Nothing is sent anywhere.">

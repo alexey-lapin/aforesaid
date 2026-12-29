@@ -88,8 +88,9 @@ public struct CallTracker: Sendable {
 public struct CallPolicy: Sendable {
     public enum Action: Equatable, Sendable { case start(app: String), stop(String) }
 
-    /// How the current recording came about. A recording made by hand outside a call ends only by hand.
-    public enum Origin: Equatable, Sendable { case none, call(app: String), manual }
+    /// How the current recording came about. A recording made by hand outside a call ends only by hand, and `apps` are
+    /// those whose sound it takes.
+    public enum Origin: Equatable, Sendable { case none, call(app: String), manual(apps: Set<String>) }
 
     private var order: [String] = []
     private var trackers: [String: CallTracker] = [:]
@@ -147,8 +148,7 @@ public struct CallPolicy: Sendable {
     public mutating func userStopped(_ recording: Origin) {
         switch recording {
         case .call(let app): declined.insert(app)
-        // It was recording every call there was.
-        case .manual: declined.formUnion(order.filter { inCall($0) })
+        case .manual(let apps): declined.formUnion(apps.filter { inCall($0) })
         case .none: break
         }
     }

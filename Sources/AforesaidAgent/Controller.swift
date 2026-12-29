@@ -10,8 +10,8 @@ final class Controller {
     private(set) var settings: Settings
     private var policy: CallPolicy
     private var recorder: (any RecordingRun)?
-    private var recording: Recording?
-    private var kind = CallPolicy.Origin.none
+    private(set) var recording: Recording?
+    private(set) var kind = CallPolicy.Origin.none
     private var problems: [String] = []
     private var told: Set<String> = []
     private let checks: Checks
@@ -181,7 +181,7 @@ final class Controller {
         if case .call(let app) = kind, policy.unseen(app, at: clock) > 60, told.insert("unknown").inserted {
             notify("Still recording", "macOS does not say whether the call is over. Stop the recording yourself if it is.", id)
         }
-        if kind == .manual, !s.paused, s.remoteQuiet > 600, told.insert("stale").inserted {
+        if case .manual = kind, !s.paused, s.remoteQuiet > 600, told.insert("stale").inserted {
             notify("Still recording", "Nobody else has been heard for ten minutes.", id)
         }
     }
@@ -209,7 +209,7 @@ final class Controller {
 
     // MARK: Recording
 
-    private func begin(_ new: CallPolicy.Origin, only: String? = nil) throws {
+    private func begin(_ new: CallPolicy.Origin) throws {
         guard let allowed = mac.mayUseMicrophone() else {
             check { _ in }  // shows the questions, unless they are already on screen
             throw APIError("macOS is asking whether Aforesaid may record. Allow it, then try again.")
@@ -221,9 +221,13 @@ final class Controller {
 
         var app: CallApp?
         if case .call(let id) = new { app = settings.apps.first { $0.id == id } }
-        // Outside a call it is not known yet which app matters, so all that are chosen are recorded, or the one the user
-        // named. Never all sound, and never an app that is not chosen.
-        let sources = app.map { [$0] } ?? settings.apps.filter { only == nil ? settings.isAutomatic($0) : $0.id == only }
+        let ids: Set<String> =
+            switch new {
+            case .call(let id): [id]
+            case .manual(let apps): apps
+            case .none: []
+            }
+        let sources = settings.apps.filter { ids.contains($0.id) }
         let source = Recorder.Source(
             name: app?.name ?? "the call", programs: sources.flatMap(\.programs),
             expected: app != nil, uncertain: app?.signal == .audio)
@@ -324,21 +328,32 @@ final class Controller {
 
     // MARK: What the user can do
 
-    func start(app only: String? = nil) throws -> Recording {
+    func start(_ request: StartRequest = .init()) throws -> Recording {
+        let only = request.app
         guard !quitting else { throw APIError("Aforesaid is closing.") }
         guard asleepSince == nil else { throw APIError("The computer is going to sleep. Try again in a moment.") }
         if let recording { throw APIError("\(recording.id) is already being recorded.") }
         if let only, !settings.apps.contains(where: { $0.id == only }) {
             throw APIError("There is no call app \(only). See: aforesaid apps")
         }
+        if let chosen = request.chosen, chosen != settings.chosenApps {
+            throw APIError("Other apps were chosen in the meantime. Nothing was started.")
+        }
         look()  // a call may have begun since the last check, and may just have been started
         if let recording {
             guard only == nil || only == recording.app else { throw APIError("\(recording.id) has just begun recording.") }
             return recording
         }
+        if let only, request.inCall == true {
+            // Its signal may just be missing. If it stays away, the recording ends with the call.
+            guard policy.inCall(only) else { throw APIError("This call is over. Nothing was started.") }
+            try begin(.call(app: only))
+            return recording!
+        }
+        // Outside a call it is not known yet which app matters, so all chosen ones are recorded, or the one the user named. Never all sound.
+        let apps = only.map { [$0] } ?? settings.chosenApps
         // During a call this is simply that call's recording, so it also ends with the call.
-        let app = policy.claim(at: clock, among: only.map { [$0] } ?? Set(settings.apps.filter(settings.isAutomatic).map(\.id)))
-        try begin(app.map { .call(app: $0) } ?? .manual, only: only)
+        try begin(policy.claim(at: clock, among: apps).map { .call(app: $0) } ?? .manual(apps: apps))
         return recording!
     }
 
@@ -362,7 +377,7 @@ final class Controller {
         }
     }
 
-    private func change(_ work: (inout Settings) throws -> Void) throws {
+    func change(_ work: (inout Settings) throws -> Void) throws {
         var new = settings
         // If the file or the choice in it was lost while the app runs, this must not bring back the period from before.
         new.keeping = (try? store.loadSettings().keeping) ?? .forGood
@@ -376,26 +391,6 @@ final class Controller {
     }
 
     var today: Date { mac.date() }
-    func setAutomatic(_ request: AutomaticRequest) throws { try change { $0.apply(request) } }
-    func setApp(_ request: AppRequest) throws { try change { try $0.apply(request) } }
-    var preferences: Preferences { .init(settings, openAtLogin: mac.opensAtLogin()) }
-    func setPreferences(_ request: PreferencesRequest) throws {
-        try change {
-            try $0.apply(request)
-            if request.speech?.model == .parakeet, !ModelSet.parakeet.isInstalled(in: store.models) {
-                throw APIError("\(ModelSet.parakeet.name) is not installed.")
-            }
-            // Before saving, because macOS may refuse, and a refused change changes nothing.
-            if let on = request.openAtLogin, on != mac.opensAtLogin() { try mac.setOpensAtLogin(on) }
-            if request.keeping != nil { try oldSound.restart() }
-        }
-        if !settings.live { live.end() } else if let recording { live.begin(recording.id) }
-    }
-    func removeApp(_ id: String) throws {
-        if kind == .call(app: id) { throw APIError("A call of this app is being recorded.") }
-        try change { try $0.removeApp(id) }
-    }
-
     /// Its title, and whether its sound stays. The folder keeps its name, so that links and notes stay valid.
     func change(_ id: String, _ change: RecordingChange) throws -> Recording {
         guard !closing.contains(id), !unsaved.contains(where: { $0.id == id }) else {

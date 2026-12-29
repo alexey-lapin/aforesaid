@@ -172,6 +172,7 @@ test('shows who spoke, the files, and keeps sound when asked', async ({ page, ap
 test('says what will be recorded before the click', async ({ page, app }) => {
   const recorder = page.getByRole('region', { name: 'Recorder' })
   await expect(recorder.getByRole('button')).toHaveText(['Record'])
+  await expect(recorder.getByRole('button')).toHaveAccessibleDescription('Records you and Teams')
   await expect(recorder).toContainText('Records you and Teams')
   const zoom = { id: 'us.zoom.xos', name: 'Zoom', automatic: false, inCall: false, custom: true }
   const teams = { ...app.status.apps[0]!, automatic: false }
@@ -182,7 +183,9 @@ test('says what will be recorded before the click', async ({ page, app }) => {
   await expect(recorder.getByRole('button')).toHaveText(['Record Zoom call', 'Record microphone'])
   await expect(recorder).toContainText('In a call: Zoom')
   await page.screenshot({ path: 'test-results/call.png' })
+  app.status = { ...app.status, apps: [{ ...teams, automatic: true }, { ...zoom, inCall: true }] }
+  await expect(recorder.getByRole('button', { name: 'Record', exact: true })).toHaveAccessibleDescription('Records you and Teams')
   await recorder.getByRole('button', { name: 'Record Zoom call' }).click()
   await expect(recorder.getByRole('button', { name: 'Stop' })).toBeVisible()
-  expect(app.sent).toEqual({ app: 'us.zoom.xos' })
+  expect(app.sent).toEqual({ app: 'us.zoom.xos', inCall: true })
 })

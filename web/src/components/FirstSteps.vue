@@ -12,6 +12,8 @@ const { data: use } = useStorage()
 const { mutate: download, isLoading } = useDownloadModels()
 
 const first = computed(() => {
+  const call = status.apps.find((a) => a.inCall)
+  if (call) return `A call is going on. Press “Record ${call.name} call” to record it.`
   if (!apps.value) return 'Choose the apps you make calls in. Without one, only your own voice is recorded.'
   if (!status.automatic) return 'Press Record when a call begins, or switch on “Record calls automatically”.'
   if (status.suspendedUntil) return 'Automatic recording is off for now. Press Record when a call begins.'
@@ -30,7 +32,7 @@ const percent = computed(() => Math.round((status.work.progress ?? 0) * 100))
       <h2 class="text-3xl font-semibold text-balance text-highlighted">Your first call will appear here</h2>
       <p class="mt-3 text-toned">{{ first }}</p>
     </div>
-    <CallAppsSetting :apps="status.apps" :automatic="status.automatic" />
+    <CallAppsSetting :apps="status.apps" :automatic="status.automatic && !status.suspendedUntil" />
     <RecordingCheck />
     <PageSection title="Speech models" description="They write down English and Russian, on this computer. Recording works without them.">
       <template #action>

@@ -65,8 +65,8 @@ export function useFiles(id: MaybeRefOrGetter<string>) {
   })
 }
 
-/** With an ID, only this app, whether it is chosen or not. */
-export const useStart = () => useChange<string | undefined>((access, app) => access.ask('POST', 'start', { app }))
+/** The call of one app, or you and the chosen apps. The app refuses if that is not what it would record now. */
+export const useStart = () => useChange<{ app: string; inCall: true } | { chosen: string[] }>((access, what) => access.ask('POST', 'start', what))
 export const useAutomatic = () => useChange<boolean>((access, on) => access.ask('POST', 'automatic', { on }))
 /** Names the recording, so that a late click never changes the next one. */
 export const useControl = () =>

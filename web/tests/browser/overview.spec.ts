@@ -62,9 +62,11 @@ test('promises no recording while that is off until tomorrow', async ({ page, ap
   app.recordings = []
   await page.goto(`${origin}/#code=good`)
   await expect(page.getByText('Calls in Teams are recorded by themselves.')).toBeVisible()
-  app.status = { ...app.status, suspendedUntil: '2026-03-04T00:00:00+01:00' }
+  await expect(page.getByText('are recorded without asking')).toBeVisible()
+  app.status = { ...app.status, state: 'off', suspendedUntil: '2026-03-04T00:00:00+01:00' }
   await expect(page.getByText('Automatic recording is off for now.')).toBeVisible()
   await expect(page.getByText('Calls in Teams are recorded by themselves.')).toHaveCount(0)
+  await expect(page.getByText('are recorded without asking')).toHaveCount(0)
 })
 
 test('says how far the transcript is', async ({ page, app }) => {

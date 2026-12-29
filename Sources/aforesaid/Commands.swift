@@ -58,12 +58,12 @@ func describe(_ s: AgentStatus) {
         print("Automatic recording is off.")
     } else {
         let names = s.apps.filter(\.automatic).map(\.name).joined(separator: ", ")
-        if names.isEmpty {
-            print("Automatic recording is on, but no app is chosen. Choose one with: aforesaid apps on ID")
-        } else if let until = s.suspendedUntil {
-            print("Automatic recording is off until \(until.formatted(date: .abbreviated, time: .shortened)), then on again for \(names).")
+        let none = "no app is chosen. Choose one with: aforesaid apps on ID"
+        if let until = s.suspendedUntil {
+            let time = until.formatted(date: .abbreviated, time: .shortened)
+            print("Automatic recording is off until \(time), " + (names.isEmpty ? "and \(none)" : "then on again for \(names)."))
         } else {
-            print("Automatic recording is on for \(names).")
+            print("Automatic recording is on" + (names.isEmpty ? ", but \(none)" : " for \(names)."))
         }
     }
     func percent() -> String { s.work.progress.map { ", \(Int($0 * 100))%" } ?? "" }
@@ -130,8 +130,10 @@ struct Doctor: AsyncParsableCommand {
 
 struct Start: AsyncParsableCommand {
     static let configuration = CommandConfiguration(
-        abstract: "Start recording now. During a call, the recording ends with the call.",
-        discussion: "Records your microphone and the apps you chose. Without a chosen app, only your microphone.")
+        abstract: "Start recording now.",
+        discussion:
+            "If an app you chose is in a call, this records that call and ends with it. Otherwise it records your microphone and all apps you chose, until you stop it."
+    )
     @Option(help: "Record only this app, whether it is chosen or not. An ID from `aforesaid apps`.") var app: String?
     @OptionGroup var output: Output
     func run() async throws {
@@ -214,7 +216,7 @@ struct Auto: AsyncParsableCommand {
         discussion:
             "It is off at first. `off` lasts until you turn it on again, unless you add --until-tomorrow. The current recording goes on.")
     @Argument var state: Switch
-    @Flag(help: "With `off`: turn it on again by itself tomorrow.") var untilTomorrow = false
+    @Flag(help: "With `off`: only until tomorrow. Then it is as before.") var untilTomorrow = false
     func validate() throws { if untilTomorrow, state == .on { throw ValidationError("--until-tomorrow goes with off.") } }
     func run() async throws {
         try await Client.run {

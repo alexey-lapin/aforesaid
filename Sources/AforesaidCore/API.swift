@@ -132,7 +132,15 @@ public struct RecordingRequest: Codable, Sendable {
 /// `app` limits the recording to one app from the list, whether it is chosen or not.
 public struct StartRequest: Codable, Sendable {
     public var app: String?
-    public init(app: String? = nil) { self.app = app }
+    /// Only the call that `app` is in. Without it, nothing is started, because nobody would notice the end.
+    public var inCall: Bool?
+    /// The apps that were chosen when the user was told what this records. If they are others by now, nothing is started.
+    public var chosen: Set<String>?
+    public init(app: String? = nil, inCall: Bool? = nil, chosen: Set<String>? = nil) {
+        self.app = app
+        self.inCall = inCall
+        self.chosen = chosen
+    }
 }
 
 public struct AutomaticRequest: Codable, Sendable {

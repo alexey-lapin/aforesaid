@@ -40,6 +40,8 @@ the status, and the transcript of the one latest recording. It shows titles and 
 Without any recording it shows the first steps instead: choose call apps, check whether recording works, get the models.
 
 **Record** says before the click what it takes: the call that is going on, you and the chosen apps, or only the microphone.
+It never takes more than that: the app refuses if the call is over or other apps were chosen since. If one of the chosen apps has just
+entered a call, only that call is recorded.
 
 Light or dark is Nuxt UI's own choice of three. The browser remembers it by the address of the page, so the app takes its last port again if that is free.
 

@@ -84,7 +84,7 @@ private struct Desk {
     }
     @Test func manualRecordingIsNotEndedByACall() {
         var d = Desk()
-        d.recording = .manual
+        d.recording = .manual(apps: ["a", "b"])
         #expect(d.see(0, ["a": ["1"]]) == [])
         #expect(d.see(30, [:]) == [])
     }

@@ -68,7 +68,9 @@ final class MenuBar: NSObject, NSMenuDelegate {
                 menu.items.last?.representedObject = app.id
             }
             if !s.calls.contains(where: \.automatic) {
-                add(s.apps.contains(where: \.automatic) ? "Start Recording" : "Record Microphone", #selector(start))
+                let chosen = s.apps.filter(\.automatic)
+                add(chosen.isEmpty ? "Record Microphone" : "Record You and \(chosen.map(\.name).formatted())", #selector(start))
+                menu.items.last?.representedObject = Set(chosen.map(\.id))
             }
         } else {
             add("Stop Recording", #selector(stop))
@@ -158,9 +160,12 @@ final class MenuBar: NSObject, NSMenuDelegate {
         return a.runModal() == .alertFirstButtonReturn
     }
 
-    @objc private func start() { attempt { _ = try controller.start() } }
+    // What the menu said when it was opened counts, not what has changed since.
+    @objc private func start(_ sender: NSMenuItem) {
+        attempt { _ = try controller.start(.init(chosen: sender.representedObject as? Set<String>)) }
+    }
     @objc private func startApp(_ sender: NSMenuItem) {
-        attempt { if let id = sender.representedObject as? String { _ = try controller.start(app: id) } }
+        attempt { if let id = sender.representedObject as? String { _ = try controller.start(.init(app: id, inCall: true)) } }
     }
     @objc private func stop(_ sender: NSMenuItem) {
         guard let id = sender.representedObject as? String else { return }

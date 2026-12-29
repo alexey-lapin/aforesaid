@@ -35,11 +35,13 @@ public struct Settings: Codable, Equatable, Sendable {
 
     public func isAutomatic(_ app: CallApp) -> Bool { appAutomatic[app.id] ?? false }
 
+    public var chosenApps: Set<String> { Set(apps.filter(isAutomatic).map(\.id)) }
+
     public func isActive(at now: Date) -> Bool { automatic && (suspendedUntil.map { $0 <= now } ?? true) }
 
     /// The apps whose calls may start a recording by themselves right now.
     public func automaticApps(at now: Date) -> Set<String> {
-        isActive(at: now) ? Set(apps.filter(isAutomatic).map(\.id)) : []
+        isActive(at: now) ? chosenApps : []
     }
 
     public mutating func apply(_ request: AutomaticRequest) {

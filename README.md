@@ -1,6 +1,6 @@
 # Aforesaid
 
-Records calls on a Mac and turns them into transcripts with speakers. You press Record, or it starts by itself in the apps you choose.
+Records calls on a Mac and turns them into transcripts with speakers. You press Record, or switch on automatic recording for the apps you choose.
 Everything runs on your computer: the sound, the speech models and the browser page. Text leaves it only if you set up a command that writes
 summaries.
 
