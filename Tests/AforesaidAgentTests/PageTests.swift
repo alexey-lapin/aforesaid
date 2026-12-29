@@ -92,11 +92,17 @@ extension PageAccessTests {
     }
 
     @Test func theAddressStaysUnlessSomeoneElseHasIt() async throws {
-        let s = try await site()
+        var s = try await site()
         #expect(try await s.ask("GET", "/").0.statusCode == 200)
-        s.server.stop()
-        let again = try Server(controller: s.desk.controller, files: s.server.files)
-        try await s.desk.wait("the server listens again") { again.port != 0 }
+        var again = s.server
+        // Other tests start servers at the same time, and one of them can get the address while it is free.
+        for _ in 1...5 {
+            s = Site(desk: s.desk, server: again, port: again.port)
+            again.stop()
+            again = try Server(controller: s.desk.controller, files: s.server.files)
+            try await s.desk.wait("the server listens again") { again.port != 0 }
+            if again.port == s.port { break }
+        }
         #expect(again.port == s.port)
         // The first one still has it.
         let other = try Server(controller: s.desk.controller, files: s.server.files)
