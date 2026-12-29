@@ -96,38 +96,6 @@ struct Status: AsyncParsableCommand {
     }
 }
 
-struct Doctor: AsyncParsableCommand {
-    static let configuration = CommandConfiguration(abstract: "Check whether recording works, with a short silent test sound.")
-    @OptionGroup var output: Output
-    func run() async throws {
-        try await Client.run {
-            var checks: [Check] = []
-            if let app = Client.bundle {
-                let blocked = getxattr(app.path, "com.apple.quarantine", nil, 0, 0, 0) >= 0
-                checks.append(
-                    Check(
-                        "macOS download lock", !blocked,
-                        blocked
-                            ? "macOS marks this app as downloaded, which can stop the microphone from working." : "None."))
-            }
-            if !output.json { note("Checking. Please answer any permission question from macOS.") }
-            checks += try await Client.call("POST", "check", timeout: 300, as: [Check].self)
-            let use = Client.store.use(), wanted = (try await Client.call("GET", "settings", as: Preferences.self)).transcribe
-            checks.append(
-                Check(
-                    "Speech models", Client.store.hasModels || !wanted,
-                    use.models.map { "\($0.name): \(modelState($0))" }.joined(separator: "; ") + ". In \(use.modelsFolder)."
-                        + (Client.store.hasModels ? "" : " Get them with: aforesaid models download")))
-            checks.append(
-                Check(
-                    "Recordings", true,
-                    "\(use.recordings), sound \(size(use.soundBytes)), text \(size(use.textBytes)). In \(use.recordingsFolder)."))
-            if output.json { try printJSON(checks) } else { for c in checks { print("\(c.ok ? "ok" : "!!")  \(c.name): \(c.detail)") } }
-            if checks.contains(where: { !$0.ok }) { throw ExitCode(1) }
-        }
-    }
-}
-
 struct Start: AsyncParsableCommand {
     static let configuration = CommandConfiguration(
         abstract: "Start recording now.",
