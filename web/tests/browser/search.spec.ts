@@ -6,7 +6,7 @@ test('finds sentences, shows the words, and leads to the moment and back', async
   app.hits = [{ ...at, line: 501, start: 2000, speaker: 'Speaker 2', text: 'They discussed the release.', marks: [[19, 26]] }, { ...at, line: 4, start: 12, speaker: 'Ann', text: 'The release is ready.', marks: [[4, 11]] }]
   await page.goto(`${origin}/#code=good`)
   await expect(page.getByLabel('Search what was said')).toBeVisible()
-  await page.keyboard.press('Meta+k')
+  await page.keyboard.press('ControlOrMeta+k')
   await expect(page.getByLabel('Search what was said')).toBeFocused()
   await page.keyboard.type('releases')
   await expect(page).toHaveURL(/\/search$/) // the words stay out of the browser's history

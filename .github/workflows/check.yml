@@ -28,8 +28,9 @@ jobs:
       - run: xcodebuild -version && swift --version
       - run: scripts/check.sh
 
+  # Needs nothing from macOS, because the app is made up. GitHub has too few Macs.
   browser:
-    runs-on: macos-26
+    runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -39,7 +40,7 @@ jobs:
         with:
           node-version: 26
       - run: web/build.sh
-      - run: npx playwright install chromium
+      - run: npx playwright install --with-deps chromium
         working-directory: web
       - run: npm run test:browser
         working-directory: web
