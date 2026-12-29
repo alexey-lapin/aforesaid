@@ -159,6 +159,8 @@ extension PageAccessTests {
         #expect(try await send("", key) == 200 && host() == nil)
         #expect(try await send("https://b.example", s.server.access.secret) == 200 && host() == "https://b.example")
         #expect(try await send("http://b.example", key) == 409 && s.desk.questions.count == 2)
+        let both = #"{"modelHost":"https://c.example","live":false}"#
+        #expect(try await s.ask("POST", "/v1/settings", key: key, body: both).0.statusCode == 409 && s.desk.questions.count == 2)
     }
 
     @Test func aCommandFromThePageWaitsForTheUser() async throws {
@@ -176,8 +178,9 @@ extension PageAccessTests {
         s.desk.questions[0].answer(false)
         #expect(try await refused == 409 && command() == nil)
 
-        // What was not shown in the question does not slip through with it.
-        async let allowed = send(#"{"command":"good","automatic":true,"commandBefore":""}"#, key)
+        // What the question would not show is refused, rather than dropped without a word.
+        #expect(try await send(#"{"command":"good","automatic":true,"commandBefore":""}"#, key) == 409 && s.desk.questions.count == 1)
+        async let allowed = send(#"{"command":"good","commandBefore":""}"#, key)
         try await s.desk.wait("the question") { s.desk.questions.count == 2 }
         s.desk.questions[1].answer(true)
         #expect(try await allowed == 200 && command() == "good" && !s.desk.controller.settings.summary.automatic)

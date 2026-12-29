@@ -2,7 +2,7 @@ import AVFoundation
 import AforesaidCore
 import Foundation
 
-/// Decides what is recorded. The menu bar, the CLI and later the browser page all go through it.
+/// Decides what is recorded. The menu bar, the commands and the browser page all go through it.
 @MainActor
 final class Controller {
     let store: Store
@@ -228,8 +228,7 @@ final class Controller {
             name: app?.name ?? "the call", programs: sources.flatMap(\.programs),
             expected: app != nil, uncertain: app?.signal == .audio)
         var m = try store.create(
-            title: app.map { "\($0.name) call" } ?? "Recording", app: app?.id ?? "",
-            startedBy: app == nil ? "you" : "call", at: Date())
+            title: app.map { "\($0.name) call" } ?? "Recording", app: app?.id ?? "", at: Date())
         m.sources = sources.map(\.name)
         attempt(Log.calls, "Noting what is recorded") { try store.save(m) }
         begunAt = clock
@@ -381,17 +380,16 @@ final class Controller {
     func setApp(_ request: AppRequest) throws { try change { try $0.apply(request) } }
     var preferences: Preferences { .init(settings, openAtLogin: mac.opensAtLogin()) }
     func setPreferences(_ request: PreferencesRequest) throws {
-        var new = settings
-        new.keeping = (try? store.loadSettings().keeping) ?? .forGood
-        try new.apply(request)
-        if request.speech?.model == .parakeet, !ModelSet.parakeet.isInstalled(in: store.models) {
-            throw APIError("\(ModelSet.parakeet.name) is not installed.")
+        try change {
+            try $0.apply(request)
+            if request.speech?.model == .parakeet, !ModelSet.parakeet.isInstalled(in: store.models) {
+                throw APIError("\(ModelSet.parakeet.name) is not installed.")
+            }
+            // Before saving, because macOS may refuse, and a refused change changes nothing.
+            if let on = request.openAtLogin, on != mac.opensAtLogin() { try mac.setOpensAtLogin(on) }
+            if request.keeping != nil { try oldSound.restart() }
         }
-        // Before saving, because macOS may refuse, and a refused change changes nothing.
-        if let on = request.openAtLogin, on != mac.opensAtLogin() { try mac.setOpensAtLogin(on) }
-        if request.keeping != nil { try oldSound.restart() }
-        try change { $0 = new }
-        if !new.live { live.end() } else if let recording { live.begin(recording.id) }
+        if !settings.live { live.end() } else if let recording { live.begin(recording.id) }
     }
     func removeApp(_ id: String) throws {
         if kind == .call(app: id) { throw APIError("A call of this app is being recorded.") }

@@ -140,7 +140,7 @@ export class FakeApp {
         recordingsFolder: '/Users/x/Library/Application Support/Aforesaid/recordings', freeBytes: 184000000000
       })
       case 'POST show': return json(200, {})
-      case 'GET programs': return json(200, [{ id: 'us.zoom.xos', name: 'Zoom' }, { id: 'com.microsoft.teams2', name: 'Microsoft Teams' }])
+      case 'GET programs': return json(200, [{ id: 'us.zoom.xos', name: 'Zoom' }])
       case 'POST apps': {
         const app = this.sent as { id: string; name?: string; automatic: boolean }
         const apps = this.status.apps.map((a) => (a.id === app.id ? { ...a, automatic: app.automatic } : a))
@@ -185,7 +185,10 @@ export class FakeApp {
         return json(200, this.people)
       case 'POST check': return json(200, [{ name: 'Microphone', ok: true, detail: 'Allowed.' }, { name: 'Disk space', ok: false, detail: '1 GB free.' }])
       case 'POST models/download':
-        this.status = { ...this.status, work: { ...this.status.work, downloading: ['parakeet'], progress: 0.4 } }
+        this.status = {
+          ...this.status,
+          work: { ...this.status.work, progress: 0.4, ...((this.sent as { model?: string }).model ? { downloading: ['parakeet'] } : { downloading: ['gigaam'], models: 'downloading' }) }
+        }
         return json(200, this.status)
       case 'POST models/import':
         // Nothing is asked here, because the window belongs to the app.

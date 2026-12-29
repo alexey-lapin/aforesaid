@@ -151,12 +151,6 @@ public struct Timeline: Equatable, Sendable {
     /// Where the track's sound ends so far.
     public func end(of track: String) -> Double { spans.last { $0.track == track }?.end ?? 0 }
 
-    /// The place in the audio files of one moment, or nil if nothing was recorded then.
-    public func locate(_ track: String, at time: Double) -> (file: String, frame: Int)? {
-        guard let s = spans.first(where: { $0.track == track && $0.start <= time && time < $0.end }) else { return nil }
-        return (s.file, s.frames.lowerBound + Int((time - s.start) / (s.end - s.start) * Double(s.frames.count)))
-    }
-
     public func covers(_ track: String, _ from: Double, _ to: Double) -> Bool {
         spans.contains { $0.track == track && $0.start < to && from < $0.end }
     }

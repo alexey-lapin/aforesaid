@@ -20,7 +20,7 @@ import Testing
             #expect(FileManager.default.createFile(atPath: url.path, contents: nil))
             #expect(truncate(url.path, off_t(file.bytes)) == 0)  // the right size, but takes no space
         }
-        let m = try s.create(title: "A", app: "a", startedBy: "test", at: Date())
+        let m = try s.create(title: "A", app: "a", at: Date())
         try Data(count: 1000).write(to: s.folder(m.id).appendingPathComponent("mic-01.caf"))
         try Data(count: 500).write(to: s.folder(m.id).appendingPathComponent(Store.mergedFile))
         let use = s.use()

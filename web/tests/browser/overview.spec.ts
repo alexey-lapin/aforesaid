@@ -83,8 +83,19 @@ test('helps with the first steps', async ({ page, app }) => {
   await expect(page.getByRole('heading', { name: 'Your first call will appear here' })).toBeVisible()
   await page.getByRole('button', { name: 'Download, 200 MB' }).click()
   await expect.poll(() => app.asked).toContain('POST models/download')
+  await expect(page.getByText('40%')).toBeVisible()
+  await expect(page.getByRole('button', { name: /^Download/ })).toHaveAttribute('aria-disabled', 'true')
   await page.getByRole('button', { name: 'Check now' }).click()
   await expect(page.getByText('1 GB free.')).toBeVisible()
+})
+
+test('does not show the progress of another download as its own', async ({ page, app }) => {
+  app.recordings = []
+  app.status = { ...app.status, work: { ...app.status.work, models: 'waiting', downloading: ['parakeet'], toDownload: ['gigaam'], progress: 0.8 } }
+  await page.goto(`${origin}/#code=good`)
+  await expect(page.getByText('Waiting to download')).toBeVisible()
+  await expect(page.getByText('80%')).toBeHidden()
+  await expect(page.getByRole('button', { name: /^Download/ })).toHaveAttribute('aria-disabled', 'true')
 })
 
 test('is dark if the computer is or the user wants it, also after a reload', async ({ page, app }) => {

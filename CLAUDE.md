@@ -43,8 +43,8 @@ Records calls on this Mac and makes transcripts, all locally. `AGENTS.md` is a l
 5. **After waiting, look again.** A late answer names its recording and job, and is dropped if they have changed.
 6. **The original is safe before anything is made from it.** Save the recording, then queue its transcript, in one step. Files are replaced
    whole. Finished transcripts are never changed.
-7. **No backward compatibility** until the first release. Change a format and delete the old path: no migrations, fallbacks, version
-   fields or notes about earlier states. Ask before deleting real recordings.
+7. **No backward compatibility** until 1.0. Change a format and delete the old path: no migrations, fallbacks, version fields or notes
+   about earlier states. Ask before deleting real recordings, and before a change after which existing ones could not be read.
 8. **Errors have a place.** Tell the user, keep the state so it can be tried again, or log it with `attempt`. `try?` is for questions where
    "no" is a fine answer, and for cleaning up. Saving and deleting are neither.
 9. **Logs hold no content.** Kinds, counts and times only: no names, titles, file names, tokens or transcript text. The same goes for test

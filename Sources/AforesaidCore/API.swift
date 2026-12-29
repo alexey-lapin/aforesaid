@@ -41,9 +41,8 @@ public struct AgentStatus: Codable, Sendable {
     }
     /// Making transcripts.
     public struct Work: Codable, Sendable {
-        /// The needed models are being downloaded right now, and `progress` is about them.
-        public var isGettingStandard: Bool { ModelSet.standard.contains { downloading.contains($0.id) } }
-        public enum Models: String, Codable, Sendable { case missing, downloading, ready }
+        /// Of the needed models. Only while they are downloading, `progress` is about them.
+        public enum Models: String, Codable, Sendable { case missing, waiting, downloading, ready }
         public var models: Models
         /// The IDs of the model sets that are being checked or downloaded. `progress` is about them.
         public var downloading: [String]
@@ -184,7 +183,7 @@ public struct Preferences: Codable, Equatable, Sendable {
 }
 
 /// Changes only what is named.
-public struct PreferencesRequest: Codable, Sendable {
+public struct PreferencesRequest: Codable, Equatable, Sendable {
     public var transcribe: Bool?
     public var speech: SpeechChoice?
     /// Empty for Hugging Face.

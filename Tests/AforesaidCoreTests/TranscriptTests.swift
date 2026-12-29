@@ -17,8 +17,6 @@ private func end(_ at: Double) -> String { #"{"type":"end","at":\#(at)}"# }
         }
         #expect(t.problems.isEmpty)
         #expect(t.spans.map(\.start) == [2, 3.25] && t.spans.map(\.end) == [3, 4.25])
-        #expect(t.locate("mic", at: 3.75)! == ("b", 22050))
-        #expect(t.locate("mic", at: 3.1) == nil && t.locate("mic", at: 1) == nil && t.locate("remote", at: 3.75) == nil)
         let pieces = Piece.split(t.stretches("mic"))
         #expect(pieces.count == 1 && pieces[0].position(3.25) == 20000)
     }

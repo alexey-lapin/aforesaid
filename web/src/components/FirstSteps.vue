@@ -19,7 +19,7 @@ const first = computed(() => {
 const apps = computed(() => new Intl.ListFormat('en-GB', { type: 'disjunction' }).format(status.apps.filter((a) => a.automatic).map((a) => a.name)))
 const left = computed(() => (use.value?.models ?? []).filter((m) => !m.isOptional).reduce((sum, m) => sum + m.missingBytes, 0))
 /** The button stays, so that the keyboard does not lose its place. */
-const isBusy = computed(() => isLoading.value || status.work.models === 'downloading')
+const isBusy = computed(() => isLoading.value || status.work.models === 'downloading' || status.work.models === 'waiting')
 const percent = computed(() => Math.round((status.work.progress ?? 0) * 100))
 </script>
 
@@ -41,6 +41,7 @@ const percent = computed(() => Math.round((status.work.progress ?? 0) * 100))
           <p class="flex justify-between gap-4"><span role="status">Getting and checking</span><span class="tabular-nums">{{ percent }}%</span></p>
           <UProgress :model-value="percent" size="sm" class="mt-2" />
         </template>
+        <p v-else-if="status.work.models === 'waiting'" role="status">Waiting to download</p>
         <p v-else-if="status.work.models === 'ready'" class="flex items-center gap-2"><UIcon name="i-lucide-check" class="size-5 text-success" /> Ready</p>
         <p v-else>Without access to the internet, <ULink to="/settings" class="text-highlighted underline">add them from a folder in Settings</ULink>.</p>
         <p v-if="status.work.problem" role="alert" class="mt-2 text-alert">{{ status.work.problem }}</p>

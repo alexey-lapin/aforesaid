@@ -115,9 +115,11 @@ extension Store {
 
     /// The sound may only go if this very transcript can be read, is complete and has words. Otherwise the sound is all there is.
     private func hasGoodTranscript(_ m: Recording) -> Bool {
-        guard m.state == .recorded || m.state == .interrupted, m.transcript?.state == .done, let revision = m.transcript?.revision,
-            let t = try? transcript(m.id, revision)
-        else { return false }
+        isGood(m.transcript?.revision.flatMap { try? transcript(m.id, $0) }, for: m)
+    }
+
+    private func isGood(_ t: Transcript?, for m: Recording) -> Bool {
+        guard m.state == .recorded || m.state == .interrupted, m.transcript?.state == .done, let t else { return false }
         return !t.partial && !t.lines.isEmpty
     }
 
@@ -248,13 +250,13 @@ extension Store {
             return .init(name: name, kind: kind, bytes: v.fileSize ?? 0)
         }
         // Not worth hiding everything else for, if it cannot be read.
-        let speech = m.transcript?.revision.flatMap { try? transcript(m.id, $0) }?.speech?.text
+        let transcript = m.transcript?.revision.flatMap { try? self.transcript(m.id, $0) }, isGood = isGood(transcript, for: m)
         return RecordingFiles(
-            folder: folder(m.id).path, files: files, originals: plan(m, .originals, keeping, now), merged: plan(m, .all, keeping, now),
-            speech: speech)
+            folder: folder(m.id).path, files: files, originals: plan(m, .originals, keeping, now, isGood),
+            merged: plan(m, .all, keeping, now, isGood), speech: transcript?.speech?.text)
     }
 
-    private func plan(_ m: Recording, _ kind: SoundKind, _ keeping: Keeping, _ now: Date) -> SoundPlan {
+    private func plan(_ m: Recording, _ kind: SoundKind, _ keeping: Keeping, _ now: Date, _ hasGoodTranscript: Bool) -> SoundPlan {
         if let gone = kind == .all ? m.audioDeletedAt : m.originalsDeletedAt {
             return .init(.deleted, gone)
         }
@@ -264,6 +266,6 @@ extension Store {
             let alone = kind == .all && m.originalsDeletedAt == nil && m.keepMerged != true && keeping.merged > 0
             return .init(alone ? .withOriginals : .kept)
         }
-        return hasGoodTranscript(m) ? .init(at <= now ? .due : .until, at) : .init(.needsTranscript)
+        return hasGoodTranscript ? .init(at <= now ? .due : .until, at) : .init(.needsTranscript)
     }
 }

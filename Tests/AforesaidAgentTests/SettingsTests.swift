@@ -413,6 +413,18 @@ import Testing
 }
 
 @MainActor @Suite struct PreferencesTests {
+    @Test func onlyAppsThatCanBeAddedAreOffered() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("aforesaid-test-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        for (name, id) in [("Zoom", "us.zoom.xos"), ("Microsoft Teams", "com.microsoft.teams2")] {
+            let contents = folder.appendingPathComponent("\(name).app/Contents")
+            try FileManager.default.createDirectory(at: contents, withIntermediateDirectories: true)
+            try PropertyListSerialization.data(fromPropertyList: ["CFBundleIdentifier": id], format: .xml, options: 0)
+                .write(to: contents.appendingPathComponent("Info.plist"))
+        }
+        #expect(installedPrograms(in: [folder]) == [Program(id: "us.zoom.xos", name: "Zoom")])
+    }
+
     @Test func onlyWhatIsNamedChanges() throws {
         let d = try Desk()
         try d.controller.setPreferences(.init(notifications: false, openAtLogin: true))

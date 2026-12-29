@@ -17,7 +17,7 @@ export function useRecordings() {
   return useQuery({ key: keys.recordings, query: ({ signal }) => access.ask<Recording[]>('GET', 'recordings', undefined, signal) })
 }
 
-/** Finished transcripts never change, so each one is fetched once. */
+/** Finished transcripts never change, so one that is here is not fetched again. */
 export function useTranscript(id: MaybeRefOrGetter<string>, revision: MaybeRefOrGetter<number | undefined>) {
   const access = useAccessStore()
   return useQuery({

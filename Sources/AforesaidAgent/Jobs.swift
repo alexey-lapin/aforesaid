@@ -53,7 +53,7 @@ final class Jobs {
     var modelHost: () -> String? = { nil }
     var liveLines: (_ recording: String) -> [Transcript.Line] = { _ in [] }
     private var quitting = false
-    private let background = DispatchQueue(label: "aforesaid.jobs", qos: .utility)
+    let background = DispatchQueue(label: "aforesaid.jobs", qos: .utility)
 
     private let launchEngine: EngineLaunch?
     private let clock: () -> Double
@@ -69,10 +69,10 @@ final class Jobs {
 
     var status: AgentStatus.Work {
         let downloading = running?.sets ?? []
-        let isStandard = ModelSet.standard.contains { downloading.contains($0.id) || wanted.contains($0.id) }
+        func isStandard(in sets: some Sequence<String>) -> Bool { ModelSet.standard.contains { sets.contains($0.id) } }
         return .init(
             // An optional one keeps nothing waiting that works without it.
-            models: isStandard ? .downloading : store.hasModels ? .ready : .missing,
+            models: isStandard(in: downloading) ? .downloading : isStandard(in: wanted) ? .waiting : store.hasModels ? .ready : .missing,
             downloading: downloading, toDownload: wanted.sorted(), downloadProblems: problems,
             hasParakeet: ModelSet.parakeet.isInstalled(in: store.models),
             recording: running?.recording, progress: running?.last.progress, queued: queue,

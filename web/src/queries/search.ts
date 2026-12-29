@@ -4,7 +4,7 @@ import type { SearchResult } from '../api/types'
 import { useAccessStore } from '../stores/access'
 import { keys } from './keys'
 
-/** The words go into the body and not into an address, so that they are not kept anywhere. */
+/** The words go into the body and not into an address, so that no list of addresses keeps them. */
 export function useSearch(text: MaybeRefOrGetter<string>, person: MaybeRefOrGetter<string | undefined>, limit: MaybeRefOrGetter<number>) {
   const access = useAccessStore()
   return useQuery({

@@ -97,12 +97,12 @@ public struct Store: Sendable {
 
     /// A damaged settings file is an error, not a silent return to "record everything".
     public func loadSettings() throws -> Settings {
-        // With recordings but without a choice, the choice was lost. Then their sound is kept until the user chooses again.
-        let isNew =
-            !FileManager.default.fileExists(atPath: recordings.path)
-            || (try? FileManager.default.contentsOfDirectory(atPath: recordings.path))?.allSatisfy { $0.hasPrefix(".") } ?? false
         var settings = Settings()
         guard FileManager.default.fileExists(atPath: settingsFile.path) else {
+            // With recordings but without a choice, the choice was lost. Then their sound is kept until the user chooses again.
+            let isNew =
+                !FileManager.default.fileExists(atPath: recordings.path)
+                || (try? FileManager.default.contentsOfDirectory(atPath: recordings.path))?.allSatisfy { $0.hasPrefix(".") } ?? false
             if !isNew { settings.keeping = .forGood }
             return settings
         }
@@ -124,7 +124,7 @@ public struct Store: Sendable {
     }
 
     /// Creates the folder and `recording.json` before any audio exists, so a crash never leaves audio nothing can find.
-    public func create(title: String, app: String, startedBy: String, at now: Date, timeZone: TimeZone = .current) throws -> Recording {
+    public func create(title: String, app: String, at now: Date, timeZone: TimeZone = .current) throws -> Recording {
         try prepare()
         let stamp = DateFormatter()
         stamp.locale = Locale(identifier: "en_US_POSIX")
@@ -141,7 +141,7 @@ public struct Store: Sendable {
             }
             let recording = Recording(
                 id: id, title: title, app: app, startedAt: now, timeZone: timeZone.identifier,
-                state: .recording, startedBy: startedBy)
+                state: .recording)
             try save(recording)
             return recording
         }

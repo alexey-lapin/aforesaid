@@ -213,10 +213,10 @@ import Testing
         try d.controller.downloadModels("parakeet")
         d.engines[0].say(.init(progress: 0.7))
         try d.controller.downloadModels()
-        #expect(d.controller.status.work.downloading == ["parakeet"] && !d.controller.status.work.isGettingStandard)
+        #expect(d.controller.status.work.downloading == ["parakeet"] && d.controller.status.work.models == .waiting)
         d.engines[0].say(.init(error: "Disk full"))
         d.engines[0].end(1)
-        #expect(d.controller.status.work.isGettingStandard)
+        #expect(d.controller.status.work.models == .downloading)
         d.engines[1].say(.init(error: "No network"))
         d.engines[1].end(1)
         let problems = d.controller.status.work.downloadProblems

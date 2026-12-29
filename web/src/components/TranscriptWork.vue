@@ -15,11 +15,12 @@ const percent = computed(() => Math.round((work.progress ?? 0) * 100))
 interface Row { id: string; title: string; text?: string; badge: { label: string; color?: 'primary' | 'error' }; failed: boolean }
 const rows = computed(() =>
   (recordings.value ?? []).flatMap((r): Row[] => {
+    const hasFailed = r.transcript?.state === 'failed'
+    if (work.recording !== r.id && !work.queued.includes(r.id) && !hasFailed) return [] // before the date, because these are nearly all
     const title = `${r.title}, ${day(r.startedAt, r.timeZone)} ${timeOfDay(r.startedAt, r.timeZone, 0, false)}`
     if (work.recording === r.id) return [{ id: r.id, title, text: `${percent.value}%`, badge: { label: 'Being made', color: 'primary' }, failed: false }]
     if (work.queued.includes(r.id)) return [{ id: r.id, title, badge: { label: 'Waiting' }, failed: false }]
-    if (r.transcript?.state === 'failed') return [{ id: r.id, title, text: r.transcript.problem, badge: { label: 'Failed', color: 'error' }, failed: true }]
-    return []
+    return [{ id: r.id, title, text: r.transcript?.problem, badge: { label: 'Failed', color: 'error' }, failed: true }]
   })
 )
 </script>

@@ -16,7 +16,7 @@ mkdir -p "$AFORESAID_HOME/recordings"; settings || exit 1
 recording() { # id
   mkdir "$AFORESAID_HOME/recordings/$1"; cp -c "$AFORESAID_HOME/fixture/"* "$AFORESAID_HOME/recordings/$1/"
   echo "{\"id\":\"$1\",\"title\":\"Fake call\",\"app\":\"fake\",\"startedAt\":\"2026-12-26T15:00:00Z\",\"endedAt\":\"2026-12-26T15:05:10Z\",
-    \"timeZone\":\"Europe/London\",\"state\":\"recorded\",\"startedBy\":\"you\",\"heardMic\":true,\"heardRemote\":true,\"warnings\":[]}" > "$AFORESAID_HOME/recordings/$1/recording.json"
+    \"timeZone\":\"Europe/London\",\"state\":\"recorded\",\"heardMic\":true,\"heardRemote\":true,\"warnings\":[]}" > "$AFORESAID_HOME/recordings/$1/recording.json"
 }
 mkdir "$AFORESAID_HOME/fixture"; python3 -I engine/check.py "$models" --fixture "$AFORESAID_HOME/fixture"
 recording a; recording b

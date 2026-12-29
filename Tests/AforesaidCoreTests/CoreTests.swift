@@ -262,22 +262,22 @@ private struct Desk {
     @Test func twoRecordingsInOneSecondDoNotCollide() throws {
         defer { try? FileManager.default.removeItem(at: store.root) }
         let now = Date()
-        let a = try store.create(title: "Teams call", app: "x", startedBy: "call", at: now)
-        let b = try store.create(title: "Teams call", app: "x", startedBy: "call", at: now)
+        let a = try store.create(title: "Teams call", app: "x", at: now)
+        let b = try store.create(title: "Teams call", app: "x", at: now)
         #expect(a.id != b.id)
         #expect(try store.list().count == 2)
     }
     @Test func anIDIsNeverUsedAgain() throws {
         defer { try? FileManager.default.removeItem(at: store.root) }
         let now = Date()
-        let a = try store.create(title: "a", app: "x", startedBy: "call", at: now)
+        let a = try store.create(title: "a", app: "x", at: now)
         try FileManager.default.removeItem(at: store.folder(a.id))
-        #expect(try store.create(title: "a", app: "x", startedBy: "call", at: now).id != a.id)
+        #expect(try store.create(title: "a", app: "x", at: now).id != a.id)
     }
     @Test func onlyTheRightTranscriptIsAcceptedAndRead() throws {
         defer { try? FileManager.default.removeItem(at: store.root) }
-        var m = try store.create(title: "a", app: "x", startedBy: "call", at: Date())
-        let other = try store.create(title: "b", app: "x", startedBy: "call", at: Date())
+        var m = try store.create(title: "a", app: "x", at: Date())
+        let other = try store.create(title: "b", app: "x", at: Date())
         let result = store.root.appendingPathComponent("result.json")
         func write(_ job: String) throws {
             try store.write(
@@ -303,13 +303,13 @@ private struct Desk {
     @Test func latestIsTheLastEvenWithinOneSecond() throws {
         defer { try? FileManager.default.removeItem(at: store.root) }
         let t = Date(timeIntervalSince1970: 1_800_000_000)
-        _ = try store.create(title: "z", app: "x", startedBy: "call", at: t)
-        let second = try store.create(title: "a", app: "x", startedBy: "call", at: t.addingTimeInterval(0.5))
+        _ = try store.create(title: "z", app: "x", at: t)
+        let second = try store.create(title: "a", app: "x", at: t.addingTimeInterval(0.5))
         #expect(try store.find("latest").id == second.id)
     }
     @Test func aCrashDoesNotBringADiscardedRecordingBack() throws {
         defer { try? FileManager.default.removeItem(at: store.root) }
-        var m = try store.create(title: "a", app: "x", startedBy: "call", at: Date())
+        var m = try store.create(title: "a", app: "x", at: Date())
         m.state = .discarding
         try store.save(m)
         #expect(try store.list().isEmpty)
@@ -319,20 +319,20 @@ private struct Desk {
     }
     @Test func aCrashLeavesTheTranscriptQueued() throws {
         defer { try? FileManager.default.removeItem(at: store.root) }
-        let m = try store.create(title: "a", app: "x", startedBy: "call", at: Date())
+        let m = try store.create(title: "a", app: "x", at: Date())
         _ = try store.recover(transcribe: true)
         let after = try store.find(m.id)
         #expect(after.transcript?.state == .queued && after.incomplete == true)
     }
     @Test func namesCannotLeaveTheFolder() throws {
         defer { try? FileManager.default.removeItem(at: store.root) }
-        _ = try store.create(title: "a", app: "x", startedBy: "call", at: Date())
+        _ = try store.create(title: "a", app: "x", at: Date())
         for bad in ["..", "../recordings", "", ".", "a/b"] { #expect(throws: StorageError.self) { try store.find(bad) } }
         #expect(throws: StorageError.self) { try store.delete("..") }
     }
     @Test func aRunningRecordingCannotBeDeletedAndACrashIsRecovered() throws {
         defer { try? FileManager.default.removeItem(at: store.root) }
-        let m = try store.create(title: "a", app: "x", startedBy: "call", at: Date())
+        let m = try store.create(title: "a", app: "x", at: Date())
         #expect(throws: StorageError.self) { try store.delete(m.id) }
         #expect(try store.recover().map(\.id) == [m.id])
         #expect(try store.find("latest").state == .interrupted)
@@ -342,8 +342,8 @@ private struct Desk {
     }
     @Test func aCopiedFileCannotPointAtAnotherRecording() throws {
         defer { try? FileManager.default.removeItem(at: store.root) }
-        let live = try store.create(title: "a", app: "x", startedBy: "call", at: Date())
-        let other = try store.create(title: "b", app: "x", startedBy: "call", at: Date().addingTimeInterval(5))
+        let live = try store.create(title: "a", app: "x", at: Date())
+        let other = try store.create(title: "b", app: "x", at: Date().addingTimeInterval(5))
         var copy = live
         copy.state = .recorded
         try store.write(copy, to: store.folder(other.id).appendingPathComponent("recording.json"))
@@ -429,7 +429,7 @@ private struct Desk {
     @Test func aDamagedRecordingIsNotCalledMissing() throws {
         let s = try store()
         defer { try? FileManager.default.removeItem(at: s.root) }
-        let id = try s.create(title: "A", app: "", startedBy: "you", at: Date()).id
+        let id = try s.create(title: "A", app: "", at: Date()).id
         try Data("{".utf8).write(to: s.folder(id).appendingPathComponent("recording.json"))
         #expect { try s.find(id) } throws: { $0.localizedDescription.contains("cannot be read") }
         #expect { try s.find("nothing") } throws: { $0.localizedDescription.contains("There is no recording") }

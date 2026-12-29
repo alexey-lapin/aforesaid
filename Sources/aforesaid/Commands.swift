@@ -68,8 +68,8 @@ func describe(_ s: AgentStatus) {
     if !s.work.queued.isEmpty { print("Waiting to be transcribed: \(s.work.queued.count).") }
     switch s.work.models {
     case .ready: if !s.work.downloading.isEmpty { print("Downloading \(ModelSet.parakeet.name)\(percent()).") }
-    case .downloading:
-        print(s.work.isGettingStandard ? "Downloading the speech models\(percent())." : "The speech models are downloaded next.")
+    case .downloading: print("Downloading the speech models\(percent()).")
+    case .waiting: print("The speech models are downloaded next.")
     case .missing: print("Transcripts need the speech models. Get them with: aforesaid models download")
     }
     for p in s.problems + [s.work.problem].compactMap({ $0 }) { print("Problem: \(p)") }

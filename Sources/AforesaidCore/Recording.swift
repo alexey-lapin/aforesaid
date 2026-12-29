@@ -48,7 +48,6 @@ public struct Recording: Codable, Equatable, Sendable {
     public var endedAt: Date?
     public var timeZone: String
     public var state: State
-    public var startedBy: String
     public var stoppedBecause: String?
     /// True once real sound was recorded on that track.
     public var heardMic = false

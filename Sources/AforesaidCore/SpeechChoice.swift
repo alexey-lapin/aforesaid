@@ -15,7 +15,7 @@ public enum SpeechChoice: String, Codable, CaseIterable, Sendable {
     public var model: SpeechModel? { SpeechModel(rawValue: rawValue) }
 
     /// `live` is what was heard during the call. Measured, see docs/transcripts.md: Parakeet leaves out far fewer words where several people
-    /// speak English on one track, and also writes the Russian replies in between. For everything else GigaAM is better.
+    /// speak English on one track, and also writes the Russian replies in between. In everything else that was measured, GigaAM was better.
     public func decide(live: @autoclosure () -> [Transcript.Line], isParakeetInstalled: Bool) -> SpeechDecision {
         if let model { return .init(model, .chosen) }
         guard isParakeetInstalled else { return .init(.gigaam, .notInstalled) }

@@ -36,9 +36,13 @@ import Testing
     /// The call begins in the moment between the end of the program and saving its result.
     @Test func aCallThatBeginsDuringSavingLosesNothing() async throws {
         let d = try Desk()
-        let id = try d.record()
+        let id = try d.record(), disk = DispatchSemaphore(value: 0)
+        d.controller.jobs.background.async { disk.wait() }
+        defer { disk.signal() }
         try d.engines[0].succeed()
         _ = try d.controller.start()
+        #expect(d.state(id) == .running && d.store.transcripts(id).isEmpty)
+        disk.signal()
         try await d.wait("published") { d.state(id) == .done }
         #expect(d.store.transcripts(id) == [1])
         #expect(d.recorders.count == 2 && !d.recorders[1].isStopping)

@@ -176,7 +176,8 @@ export interface Status {
   apps: { id: string; name: string; automatic: boolean; inCall: boolean; custom: boolean }[]
   recording?: Recording
   work: {
-    models: 'missing' | 'downloading' | 'ready'
+    /** The needed ones. Only while they are downloading, `progress` is about them. */
+    models: 'missing' | 'waiting' | 'downloading' | 'ready'
     /** The IDs of the models that are being checked or downloaded. `progress` is about them. */
     downloading: string[]
     /** Those that come after what is being done now. */

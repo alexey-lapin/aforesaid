@@ -20,7 +20,7 @@ with open(f"{f}/timing.jsonl", "w") as log:
         print(json.dumps({"type": "anchor", "file": f"{track}-01.caf", "frame": 0, "at": 0}), file=log)
     print(json.dumps({"type": "end", "at": 20}), file=log)
 with open(f"{f}/recording.json", "w") as file: json.dump({"id": id, "title": "Test call", "app": "teams", "startedAt": at(0), "endedAt": at(20),
-  "timeZone": "Europe/Berlin", "state": "recorded", "startedBy": "test", "heardMic": True, "heardRemote": True, "warnings": [],
+  "timeZone": "Europe/Berlin", "state": "recorded", "heardMic": True, "heardRemote": True, "warnings": [],
   "transcript": {"state": "done", "revision": 1}}, file)
 line = lambda i, track, who, start, text: {"id": i, "track": track, "speaker": who, "start": start, "end": start + 5, "language": "en", "text": text}
 with open(f"{f}/transcripts/1.json", "w") as file: json.dump({"recording": id, "revision": 1, "job": "test", "models": "test", "createdAt": at(60), "duration": 20,

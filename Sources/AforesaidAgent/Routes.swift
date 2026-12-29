@@ -24,12 +24,12 @@ extension Server {
                         send(
                             c, Answer(code: 200, type: "audio/mp4", content: .file(url, ByteRange(r.headers["range"], size: size))), request
                         )
-                    } catch { send(c, 409, APIError(error.localizedDescription)) }
+                    } catch { refuse(c, error) }
                 }
             case "GET": send(c, try files.answer(path), request)
             default: send(c, 404, APIError("There is no \(r.method) \(path)"))
             }
-        } catch { send(c, 409, APIError(error.localizedDescription)) }
+        } catch { refuse(c, error) }
     }
 
     /// The address of the page, good for one use.
@@ -42,12 +42,7 @@ extension Server {
     /// Needs a key.
     func answer(_ r: HTTPRequest, _ c: NWConnection, key: String, _ request: Request) {
         let parts = r.path.split(separator: "/").map { $0.removingPercentEncoding ?? "" }
-        let finished: @MainActor (Result<Recording, any Error>) -> Void = { result in
-            switch result {
-            case .success(let m): self.send(c, 200, m)
-            case .failure(let e): self.send(c, 409, APIError(e.localizedDescription))
-            }
-        }
+        let finished: @MainActor (Result<Recording, any Error>) -> Void = { result in self.answer(c) { try result.get() } }
         do {
             switch (r.method, parts) {
             case ("GET", ["v1", "status"]): send(c, 200, controller.status)
@@ -74,28 +69,15 @@ extension Server {
                 if let summary = change.summary, summary.command != nil || summary.automatic != nil {
                     try sawCommand(summary.commandBefore, key)
                 }
-                // Whoever can set it can run programs. A flaw in the page must not be enough for that, so the app itself asks the user.
-                if let command = change.summary?.command, !command.isEmpty, key != access.secret {
-                    let before = controller.settings.summary.command ?? ""
-                    try controller.settings.summary.check(seen: change.summary?.commandBefore)
-                    return try controller.approval.ask(.command(command)) { [self] result in
-                        do {
+                if key != access.secret, let (wish, asked) = try question(change) {
+                    // What the window does not show must not slip through with it.
+                    guard change == asked else { throw APIError("A new command or address has to be changed on its own.") }
+                    return try controller.approval.ask(wish) { [self] result in
+                        answer(c) {
                             try result.get()
-                            try controller.setPreferences(.init(summary: .init(command: command, commandBefore: before)))
-                            send(c, 200, controller.preferences)
-                        } catch { send(c, 409, APIError(error.localizedDescription)) }
-                    }
-                }
-                // This computer would contact it, also inside the user's own network.
-                if let host = try change.modelHost.flatMap(ModelSet.checkedHost), host != controller.settings.modelHost,
-                    key != access.secret
-                {
-                    return try controller.approval.ask(.modelHost(host)) { [self] result in
-                        do {
-                            try result.get()
-                            try controller.setPreferences(.init(modelHost: host))
-                            send(c, 200, controller.preferences)
-                        } catch { send(c, 409, APIError(error.localizedDescription)) }
+                            try self.controller.setPreferences(asked)
+                            return self.controller.preferences
+                        }
                     }
                 }
                 try controller.setPreferences(change)
@@ -153,9 +135,7 @@ extension Server {
             case ("POST", ["v1", "models", "import"]):
                 let finish: @MainActor (URL) -> Void = { [self] folder in
                     controller.importModels(from: folder) { [self] result in
-                        do {
-                            send(c, 200, ModelsAnswer(sets: try result.get(), status: controller.status))
-                        } catch { send(c, 409, APIError(error.localizedDescription)) }
+                        answer(c) { ModelsAnswer(sets: try result.get(), status: self.controller.status) }
                     }
                 }
                 if let folder = try JSON.decoder.decode(ImportRequest.self, from: r.body).folder {
@@ -173,7 +153,7 @@ extension Server {
                 try answerRecording(parts[2], Array(parts[3...]), r, c, key: key, request)
             default: send(c, 404, APIError("There is no \(r.method) \(r.path)"))
             }
-        } catch { send(c, 409, APIError(error.localizedDescription)) }
+        } catch { refuse(c, error) }
     }
 
     /// Everything about one recording. `rest` is the path after its ID.
@@ -234,7 +214,7 @@ extension Server {
                 case .success:
                     self.access.forget(id)
                     self.send(c, 200, [String: String]())
-                case .failure(let e): self.send(c, 409, APIError(e.localizedDescription))
+                case .failure(let e): self.refuse(c, e)
                 }
             }
         case ("GET", _) where rest.count == 2 && rest[0] == "transcripts":
@@ -249,7 +229,7 @@ extension Server {
                 do {
                     let sound = try result.get()
                     send(c, 200, SoundLink(url: "/audio/" + (try access.link(to: id, for: key)), problems: sound.problems))
-                } catch { send(c, 409, APIError(error.localizedDescription)) }
+                } catch { refuse(c, error) }
             }
         case ("POST", ["transcribe"]):
             try controller.jobs.add(id, r.body.isEmpty ? nil : JSON.decoder.decode(TranscribeRequest.self, from: r.body).speech)
@@ -258,7 +238,7 @@ extension Server {
             controller.jobs.cancel(id) { result in
                 switch result {
                 case .success: self.send(c, 200, self.controller.status)
-                case .failure(let e): self.send(c, 409, APIError(e.localizedDescription))
+                case .failure(let e): self.refuse(c, e)
                 }
             }
         default: send(c, 404, APIError("There is no \(r.method) \(r.path)"))
@@ -293,9 +273,25 @@ extension Server {
     /// An answer that takes a while.
     private func answer<T: Encodable>(_ c: NWConnection, _ work: @escaping @MainActor () async throws -> T) {
         Task {
-            do { send(c, 200, try await work()) } catch { send(c, 409, APIError(error.localizedDescription)) }
+            do { send(c, 200, try await work()) } catch { refuse(c, error) }
         }
     }
+
+    /// What only the user can allow, in a window of the app, and the change that is then made.
+    private func question(_ change: PreferencesRequest) throws -> (Approval.Wish, PreferencesRequest)? {
+        // Whoever can set it can run programs. A flaw in the page must not be enough for that.
+        if let command = change.summary?.command, !command.isEmpty {
+            try controller.settings.summary.check(seen: change.summary?.commandBefore)
+            return (.command(command), .init(summary: .init(command: command, commandBefore: change.summary?.commandBefore)))
+        }
+        // This computer would contact it, also inside the user's own network.
+        if let host = try change.modelHost.flatMap(ModelSet.checkedHost), host != controller.settings.modelHost {
+            return (.modelHost(host), .init(modelHost: change.modelHost))
+        }
+        return nil
+    }
+
+    private func refuse(_ c: NWConnection, _ error: any Error) { send(c, 409, APIError(error.localizedDescription)) }
 
     /// A page has to say which command it showed. The terminal shows none, so it may leave it out.
     private func sawCommand(_ command: String?, _ key: String) throws {

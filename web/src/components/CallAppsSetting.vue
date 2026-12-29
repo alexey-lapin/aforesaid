@@ -10,8 +10,7 @@ const { data: programs, isPending, error, refetch } = usePrograms()
 const { mutate: setApp, mutateAsync: addApp } = useSetApp()
 const { mutate: remove } = useRemoveApp()
 
-/** Built in: Teams has its own signal, and these IDs are known to the app already. */
-const known = computed(() => new Set(['com.microsoft.teams2', 'com.apple.avconferenced', ...apps.map((app) => app.id)]))
+const known = computed(() => new Set(apps.map((app) => app.id)))
 const choices = computed(() => (programs.value ?? []).filter((p) => !known.value.has(p.id)).map((p) => ({ label: p.name, value: p.id })))
 const chosen = shallowRef<{ label: string; value: string }>()
 
