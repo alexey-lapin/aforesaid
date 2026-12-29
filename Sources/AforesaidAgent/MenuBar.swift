@@ -24,20 +24,20 @@ final class MenuBar: NSObject, NSMenuDelegate {
 
     func update() {
         let s = controller.status
-        let symbol =
+        let symbol: String? =
             switch s.state {
-            case .waiting: "waveform"
-            case .off: "waveform.slash"
-            case .starting: "waveform.badge.magnifyingglass"
+            case .waiting, .off: nil
+            case .starting: "record.circle"
             case .recording: "record.circle.fill"
             case .paused: "pause.circle.fill"
             }
         let text = headline(s)
         let warning = !s.problems.isEmpty
         item.button?.toolTip = "Aforesaid: \(text)"
-        guard shown != "\(symbol) \(warning)" else { return }
-        shown = "\(symbol) \(warning)"
-        let image = NSImage(systemSymbolName: symbol, accessibilityDescription: "Aforesaid: \(text)")
+        guard shown != "\(s.state) \(warning)" else { return }
+        shown = "\(s.state) \(warning)"
+        let image = symbol.map { NSImage(systemSymbolName: $0, accessibilityDescription: nil) } ?? MenuIcon.mark(off: s.state == .off)
+        image?.accessibilityDescription = "Aforesaid: \(text)"
         let red = image?.withSymbolConfiguration(.init(paletteColors: [.systemRed]))
         item.button?.image = s.state == .recording ? red : image
         item.button?.image?.isTemplate = s.state != .recording
