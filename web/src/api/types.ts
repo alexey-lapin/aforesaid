@@ -4,6 +4,8 @@ export type TranscriptState = 'queued' | 'running' | 'done' | 'failed' | 'cancel
 export interface Recording {
   id: string
   title: string
+  /** Who made it up. Without it, the user did, and it stays. */
+  titleFrom?: 'app' | 'summary'
   app: string
   startedAt: string
   endedAt?: string
@@ -22,7 +24,7 @@ export interface Recording {
 }
 
 /** Changes only what is named. */
-export type RecordingChange = Partial<Pick<Recording, 'title' | 'keepOriginals' | 'keepMerged'>>
+export type RecordingChange = Partial<Pick<Recording, 'title' | 'keepOriginals' | 'keepMerged'>> & { /** What the reader saw. */ titleBefore?: string }
 
 export interface RecordingFiles {
   folder: string
@@ -100,6 +102,9 @@ export interface SummarySettings {
   automatic: boolean
   /** Instead of the standard ones. */
   instructions?: string
+  /** The summary also gives a title to recordings that the user has not named. */
+  title?: boolean
+  titleRules?: string
 }
 /** `commandBefore` is what the user saw. The app refuses the change if that is out of date. */
 export type SummaryChange = Partial<SummarySettings> & { commandBefore?: string }

@@ -50,7 +50,7 @@ final class Desk {
     var commands: [FakeCommand] = []
     /// Commands from the page that wait for the user.
     var questions: [(command: String, answer: @MainActor (Bool) -> Void)] = []
-    var told: [String] = []
+    var told: [String] = [], toldMore: [String] = []
 
     init(models: Bool = true, transcribe: Bool = true, live: Bool = false) throws {
         try store.prepare()
@@ -137,7 +137,10 @@ final class Desk {
                     engines.append(FakeEngine(request, event))
                     return engines.last!
                 }))
-        controller.notify = { [unowned self] title, _, _ in told.append(title) }
+        controller.notify = { [unowned self] title, body, _ in
+            told.append(title)
+            toldMore.append(body)
+        }
     }
 
     /// What the user does so that calls in this app are recorded by themselves.

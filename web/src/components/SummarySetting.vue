@@ -29,7 +29,7 @@ async function save(part: SummaryChange): Promise<boolean> {
 </script>
 
 <template>
-  <PageSection title="Summaries" description="Written by a command of your choice. It gets the transcript with its names, never the sound. Many programs send it to their provider.">
+  <PageSection title="Summaries" description="Written by a command of your choice. It gets the transcript with its names, the time and the recorded apps, never the sound. Many programs send it to their provider.">
     <EditableText
       id="summary-command" label="Command" one-line :text="seen" placeholder="No command, no summaries"
       help="Reads the instructions and the transcript from its standard input, and prints the summary." :save="(text, over) => save({ command: text, commandBefore: over })"
@@ -52,5 +52,15 @@ async function save(part: SummaryChange): Promise<boolean> {
         <UButton v-if="summary.instructions" label="Use the standard text" size="sm" color="neutral" variant="ghost" :disabled="saving" @click="fill(guide.instructions)" />
       </template>
     </EditableText>
+    <template v-if="summary.command">
+      <SettingRow title="Title from the summary" description="Names recordings that you have not named yourself, whenever a summary is written.">
+        <USwitch :model-value="summary.title ?? false" aria-label="Title from the summary" @update:model-value="set({ summary: { title: $event } })" />
+      </SettingRow>
+      <EditableText
+        v-if="summary.title" id="title-rules" label="Title rules" :text="summary.titleRules ?? ''" :save="(text) => save({ titleRules: text })"
+        placeholder="Weekday calls that start between 10:00 and 10:30 are called “Daily” and the date. Otherwise a few words about the topic."
+        help="In your own words. The date, weekday, start and end are known. Left empty, it is a few words about the topic. A model reads this, so it can get a title wrong."
+      />
+    </template>
   </PageSection>
 </template>

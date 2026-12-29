@@ -65,6 +65,10 @@ final class Controller {
             self.map { !$0.isBusy } ?? false
         }
         search = Search(store: store, clock: mac.clock) { [weak self] in self.map { !$0.isBusy && !$0.quitting } ?? false }
+        summaries.name = { [weak self] id, title in
+            guard let self, settings.summary.title == true, try store.find(id).titleFrom != nil else { return }
+            _ = try change(id, .init(title: title), titleFrom: .summary)
+        }
         summaries.notify = { [weak self] in self?.notify($0, $1, nil) }
         jobs.choice = { [weak self] in self?.settings.speech ?? .automatic }
         jobs.modelHost = { [weak self] in self?.settings.modelHost }
@@ -392,7 +396,7 @@ final class Controller {
 
     var today: Date { mac.date() }
     /// Its title, and whether its sound stays. The folder keeps its name, so that links and notes stay valid.
-    func change(_ id: String, _ change: RecordingChange) throws -> Recording {
+    func change(_ id: String, _ change: RecordingChange, titleFrom: Recording.TitleSource? = nil) throws -> Recording {
         guard !closing.contains(id), !unsaved.contains(where: { $0.id == id }) else {
             throw APIError("\(id) is still being saved. Try again in a moment.")
         }
@@ -400,6 +404,7 @@ final class Controller {
         var m = isNow ? recording! : try store.find(id)
         guard m.id == id else { throw APIError("This needs an exact recording ID.") }
         try m.apply(change)
+        if change.title != nil { m.titleFrom = titleFrom }
         if change.keepOriginals != nil || change.keepMerged != nil { try oldSound.restart(id) }
         try store.save(m)
         if isNow { recording = m }

@@ -41,8 +41,12 @@ public struct Recording: Codable, Equatable, Sendable {
         }
     }
 
+    public enum TitleSource: String, Codable, Sendable { case app, summary }
+
     public var id: String
     public var title: String
+    /// Who made it up. Nil is the user, whose title nobody else replaces.
+    public var titleFrom: TitleSource?
     public var app: String
     public var startedAt: Date
     public var endedAt: Date?
@@ -72,10 +76,13 @@ public struct Recording: Codable, Equatable, Sendable {
 /// Changes only what is named.
 public struct RecordingChange: Codable, Sendable {
     public var title: String?
+    /// The one that the user saw when deciding, if that matters.
+    public var titleBefore: String?
     public var keepOriginals: Bool?
     public var keepMerged: Bool?
-    public init(title: String? = nil, keepOriginals: Bool? = nil, keepMerged: Bool? = nil) {
+    public init(title: String? = nil, titleBefore: String? = nil, keepOriginals: Bool? = nil, keepMerged: Bool? = nil) {
         self.title = title
+        self.titleBefore = titleBefore
         self.keepOriginals = keepOriginals
         self.keepMerged = keepMerged
     }
@@ -84,9 +91,13 @@ public struct RecordingChange: Codable, Sendable {
 extension Recording {
     public mutating func apply(_ change: RecordingChange) throws {
         if let text = change.title {
+            guard change.titleBefore == nil || change.titleBefore == title else {
+                throw StorageError("The title was changed in the meantime. Nothing was changed now.")
+            }
             let clean = text.split(whereSeparator: \.isWhitespace).joined(separator: " ")
             guard !clean.isEmpty, clean.count <= 200 else { throw StorageError("A title needs 1 to 200 characters.") }
             title = clean
+            titleFrom = nil
         }
         keepOriginals = change.keepOriginals ?? keepOriginals
         keepMerged = change.keepMerged ?? keepMerged

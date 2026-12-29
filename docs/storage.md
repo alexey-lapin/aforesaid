@@ -4,7 +4,7 @@ Files are the source of truth. SQLite is an index that can be deleted and rebuil
 
 ```
 recordings/2026-12-25_143000_teams-call_1a2b3c/
-  recording.json         title, app, start time and time zone, state, problems. Written before any sound
+  recording.json         title and who made it up, app, start time and time zone, state, problems. Written before any sound
   mic-01.caf, remote-01.caf …   you and the others. A device change or pause begins the next number, so there can be many
   merged.m4a             both in one file for listening
   timing.jsonl           where each sound file belongs in time, gaps and device changes

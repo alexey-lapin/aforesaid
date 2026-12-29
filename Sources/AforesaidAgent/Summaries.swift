@@ -8,6 +8,7 @@ final class Summaries {
         var recording: String
         var job = UUID()
         var since: Double
+        var wantsTitle = false
         /// Nil while the transcript is being read.
         var run: (any CommandRunning)?
     }
@@ -21,6 +22,8 @@ final class Summaries {
     private var queue: [(recording: String, asked: Bool)] = []
     private var running: Running?
     private let background = DispatchQueue(label: "aforesaid.summaries", qos: .utility)
+    /// Gives the recording this title, unless it has one from the user by now.
+    var name: (_ id: String, _ title: String) throws -> Void = { _, _ in }
     var notify: (_ title: String, _ body: String) -> Void = { _, _ in }
 
     init(store: Store, mac: Mac, settings: @escaping () -> SummarySettings, isQuiet: @escaping () -> Bool) {
@@ -124,6 +127,8 @@ final class Summaries {
         // Without this note, every start of the app could send the text again.
         do { try store.save(s, for: id) } catch { return failed(id, error.localizedDescription) }
         running = Running(recording: id, since: mac.clock())
+        let wantsTitle = settings.title == true && (try? store.find(id))?.titleFrom != nil
+        running!.wantsTitle = wantsTitle
         let job = running!.job, wanted = s
         background.async { [store, weak self] in
             let text = Result { () -> (revision: Int, input: String) in
@@ -131,7 +136,8 @@ final class Summaries {
                 guard let revision = m.transcript?.revision else { throw StorageError("There is no transcript.") }
                 let transcript = try store.transcript(id, revision)
                 guard !transcript.lines.isEmpty else { throw StorageError("Nothing was said in this recording.") }
-                return (revision, Summary.input(transcript.markdown(m, try store.names(id, revision)), instructions: settings.instructions))
+                let names = try store.names(id, revision)
+                return (revision, Summary.input(transcript, of: m, names: names, settings: settings, wantsTitle: wantsTitle))
             }
             DispatchQueue.main.async { self?.start(text, wanted, settings, id, job) }
         }
@@ -154,11 +160,19 @@ final class Summaries {
             if let changed = changed(wanted, settings) { throw StorageError(changed) }
             let (revision, input) = try text.get()
             running!.run = try mac.summarize(settings, input) { [weak self] result in
-                guard let self, running?.job == job else { return }
+                guard let self, let now = running, now.job == job else { return }
                 running = nil
                 do {
-                    try finish(id, try result.get(), by: settings.program, revision: revision)
-                    notify("Summary ready", (try? store.find(id))?.title ?? id)
+                    let answer = try result.get(), parts = now.wantsTitle ? Summary.parts(of: answer) : (title: nil, text: answer)
+                    guard !parts.text.isEmpty else { throw StorageError("The command wrote only a title.") }
+                    try finish(id, parts.text, by: settings.program, revision: revision)
+                    if let title = parts.title { attempt(Log.summaries, "Giving a recording its title") { try name(id, title) } }
+                    let m = try? store.find(id)
+                    // A made-up title says what the call was about, and others may see the screen.
+                    notify(
+                        "Summary ready",
+                        m.map { $0.titleFrom == .summary ? "For a recording of \($0.sources?.first ?? "your microphone")." : $0.title }
+                            ?? id)
                 } catch { failed(id, error.localizedDescription) }
                 run()
             }

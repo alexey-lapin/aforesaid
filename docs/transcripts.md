@@ -129,6 +129,14 @@ name: Claude Code, Codex and OpenCode are only examples to copy (`SummaryExample
 
 - **The instructions** are Aforesaid's own and can be replaced (`Summary.standardInstructions`). The user's text never touches what keeps
   the transcript apart as data, and what asks for the times that the page makes into links (`Summary.input`).
+- **The facts** in front of the transcript are the date, weekday, start, end, time zone, recorded apps, whether sound is missing, and a title that the user
+  gave. Their formats do not depend on the computer's settings.
+- **A title** can come with the summary, in the same run. The switch is off at first, and its rules are a text of their own in the user's words. The answer
+  then begins with a line `Aforesaid-Title: …`, which is taken off (`Summary.parts`). If it is missing or not usable, only the title is lost. `titleFrom` in
+  `recording.json` says who made the title up. Without it the user did, and nothing replaces it, also if that happens while the summary is written.
+  A model only follows the rules as well as it can, and people in the call can influence it. Tried on 29 December 2026 with made-up talks, Claude Code
+  and Codex: six of six dailies in English and Russian were called "Daily" and the date as given, after Codex had once written it as 28.12.2026 and the
+  prompt was made stricter. A title that somebody dictated in the talk was not taken. Summaries from `--input` never name anything.
 
 - `summary.json` holds what is wanted, the text, who wrote it and from which transcript. `summary.md` is a copy for reading. A failed try
   keeps the old text and is not repeated by itself, because each one can cost money. After a crash it goes on once.

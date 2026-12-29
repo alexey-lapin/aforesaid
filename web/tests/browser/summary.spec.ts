@@ -106,3 +106,28 @@ test('a command that waits for an answer cannot be edited, also after looking at
   await expect(command).toBeEnabled()
   await expect(page.getByRole('switch', { name: 'After every transcript' })).toBeEnabled()
 })
+
+test('a summary can name recordings, until the reader does', async ({ page, app }) => {
+  app.preferences.summary = { automatic: false, command: 'llm -m local' }
+  await page.goto(`${origin}/settings#code=good`)
+  await expect(page.getByLabel('Title rules', { exact: true })).toBeHidden()
+  await page.getByRole('switch', { name: 'Title from the summary' }).click()
+  await expect.poll(() => app.sent).toEqual({ summary: { title: true } })
+  const rules = page.getByLabel('Title rules', { exact: true })
+  await rules.fill('Calls at ten are called Daily and the date.')
+  await rules.scrollIntoViewIfNeeded()
+  await page.screenshot({ path: 'test-results/titles.png' })
+  await page.getByRole('button', { name: 'Save' }).click()
+  await expect.poll(() => app.sent).toEqual({ summary: { titleRules: 'Calls at ten are called Daily and the date.' } })
+
+  await page.getByRole('link', { name: /Teams call/ }).click()
+  await page.getByRole('tab', { name: 'Summary' }).click()
+  await expect(page.getByRole('button', { name: 'Write a summary' })).toBeVisible()
+  await expect(page.getByText('It also gives this recording a new title.')).toBeHidden()
+  app.recordings = app.recordings.map((r) => ({ ...r, titleFrom: 'summary' }))
+  app.status = { ...app.status, changes: 2 }
+  await expect(page.getByText('It also gives this recording a new title.')).toBeVisible()
+  await page.getByRole('tab', { name: 'Info' }).click()
+  await page.getByRole('button', { name: 'Keep title' }).click()
+  await expect.poll(() => app.sent).toEqual({ title: 'Teams call', titleBefore: 'Teams call' })
+})

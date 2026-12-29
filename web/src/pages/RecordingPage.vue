@@ -127,7 +127,7 @@ const warnings = computed(() =>
         <p v-if="running && all.length && status?.live === 'failed'" class="shrink-0 border-b border-default px-6 py-2 text-sm text-warning">{{ waitingForText }}</p>
 
         <RecordingInfo v-if="tab === 'info'" :key="id" :recording="recording" :changes="status?.changes" :lines="lines" :speakers="speakers" @name="naming = $event" />
-        <RecordingSummary v-else-if="tab === 'summary'" :id="id" :key="`summary ${id}`" :revision="recording.transcript?.revision" :playable="hasSound" @play="player.playFrom" />
+        <RecordingSummary v-else-if="tab === 'summary'" :id="id" :key="`summary ${id}`" :revision="recording.transcript?.revision" :playable="hasSound" :is-named="!recording.titleFrom" @play="player.playFrom" />
         <TranscriptChat
           v-else-if="all.length" :key="isLive ? 'live' : tab" :live="isLive" :turns="all" :lines="lines" :time="player.time.value" :playing="player.playing.value"
           :started-at="recording.startedAt" :time-zone="recording.timeZone" :playable="hasSound" :speakers="speakers" :translations="translations" :hides-translations="!showsTranslations" @play="player.playFrom" @name="naming = $event"

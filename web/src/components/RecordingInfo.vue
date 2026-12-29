@@ -60,6 +60,9 @@ const when = computed(() => {
         <SettingRow title="The others’ words" :description="info.speech" />
       </PageSection>
       <PageSection title="Recording">
+        <SettingRow v-if="recording.titleFrom === 'summary'" title="Title from the summary" description="Another summary can change it, unless you keep it.">
+          <UButton label="Keep title" color="neutral" variant="outline" @click="change({ id: recording.id, change: { title: recording.title, titleBefore: recording.title } })" />
+        </SettingRow>
         <SettingRow title="Time" :description="when" />
         <SettingRow v-if="info" title="Folder" :description="info.folder">
           <UButton label="Show in Finder" color="neutral" variant="outline" @click="show({ folder: 'recording', id: recording.id })" />

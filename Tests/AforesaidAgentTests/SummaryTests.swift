@@ -43,6 +43,40 @@ import Testing
         #expect(try d.store.summary(id)?.madeBy == "you" && d.store.summary(id)?.text == "My own words.")
     }
 
+    @Test func namesTheRecordingUntilTheUserDoes() async throws {
+        let d = try Desk(), id = try await transcribed(d), s: Summaries = d.controller.summaries
+        func write(_ answer: String, meanwhile: () throws -> Void = {}) async throws {
+            let n = d.commands.count + 1
+            try s.add(id)
+            try await d.wait("begun") { d.commands.count == n }
+            try meanwhile()
+            d.commands[n - 1].done(.success(answer))
+        }
+        func title() throws -> String { try d.store.find(id).title }
+        let first = try title()
+        try on(d)
+        try await write("Aforesaid-Title: Plan\n\nHello.")  // nobody asked for one, so it is text
+        #expect(try title() == first && d.store.summary(id)?.text?.hasPrefix("Aforesaid-Title") == true)
+
+        try d.controller.setPreferences(.init(summary: .init(title: true)))
+        try await write("Aforesaid-Title: Plan\n\nHello.")
+        #expect(try title() == "Plan" && d.store.find(id).titleFrom == .summary && d.store.summary(id)?.text == "Hello.")
+        #expect(d.told.last == "Summary ready" && !d.toldMore.contains { $0.contains("Plan") })
+        #expect(throws: (any Error).self) { try d.controller.change(id, .init(title: "Old", titleBefore: "Old")) }  // from an old page
+        #expect(try d.store.find(id).titleFrom == .summary)
+        try await write("Aforesaid-Title: Better plan\n\nHello.")
+        #expect(try title() == "Better plan")
+        try await write("Aforesaid-Title: Only this")
+        #expect(try title() == "Better plan" && d.store.summary(id)?.state == .failed && d.store.summary(id)?.text == "Hello.")
+
+        try await write("Aforesaid-Title: Too late\n\nHello again.") { _ = try d.controller.change(id, .init(title: "Mine")) }
+        #expect(try title() == "Mine" && d.store.summary(id)?.text == "Hello again.")
+        try await write("Hello.")
+        #expect(d.commands.last?.input.contains("Aforesaid-Title") == false && d.commands.last?.input.contains("Title: Mine") == true)
+        try s.keep("Aforesaid-Title: Plan\n\nBy hand.", for: id)
+        #expect(try title() == "Mine" && d.store.summary(id)?.text?.hasPrefix("Aforesaid-Title") == true)
+    }
+
     @Test func automaticOnesWaitForTheCallAndDoNotReplaceAnything() async throws {
         let d = try Desk()
         try on(d, automatic: true)

@@ -5,7 +5,7 @@ import { usePreferences } from '../queries/settings'
 import { useCancelSummary, useSummarize, useSummary } from '../queries/summaries'
 import SummaryPieces from './SummaryPieces.vue'
 
-const { id, revision } = defineProps<{ id: string; revision?: number; playable: boolean }>()
+const { id, revision, isNamed } = defineProps<{ id: string; revision?: number; playable: boolean; /** The user has given this recording a title. */ isNamed: boolean }>()
 const emit = defineEmits<{ play: [time: number] }>()
 
 const { data: summary, isPending } = useSummary(() => id)
@@ -44,6 +44,7 @@ const chosen = computed(() => preferences.value?.summary.command)
         <template v-else>
           <!-- Said right where the button is, because the text can leave this computer. -->
           <p>Your command gets the text of this transcript and may send it to its provider: <code class="font-mono text-xs break-all">{{ chosen }}</code></p>
+          <p v-if="preferences.summary.title && !isNamed">It also gives this recording a new title.</p>
           <UButton :label="content.length ? 'Write it again' : 'Write a summary'" :loading="asking" :variant="content.length ? 'outline' : 'solid'" :color="content.length ? 'neutral' : 'primary'" @click="summarize({ id, command: chosen })" />
         </template>
       </footer>

@@ -139,9 +139,10 @@ public struct Store: Sendable {
                 if errno == EEXIST { continue }
                 throw StorageError("Could not create \(folder(id).path): \(String(cString: strerror(errno)))")
             }
-            let recording = Recording(
+            var recording = Recording(
                 id: id, title: title, app: app, startedAt: now, timeZone: timeZone.identifier,
                 state: .recording)
+            recording.titleFrom = .app
             try save(recording)
             return recording
         }

@@ -82,11 +82,17 @@ public struct Transcript: Codable, Equatable, Sendable {
     /// `translations` are shown below each block, by line.
     public func markdown(_ m: Recording, _ names: [String: String] = [:], _ translations: [Int: String] = [:]) -> String {
         let day = Date.FormatStyle(date: .complete, time: .shortened, timeZone: TimeZone(identifier: m.timeZone) ?? .current)
-        let time = Date.FormatStyle(date: .omitted, time: .standard, timeZone: TimeZone(identifier: m.timeZone) ?? .current)
         var out = "# \(m.title)\n\n\(m.startedAt.formatted(day)), \(Self.clock(duration))\n"
         if partial { out += "\n> **This transcript is not complete.** Some sound is missing.\n" }
         for w in warnings + (partial ? m.warnings : []) { out += "\n> \(w)\n" }
         if lines.isEmpty { out += "\nNo speech was found.\n" }
+        return out + turns(m, names, translations)
+    }
+
+    /// Only what was said.
+    func turns(_ m: Recording, _ names: [String: String], _ translations: [Int: String] = [:]) -> String {
+        let time = Date.FormatStyle(date: .omitted, time: .standard, timeZone: TimeZone(identifier: m.timeZone) ?? .current)
+        var out = ""
         var last: Line?, block: [Int] = []
         func translation() -> String {
             let parts = block.compactMap { translations[$0] }

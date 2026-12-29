@@ -24,6 +24,8 @@ struct Config: AsyncParsableCommand {
     var summaryCommand: String?
     @Option(help: "Write a summary after every transcript, without asking.") var summaryAuto: Switch?
     @Option(help: "What a summary should be like, or `standard` for what Aforesaid asks for by itself.") var summaryInstructions: String?
+    @Option(help: "Let the summary also give the recording a title, unless you gave it one.") var summaryTitle: Switch?
+    @Option(help: "What such a title should be like, or `standard` for a few words about the topic.") var titleRules: String?
     @Option(help: "Show notifications.") var notifications: Switch?
     @Option(help: "Days to keep the original sound of transcribed recordings, 1 to 3650, or `forever`. The merged sound stays longer.")
     var keepOriginals: Period?
@@ -45,7 +47,8 @@ struct Config: AsyncParsableCommand {
     private var summaryChange: SummaryChange? {
         let change = SummaryChange(
             command: summaryCommand == "off" ? "" : summaryCommand, automatic: summaryAuto.map { $0 == .on },
-            instructions: summaryInstructions == "standard" ? "" : summaryInstructions)
+            instructions: summaryInstructions == "standard" ? "" : summaryInstructions, title: summaryTitle.map { $0 == .on },
+            titleRules: titleRules == "standard" ? "" : titleRules)
         return change == SummaryChange() ? nil : change
     }
     private func translateTo() async throws -> String? {
@@ -85,6 +88,8 @@ struct Config: AsyncParsableCommand {
             print("summary        \(p.summary.command == nil ? "off" : p.summary.automatic ? "after every transcript" : "when asked")")
             if let command = p.summary.command { print("  command      \(command)") }
             if let text = p.summary.instructions { print("  instructions \(text)") }
+            print("  title        \(word(p.summary.title == true))")
+            if let text = p.summary.titleRules { print("  title-rules  \(text)") }
             print("notifications  \(word(p.notifications))")
             func period(_ days: Int) -> String { days == 0 ? "forever" : days == 1 ? "1 day" : "\(days) days" }
             print("keep-originals \(period(p.keeping.originals))")
