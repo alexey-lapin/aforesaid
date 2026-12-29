@@ -10,18 +10,20 @@ struct Aforesaid: AsyncParsableCommand {
         discussion: "RECORDING is an ID from `aforesaid list`, or `latest`, or `current`.\n"
             + "Exit codes: 0 worked, 1 failed, 2 Aforesaid is not running, 64 wrong usage.",
         version: Client.version,
-        subcommands: [
-            Status.self, Doctor.self, Start.self, Stop.self, Pause.self, Resume.self, Discard.self, Auto.self,
-            Apps.self, List.self, Show.self, Read.self, Search.self, Tail.self, Transcribe.self, Translate.self, ReadSummary.self,
-            Summarize.self,
-            Rename.self, Keep.self, Name.self,
-            People.self,
-            Models.self, Config.self,
-            Web.self, Open.self,
-            Delete.self,
-            Launch.self,
-            Quit.self,
-            Skill.self, Commands.self
+        groupedSubcommands: [
+            CommandGroup(name: "App", subcommands: [Launch.self, Quit.self, Status.self, Doctor.self, Web.self]),
+            CommandGroup(
+                name: "Current Recording",
+                subcommands: [Start.self, Pause.self, Resume.self, Stop.self, Discard.self, Tail.self]),
+            CommandGroup(
+                name: "Saved Recordings",
+                subcommands: [List.self, Search.self, Show.self, Open.self, Rename.self, Keep.self, Delete.self]),
+            CommandGroup(
+                name: "Text",
+                subcommands: [Read.self, Transcribe.self, Translate.self, ReadSummary.self, Summarize.self]),
+            CommandGroup(name: "People", subcommands: [Name.self, People.self]),
+            CommandGroup(name: "Settings", subcommands: [Auto.self, Apps.self, Models.self, Config.self]),
+            CommandGroup(name: "Scripts and Agents", subcommands: [Skill.self, Commands.self])
         ])
 }
 
