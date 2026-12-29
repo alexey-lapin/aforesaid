@@ -39,6 +39,8 @@ The server sends parts of a file (`Range`), because without that a player cannot
 the status, and the transcript of the one latest recording. It shows titles and names, but no words of a call, because others may see the screen.
 Without any recording it shows the first steps instead: choose call apps, check whether recording works, get the models.
 
+**Translations** can be hidden from view, which this browser remembers. They still go on, unlike with "No translation", which leaves a gap in a call.
+
 **Record** says before the click what it takes: the call that is going on, you and the chosen apps, or only the microphone.
 It never takes more than that: the app refuses if the call is over or other apps were chosen since. If one of the chosen apps has just
 entered a call, only that call is recorded.

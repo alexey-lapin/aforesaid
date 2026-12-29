@@ -6,7 +6,7 @@ import type { Speakers } from '../lib/people'
 import { lineAt, type Turn } from '../lib/turns'
 import TranscriptTurn from './TranscriptTurn.vue'
 
-const { turns, lines, time, playing, live } = defineProps<{
+const { turns, lines, time, playing, live, hidesTranslations } = defineProps<{
   turns: Turn[]
   lines: Line[]
   time: number
@@ -19,6 +19,7 @@ const { turns, lines, time, playing, live } = defineProps<{
   playable: boolean
   /** The text is growing. The newest line then stays in view. */
   live?: boolean
+  hidesTranslations?: boolean
 }>()
 const emit = defineEmits<{ play: [time: number]; name: [speaker: string] }>()
 
@@ -51,6 +52,11 @@ watch(() => lines, async () => {
   await nextTick() // the new bubble must be there first
   show()
 }, { immediate: true })
+watch(() => hidesTranslations, async () => {
+  if (!following.value || !(live || playing)) return
+  await nextTick() // every bubble has another height now
+  show()
+})
 function follow() {
   following.value = true
   show()
@@ -70,7 +76,7 @@ const virtualize = { estimateSize: 96, paddingStart: 24, paddingEnd: 24, getItem
     <UScrollArea ref="area" v-slot="{ item, index }" :items="turns" :virtualize="virtualize" class="h-full -outline-offset-2 outline-primary focus-visible:outline-2" tabindex="0" aria-label="Transcript">
       <TranscriptTurn
         :turn="item" :current="currentTurn === index ? current : undefined" :started-at="startedAt"
-        :time-zone="timeZone" :playable="playable" :live="live" :speakers="speakers" :translations="translations" @play="emit('play', $event)" @name="emit('name', $event)"
+        :time-zone="timeZone" :playable="playable" :live="live" :speakers="speakers" :translations="hidesTranslations ? {} : translations" @play="emit('play', $event)" @name="emit('name', $event)"
       />
     </UScrollArea>
     <UButton

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import type { Translations } from '../api/types'
+import { languageName } from '../lib/language'
 import { clock, timeOfDay } from '../lib/time'
 import { speakerName, suggestedName, type Speakers } from '../lib/people'
 import { voiceColor, type Turn } from '../lib/turns'
@@ -11,7 +12,16 @@ const { turn, startedAt, timeZone, live, speakers, translations } = defineProps<
 const emit = defineEmits<{ play: [time: number]; name: [speaker: string] }>()
 
 /** Only the sentences that were translated. The others are in this language already. */
-const translation = computed(() => turn.lines.flatMap((line) => translations[line.id] ?? []))
+const translated = computed(() => {
+  const parts: { to: string; text: string }[] = []
+  for (const { to, text } of turn.lines.flatMap((line) => translations[line.id] ?? [])) {
+    // The language can change while somebody speaks.
+    const last = parts.at(-1)
+    if (last?.to === to) last.text += ` ${text}`
+    else parts.push({ to, text })
+  }
+  return parts
+})
 const color = computed(() => voiceColor(turn.speaker))
 /** During a call, who said it is known a moment after the words. */
 const name = computed(() => (live && !turn.speaker ? 'Others' : speakerName(turn.speaker, speakers)) + (turn.unsure ? '?' : ''))
@@ -53,7 +63,10 @@ function play(start: number) {
         >{{ line.text }}</span>{{ ' ' }}
       </template>
       </p>
-      <p v-if="translation.length" class="mt-1 text-toned" :lang="translation[0]!.to" aria-label="Translation">{{ translation.map((t) => t.text).join(' ') }}</p>
+      <div v-for="(part, index) in translated" :key="index" role="group" aria-label="Translation" class="mt-2 border-t border-accented pt-2 text-sm text-toned">
+        <p class="flex items-center gap-1 text-xs text-muted"><UIcon name="i-lucide-languages" class="size-3.5" />{{ languageName(part.to) }}</p>
+        <p :lang="part.to" class="mt-0.5">{{ part.text }}</p>
+      </div>
     </div>
   </article>
 </template>

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useLocalStorage } from '@vueuse/core'
 import { computed, shallowRef, useTemplateRef, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import LanguageSelect from '../components/LanguageSelect.vue'
@@ -59,6 +60,10 @@ watch(() => at, (moment) => { if (moment) player.seek(moment) }, { immediate: tr
 
 const { mutate: transcribe } = useTranscribe()
 const { mutate: translate } = useTranslate()
+/** Only hidden from view. Translating goes on, so that nothing is missing when they are shown again. */
+const showsTranslations = useLocalStorage('aforesaid-shows-translations', true)
+const hasTranslations = computed(() =>
+  (tab.value === 'transcript' || tab.value === 'live') && (!!translated.value?.to || Object.keys(translations.value).length > 0))
 const { mutate: change } = useChangeRecording()
 const renaming = shallowRef(false)
 watch(() => id, () => (renaming.value = false))
@@ -93,6 +98,12 @@ const warnings = computed(() =>
         </template>
         <template #trailing><span class="hidden truncate text-sm text-muted sm:inline">{{ when }}</span></template>
         <template #right>
+          <UTooltip v-if="recording && hasTranslations" :text="showsTranslations ? 'Hide translations' : 'Show translations'">
+            <UButton
+              :icon="showsTranslations ? 'i-lucide-eye' : 'i-lucide-eye-off'" aria-label="Show translations" :aria-pressed="showsTranslations" color="neutral" variant="ghost"
+              @click="showsTranslations = !showsTranslations"
+            />
+          </UTooltip>
           <LanguageSelect v-if="recording && translated" :language="translated.to" label="Translate into" @change="translate({ id, to: $event, isLive })" />
           <RecordingMenu v-if="recording" :recording="recording" :busy="working || waiting" :can-choose="status?.work.hasParakeet ?? false" @delete="deleteIt" />
         </template>
@@ -119,7 +130,7 @@ const warnings = computed(() =>
         <RecordingSummary v-else-if="tab === 'summary'" :id="id" :key="`summary ${id}`" :revision="recording.transcript?.revision" :playable="hasSound" @play="player.playFrom" />
         <TranscriptChat
           v-else-if="all.length" :key="isLive ? 'live' : tab" :live="isLive" :turns="all" :lines="lines" :time="player.time.value" :playing="player.playing.value"
-          :started-at="recording.startedAt" :time-zone="recording.timeZone" :playable="hasSound" :speakers="speakers" :translations="translations" @play="player.playFrom" @name="naming = $event"
+          :started-at="recording.startedAt" :time-zone="recording.timeZone" :playable="hasSound" :speakers="speakers" :translations="translations" :hides-translations="!showsTranslations" @play="player.playFrom" @name="naming = $event"
         />
         <div v-else-if="isLoading" class="mx-auto w-full max-w-3xl space-y-4 p-6"><USkeleton v-for="n in 5" :key="n" class="h-16" /></div>
         <div v-else class="m-auto max-w-sm space-y-3 p-6 text-center text-muted">
